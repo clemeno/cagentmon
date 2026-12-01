@@ -33,9 +33,9 @@ under the same git identity as cmote.
 C:/tools/cagentmon/cagentmon.exe
 ```
 
-It refreshes once a second, with user rights, and changes nothing. It reads
-only local files: no credentials, no network. It costs about 1% of the
-machine's CPU and 120 MB of private memory.
+It refreshes every 2 seconds, with user rights, and changes nothing. It reads
+only local files: no credentials, no network. It costs about 0.5% of the
+machine's CPU (3% of one core) and 100 MB of private memory.
 
 ## The graph
 
@@ -77,7 +77,9 @@ The bar along the bottom of each box is its CPU use (its subtree's, for a box
 with children), full width being the whole machine. Hover a box for its full command
 line, or a session's id, entry point and working directory.
 
-Drag to move, wheel to zoom, **Fit** to see the whole graph again.
+Drag to move, wheel to zoom, **Fit** to see the whole graph again. At each
+refresh, boxes glide to their new place in 0.3 s, new ones fade in, and ended
+ones fade out where they were.
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as
@@ -110,7 +112,7 @@ is late or has stopped.
 
 ## How it works
 
-- `src/sample.rs` samples on its own thread every second: all processes
+- `src/sample.rs` samples on its own thread every 2 seconds: all processes
   (`sysinfo`), memory, disks and GPUs. The first sample only sets the
   baselines of the per-second rates.
 - `src/claude.rs` reads what Claude Code leaves in `~/.claude`:

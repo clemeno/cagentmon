@@ -11,6 +11,7 @@ mod sample;
 mod tree;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
@@ -21,17 +22,38 @@ struct App {
     sampler: JoinHandle<()>,
     /// The part of the graph in view, kept between frames.
     scene: egui::Rect,
+    /// The snapshot shown, the one before it, and when the shown one came (egui time).
+    shown: Option<Arc<sample::Snapshot>>,
+    prev: Option<Arc<sample::Snapshot>>,
+    shown_at: f64,
+    /// The shown snapshot moved, added or removed a box.
+    b_glide: bool,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let snap = self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let time = ui.input(|i| i.time);
+        if let Some(s) = &snap
+            && !self.shown.as_ref().is_some_and(|c| Arc::ptr_eq(c, s))
+        {
+            // most samples move no box: they need one frame, not a glide's worth
+            self.b_glide = self.shown.as_deref().is_none_or(|c| !graph::same_layout(c, s));
+            self.prev = self.shown.replace(s.clone());
+            self.shown_at = time;
+        }
+        let t = ((time - self.shown_at) / graph::GLIDE) as f32;
+        if self.b_glide && t < 1.0 {
+            // every frame while the boxes glide
+            ui.ctx().request_repaint();
+        }
         egui::Panel::right("pc")
             .resizable(true)
             // without a floor, the panel keeps the width of its first frame's "Reading…"
             .min_size(320.0)
             .show(ui, |ui| panel::show(ui, snap.as_deref(), self.sampler.is_finished()));
-        egui::CentralPanel::default_margins().show(ui, |ui| graph::show(ui, snap.as_deref(), &mut self.scene));
+        egui::CentralPanel::default_margins()
+            .show(ui, |ui| graph::show(ui, snap.as_deref(), self.prev.as_deref(), t, &mut self.scene));
         // repaints on its own too, so a stopped sampler shows up
         ui.ctx().request_repaint_after(Duration::from_secs(1));
     }
@@ -55,7 +77,7 @@ fn main() -> eframe::Result {
             let (shared, sampler) = sample::spawn(cc.egui_ctx.clone());
             // opens on the first trees at full size; Fit shows them all
             let scene = egui::Rect::from_min_size(egui::pos2(-10.0, -10.0), egui::vec2(1150.0, 820.0));
-            Ok(Box::new(App { shared, sampler, scene }))
+            Ok(Box::new(App { shared, sampler, scene, shown: None, prev: None, shown_at: 0.0, b_glide: false }))
         }),
     );
     if let Err(e) = &result {

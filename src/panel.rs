@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use eframe::egui::{self, Color32, ProgressBar, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::graph;
-use crate::sample::{HISTORY, Point, Snapshot};
+use crate::sample::{HISTORY, INTERVAL, Point, Snapshot};
 use crate::{age, log_path, since, size};
 
 /// The limits of ~/.claude/rules/heavy-runs.md: a heavy run waits while more
@@ -17,8 +17,9 @@ const COMMIT_FREE_MIN: u64 = 6 << 30;
 /// A quota this used (in percent) turns red.
 const QUOTA_ALERT: f32 = 90.0;
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
-/// A snapshot older than this means the sampling thread is late.
-const STALE_SECS: u64 = 3;
+/// A snapshot older than this means the sampling thread is late: over two
+/// samples' time, with a margin.
+const STALE_SECS: u64 = 2 * INTERVAL.as_secs() + 1;
 
 /// `b_stopped`: the sampling thread has ended, which only a panic does.
 pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, b_stopped: bool) {
@@ -115,7 +116,7 @@ fn bar(ui: &mut Ui, fraction: f32, text: String, b_alert: bool) {
     ui.add(b);
 }
 
-/// The last `HISTORY` seconds of one value, 0 at the bottom and 1 at the top.
+/// The last `HISTORY` samples of one value, 0 at the bottom and 1 at the top.
 fn chart(ui: &mut Ui, s: &Snapshot, value: impl Fn(&Point) -> f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
     let painter = ui.painter();

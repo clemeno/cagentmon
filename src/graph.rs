@@ -1,6 +1,8 @@
 //! The agent trees as a pannable, zoomable graph: one box per process or
 //! subagent, laid out left to right from each Claude session; and its legend.
 
+use std::collections::HashMap;
+
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::claude::Context;
@@ -60,7 +62,13 @@ pub fn legend(ui: &mut Ui) {
     });
 }
 
-pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, scene: &mut Rect) {
+/// How long, in seconds, a box takes to glide to its new place, or to fade in or out.
+pub const GLIDE: f64 = 0.3;
+
+/// The graph of `snap`. `prev` is the snapshot before it, and `t` the time
+/// since `snap` came, as a fraction of `GLIDE`: boxes glide from their places
+/// in `prev`, new ones fade in, and those gone since fade out.
+pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f32, scene: &mut Rect) {
     ui.horizontal(|ui| {
         ui.heading("Agents");
         if let Some(s) = snap {
@@ -90,20 +98,63 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, scene: &mut Rect) {
         ui.label("No Claude session or Docker VM is running.");
         return;
     }
-    let rect_of = |i: usize| Rect::from_min_size(pos2(s.nodes[i].depth as f32 * COL, s.rows[i] * ROW), NODE);
+    // ease out: quick, then settling
+    let k = 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
+    let rect_of = |s: &Snapshot, i: usize| Rect::from_min_size(pos2(s.nodes[i].depth as f32 * COL, s.rows[i] * ROW), NODE);
+    let now = index(s);
+    let before = prev.map(index).unwrap_or_default();
+    // where each box is drawn, and how opaque
+    let placed: Vec<(Rect, f32)> = (0..s.nodes.len())
+        .map(|i| match (prev, before.get(s.keys[i].as_str())) {
+            (Some(p), Some(&j)) => (Rect::from_min_size(rect_of(p, j).min.lerp(rect_of(s, i).min, k), NODE), 1.0),
+            _ => (rect_of(s, i), k),
+        })
+        .collect();
+    let gone: Vec<usize> = match prev {
+        Some(p) if k < 1.0 => (0..p.nodes.len()).filter(|&j| !now.contains_key(p.keys[j].as_str())).collect(),
+        _ => Vec::new(),
+    };
     egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
-        let edge = Stroke::new(1.5, ui.visuals().weak_text_color());
-        for (i, n) in s.nodes.iter().enumerate() {
-            if let Some(p) = n.parent {
-                let (a, b) = (rect_of(p).right_center(), rect_of(i).left_center());
-                let mid = (a.x + b.x) / 2.0;
-                ui.painter().line(vec![a, pos2(mid, a.y), pos2(mid, b.y), b], edge);
+        let edge = |ui: &Ui, from: Rect, to: Rect, alpha: f32| {
+            let (a, b) = (from.right_center(), to.left_center());
+            let mid = (a.x + b.x) / 2.0;
+            let stroke = Stroke::new(1.5, ui.visuals().weak_text_color().gamma_multiply(alpha));
+            ui.painter().line(vec![a, pos2(mid, a.y), pos2(mid, b.y), b], stroke);
+        };
+        if let Some(p) = prev {
+            for &j in &gone {
+                if let Some(pj) = p.nodes[j].parent {
+                    // from where its parent is drawn now, when the parent is still there
+                    let from = now.get(p.keys[pj].as_str()).map_or(rect_of(p, pj), |&i| placed[i].0);
+                    edge(ui, from, rect_of(p, j), 1.0 - k);
+                }
             }
         }
-        for i in 0..s.nodes.len() {
-            node(ui, s, i, rect_of(i));
+        for (i, n) in s.nodes.iter().enumerate() {
+            if let Some(p) = n.parent {
+                edge(ui, placed[p].0, placed[i].0, placed[i].1);
+            }
+        }
+        if let Some(p) = prev {
+            for &j in &gone {
+                node(ui, p, j, rect_of(p, j), 1.0 - k, None);
+            }
+        }
+        for (i, &(rect, alpha)) in placed.iter().enumerate() {
+            // hover and Fit use the box's final place, not the one it glides through
+            node(ui, s, i, rect, alpha, Some(rect_of(s, i)));
         }
     });
+}
+
+/// Whether every box of `a` sits where it does in `b`, and no box came or went.
+pub fn same_layout(a: &Snapshot, b: &Snapshot) -> bool {
+    a.keys == b.keys && a.rows == b.rows && a.nodes.iter().map(|n| n.depth).eq(b.nodes.iter().map(|n| n.depth))
+}
+
+/// Each node's index by its key.
+fn index(s: &Snapshot) -> HashMap<&str, usize> {
+    s.keys.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect()
 }
 
 /// What one box shows.
@@ -119,10 +170,11 @@ struct Card<'a> {
 }
 
 /// One box: a title and the context fill, two lines of figures, a CPU bar,
-/// and the details on hover.
-fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect) {
+/// and the details on hover over `hover_rect`; none for a box already gone.
+fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, hover_rect: Option<Rect>) {
     let card = card(ui, s, i);
-    let painter = ui.painter().with_clip_rect(rect);
+    let mut painter = ui.painter().with_clip_rect(rect);
+    painter.multiply_opacity(alpha);
     painter.rect_filled(rect, 6.0, ui.visuals().extreme_bg_color);
     let bar = Rect::from_min_max(
         pos2(rect.left(), rect.bottom() - 4.0),
@@ -156,7 +208,9 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect) {
     );
     painter.text(at(1.0), Align2::LEFT_TOP, &card.line2, FontId::monospace(11.0), ui.visuals().text_color());
     painter.text(at(2.0), Align2::LEFT_TOP, &card.line3, FontId::monospace(11.0), ui.visuals().weak_text_color());
-    ui.allocate_rect(rect, Sense::hover()).on_hover_text(hover);
+    if let Some(r) = hover_rect {
+        ui.allocate_rect(r, Sense::hover()).on_hover_text(hover);
+    }
 }
 
 fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {

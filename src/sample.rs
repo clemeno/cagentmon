@@ -1,4 +1,4 @@
-//! Reads the PC once a second on its own thread: processes, Claude sessions
+//! Reads the PC every `INTERVAL` on its own thread: processes, Claude sessions
 //! and their running subagents, memory, disks and GPUs.
 
 use std::collections::{HashMap, VecDeque};
@@ -14,8 +14,10 @@ use crate::tree::{self, Band, Item, Node, Proc, Stats};
 
 /// Process names that start a tree: Claude sessions, and the Docker / WSL VM.
 const ROOTS: [&str; 3] = ["claude.exe", "vmmemwsl", "vmmem"];
-/// Seconds of history behind the side panel's charts.
-pub const HISTORY: usize = 120;
+/// Time between two samples.
+pub const INTERVAL: Duration = Duration::from_secs(2);
+/// Samples of history behind the side panel's charts: two minutes.
+pub const HISTORY: usize = (120 / INTERVAL.as_secs()) as usize;
 
 pub struct Disk {
     pub mount: String,
@@ -34,7 +36,7 @@ pub struct Gpu {
     pub vram_used: u64,
 }
 
-/// One second of the side panel's charts, each value a fraction of its total.
+/// One sample of the side panel's charts, each value a fraction of its total.
 #[derive(Clone)]
 pub struct Point {
     pub cpu: f32,
@@ -46,6 +48,8 @@ pub struct Point {
 pub struct Snapshot {
     pub procs: Vec<Proc>,
     pub nodes: Vec<Node>,
+    /// Each node's key, the same from one snapshot to the next.
+    pub keys: Vec<String>,
     /// The row of each node in the graph.
     pub rows: Vec<f32>,
     pub totals: Vec<Stats>,
@@ -94,7 +98,7 @@ pub fn spawn(ctx: eframe::egui::Context) -> (Shared, JoinHandle<()>) {
         s.sample();
         s.history.clear();
         loop {
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(INTERVAL);
             let snap = Arc::new(s.sample());
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(snap);
             ctx.request_repaint();
@@ -236,6 +240,7 @@ impl Sampler {
         Snapshot {
             procs,
             nodes,
+            keys,
             rows,
             totals,
             sessions,
