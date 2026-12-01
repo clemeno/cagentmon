@@ -1,8 +1,15 @@
 //! Pure logic of the agent graph: which processes form the trees, their
 //! totals, where each node sits, and the short label of a process.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::AddAssign;
+use std::time::{Duration, Instant};
+
+/// How long a subtree keeps rows it no longer needs: boxes that come and go
+/// every few seconds then do not move the rest of the graph.
+const HOLD: Duration = Duration::from_secs(60);
+/// Blank rows kept at the bottom of each tree for its next boxes.
+const SLACK: u32 = 2;
 
 /// Resources one process uses, or a whole subtree once summed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -75,9 +82,9 @@ pub fn forest(procs: &[Proc], is_root: impl Fn(&Proc) -> bool) -> Vec<Node> {
             kids[j].push(i);
         }
     }
-    let key = |&i: &usize| (procs[i].name.to_lowercase(), procs[i].pid);
+    // oldest first, so a new child goes last and its siblings keep their rows
     for k in &mut kids {
-        k.sort_by_key(key);
+        k.sort_by_key(|&i| (procs[i].start, procs[i].pid));
     }
     let has_root_ancestor = |mut i: usize| {
         // the step limit guards against a parent loop of processes started in the same second
@@ -129,6 +136,18 @@ pub fn attach(nodes: &mut Vec<Node>, parent: Option<usize>, item: Item, depth: u
     me
 }
 
+/// Orders each node's children oldest first, `start` giving an item's start in
+/// Unix seconds, so a new box goes below its siblings: once the subagents are
+/// attached after the processes.
+pub fn sort_children(nodes: &mut [Node], start: impl Fn(Item) -> u64) {
+    for i in 0..nodes.len() {
+        let mut c = std::mem::take(&mut nodes[i].children);
+        // stable: processes of the same second keep forest's PID order
+        c.sort_by_key(|&k| start(nodes[k].item));
+        nodes[i].children = c;
+    }
+}
+
 /// Each node's stats summed over its subtree, `own` giving a node's own stats.
 pub fn totals(nodes: &[Node], own: impl Fn(Item) -> Stats) -> Vec<Stats> {
     let mut t: Vec<Stats> = nodes.iter().map(|n| own(n.item)).collect();
@@ -141,28 +160,50 @@ pub fn totals(nodes: &[Node], own: impl Fn(Item) -> Stats) -> Vec<Stats> {
     t
 }
 
-/// Row of each node: a leaf takes the next free row, a parent sits midway
-/// between its first and last child, and one blank row separates the trees.
-pub fn rows(nodes: &[Node]) -> Vec<f32> {
-    fn place(nodes: &[Node], i: usize, next: &mut f32, rows: &mut [f32]) {
-        let c = &nodes[i].children;
-        if c.is_empty() {
-            rows[i] = *next;
-            *next += 1.0;
-        } else {
-            for &k in c {
-                place(nodes, k, next, rows);
-            }
-            rows[i] = (rows[c[0]] + rows[c[c.len() - 1]]) / 2.0;
+/// The rows a subtree takes, remembered from one sample to the next.
+pub struct Band {
+    rows: u32,
+    /// The last time it had no more blank rows than it keeps on purpose.
+    used_at: Instant,
+}
+
+/// Row of each node. Each subtree takes a band of rows: the node on its first
+/// row, its children's bands stacked below in order, one blank row between
+/// trees. A band grows at once when it overflows (a tree with `SLACK` spare
+/// rows), and shrinks only after `HOLD` with rows to spare: a new box mostly
+/// lands in space already there, and one that ends leaves its space a while.
+/// `keys` name the nodes across samples; `bands` is their memory.
+pub fn rows(nodes: &[Node], keys: &[String], bands: &mut HashMap<String, Band>, now: Instant) -> Vec<f32> {
+    let mut height = vec![0; nodes.len()];
+    // children come after their parent, so backward gives each child's height first
+    for i in (0..nodes.len()).rev() {
+        let need = nodes[i].children.iter().map(|&k| height[k]).sum::<u32>().max(1);
+        let slack = if nodes[i].parent.is_none() { SLACK } else { 0 };
+        let b = bands.entry(keys[i].clone()).or_insert(Band { rows: need + slack, used_at: now });
+        if need > b.rows || (need + slack < b.rows && now.duration_since(b.used_at) > HOLD) {
+            *b = Band { rows: need + slack, used_at: now };
+        } else if need + slack >= b.rows {
+            b.used_at = now;
+        }
+        height[i] = b.rows;
+    }
+    let live: HashSet<&String> = keys.iter().collect();
+    bands.retain(|k, _| live.contains(k));
+
+    let mut rows = vec![0; nodes.len()];
+    let mut next = 0;
+    for (i, n) in nodes.iter().enumerate() {
+        if n.parent.is_none() {
+            rows[i] = next;
+            next += height[i] + 1;
+        }
+        let mut r = rows[i];
+        for &k in &n.children {
+            rows[k] = r;
+            r += height[k];
         }
     }
-    let mut rows = vec![0.0; nodes.len()];
-    let mut next = 0.0;
-    for i in (0..nodes.len()).filter(|&i| nodes[i].parent.is_none()) {
-        place(nodes, i, &mut next, &mut rows);
-        next += 1.0;
-    }
-    rows
+    rows.into_iter().map(|r| r as f32).collect()
 }
 
 /// Process name plus what it runs: the first line of the command of `bash -c`
@@ -213,9 +254,10 @@ mod tests {
         ];
         let nodes = forest(&procs, is_claude);
         let order: Vec<_> = nodes.iter().map(|n| (n.item, n.depth)).collect();
+        // children oldest first
         assert_eq!(
             order,
-            [(Item::Proc(0), 0), (Item::Proc(1), 1), (Item::Proc(3), 2), (Item::Proc(2), 2)]
+            [(Item::Proc(0), 0), (Item::Proc(1), 1), (Item::Proc(2), 2), (Item::Proc(3), 2)]
         );
         assert_eq!(nodes[1].children, [2, 3]);
     }
@@ -233,16 +275,77 @@ mod tests {
         assert_eq!(t[1].procs, 2);
     }
 
-    #[test]
-    fn rows_center_parents_and_gap_trees() {
-        let procs = vec![
-            p(10, 1, 100, "claude.exe"),
-            p(20, 10, 101, "a"),
-            p(30, 10, 102, "b"),
-            p(40, 1, 200, "claude.exe"),
-        ];
+    /// Rows of the processes `(pid, parent, start)`, those under PID 1 being
+    /// sessions, `secs` after `t0`; the PID is the key.
+    fn layout(bands: &mut HashMap<String, Band>, list: &[(u32, u32, u64)], t0: Instant, secs: u64) -> Vec<f32> {
+        let procs: Vec<Proc> = list
+            .iter()
+            .map(|&(pid, parent, start)| p(pid, parent, start, if parent == 1 { "claude.exe" } else { "x" }))
+            .collect();
         let nodes = forest(&procs, is_claude);
-        assert_eq!(rows(&nodes), [0.5, 0.0, 1.0, 3.0]);
+        let keys: Vec<String> = nodes
+            .iter()
+            .map(|n| match n.item {
+                Item::Proc(i) => procs[i].pid.to_string(),
+                Item::Agent(a) => format!("agent{a}"),
+            })
+            .collect();
+        rows(&nodes, &keys, bands, t0 + Duration::from_secs(secs))
+    }
+
+    #[test]
+    fn rows_keep_space_so_boxes_coming_and_going_move_nothing_else() {
+        let t0 = Instant::now();
+        let mut bands = HashMap::new();
+        let mut layout = |list: &[(u32, u32, u64)], secs: u64| layout(&mut bands, list, t0, secs);
+        let (s1, s2) = ((10, 1, 100), (40, 1, 200));
+        let kid = |pid: u32, start: u64| (pid, 10, start);
+
+        // parent on its first child's row; 2 children + 2 spare rows + 1 blank row before the next tree
+        assert_eq!(layout(&[s1, kid(20, 101), kid(30, 102), s2], 0), [0.0, 0.0, 1.0, 5.0]);
+        // a box ends: its space stays
+        assert_eq!(layout(&[s1, kid(20, 101), s2], 10), [0.0, 0.0, 5.0]);
+        // new boxes fill the spare rows
+        let full = [s1, kid(20, 101), kid(50, 103), kid(60, 104), kid(70, 105), s2];
+        assert_eq!(layout(&full, 20), [0.0, 0.0, 1.0, 2.0, 3.0, 5.0]);
+        // one more overflows: the tree grows by it and 2 fresh spare rows
+        let over = [s1, kid(20, 101), kid(50, 103), kid(60, 104), kid(70, 105), kid(80, 106), s2];
+        assert_eq!(layout(&over, 30), [0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 8.0]);
+        // the space stays while unused for up to HOLD, then the tree shrinks
+        assert_eq!(layout(&[s1, kid(20, 101), s2], 80), [0.0, 0.0, 8.0]);
+        assert_eq!(layout(&[s1, kid(20, 101), s2], 91), [0.0, 0.0, 4.0]);
+        // a band in use restarts its HOLD: emptied 20 s after its last full sample, it stays
+        layout(&over, 150);
+        layout(&over, 200);
+        assert_eq!(layout(&[s1, kid(20, 101), s2], 220), [0.0, 0.0, 8.0]);
+        // the bands of boxes gone are dropped
+        drop(layout);
+        assert_eq!(bands.len(), 3);
+    }
+
+    #[test]
+    fn rows_hold_the_height_of_inner_subtrees_too() {
+        let t0 = Instant::now();
+        let mut bands = HashMap::new();
+        // a session; its child a with two children; then b, a's younger sibling
+        let (s, a, a1, a2, b) = ((10, 1, 100), (20, 10, 101), (21, 20, 102), (22, 20, 103), (30, 10, 104));
+        assert_eq!(layout(&mut bands, &[s, a, a1, a2, b], t0, 0), [0.0, 0.0, 0.0, 1.0, 2.0]);
+        // a2 ends: a keeps its 2 rows, so b stays
+        assert_eq!(layout(&mut bands, &[s, a, a1, b], t0, 10), [0.0, 0.0, 0.0, 2.0]);
+        // until HOLD runs out
+        assert_eq!(layout(&mut bands, &[s, a, a1, b], t0, 61), [0.0, 0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn sort_children_puts_subagents_among_processes_by_start() {
+        let procs = vec![p(10, 1, 100, "claude.exe"), p(20, 10, 101, "a"), p(30, 10, 103, "b")];
+        let mut nodes = forest(&procs, is_claude);
+        attach(&mut nodes, Some(0), Item::Agent(0), 1);
+        sort_children(&mut nodes, |item| match item {
+            Item::Proc(i) => procs[i].start,
+            Item::Agent(_) => 102,
+        });
+        assert_eq!(nodes[0].children, [1, 3, 2]);
     }
 
     #[test]

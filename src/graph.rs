@@ -90,8 +90,7 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, scene: &mut Rect) {
         ui.label("No Claude session or Docker VM is running.");
         return;
     }
-    let rows = tree::rows(&s.nodes);
-    let rect_of = |i: usize| Rect::from_min_size(pos2(s.nodes[i].depth as f32 * COL, rows[i] * ROW), NODE);
+    let rect_of = |i: usize| Rect::from_min_size(pos2(s.nodes[i].depth as f32 * COL, s.rows[i] * ROW), NODE);
     egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
         let edge = Stroke::new(1.5, ui.visuals().weak_text_color());
         for (i, n) in s.nodes.iter().enumerate() {

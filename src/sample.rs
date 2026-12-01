@@ -10,7 +10,7 @@ use sysinfo::{DiskKind, Disks, Gpus, ProcessRefreshKind, ProcessesToUpdate, Syst
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
 use crate::claude::{Agent, Claude, Quota, Session};
-use crate::tree::{self, Item, Node, Proc, Stats};
+use crate::tree::{self, Band, Item, Node, Proc, Stats};
 
 /// Process names that start a tree: Claude sessions, and the Docker / WSL VM.
 const ROOTS: [&str; 3] = ["claude.exe", "vmmemwsl", "vmmem"];
@@ -46,6 +46,8 @@ pub struct Point {
 pub struct Snapshot {
     pub procs: Vec<Proc>,
     pub nodes: Vec<Node>,
+    /// The row of each node in the graph.
+    pub rows: Vec<f32>,
     pub totals: Vec<Stats>,
     /// By the PID of their claude.exe.
     pub sessions: HashMap<u32, Session>,
@@ -74,6 +76,8 @@ struct Sampler {
     disks: Disks,
     gpus: Gpus,
     claude: Claude,
+    /// The graph's layout memory, by node key.
+    bands: HashMap<String, Band>,
     history: VecDeque<Point>,
     last: Instant,
 }
@@ -106,6 +110,7 @@ impl Sampler {
             disks: Disks::new_with_refreshed_list()?,
             gpus: Gpus::new_with_refreshed_list()?,
             claude: Claude::new(std::env::home_dir().expect("a home folder").join(".claude")),
+            bands: HashMap::new(),
             history: VecDeque::with_capacity(HISTORY),
             last: Instant::now(),
         })
@@ -172,10 +177,23 @@ impl Sampler {
                 }
             }
         }
+        tree::sort_children(&mut nodes, |item| match item {
+            Item::Proc(i) => procs[i].start,
+            Item::Agent(a) => agents[a].started,
+        });
         let totals = tree::totals(&nodes, |item| match item {
             Item::Proc(i) => procs[i].stats,
             Item::Agent(_) => Stats::default(),
         });
+        // a reused PID comes with another start time, so it gets a new key
+        let keys: Vec<String> = nodes
+            .iter()
+            .map(|n| match n.item {
+                Item::Proc(i) => format!("{}@{}", procs[i].pid, procs[i].start),
+                Item::Agent(a) => agents[a].id.clone(),
+            })
+            .collect();
+        let rows = tree::rows(&nodes, &keys, &mut self.bands, at);
 
         let mem = memory();
         self.disks.refresh(true);
@@ -218,6 +236,7 @@ impl Sampler {
         Snapshot {
             procs,
             nodes,
+            rows,
             totals,
             sessions,
             agents,

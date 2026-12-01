@@ -33,6 +33,10 @@ pub struct Session {
 
 /// A subagent still running inside a session's process.
 pub struct Agent {
+    /// Its transcript's file name, `agent-<hex>`: the same from one sample to the next.
+    pub id: String,
+    /// When its transcript was created, in Unix seconds, as a process's start.
+    pub started: u64,
     pub kind: String,
     pub description: String,
     pub last_write: SystemTime,
@@ -157,22 +161,27 @@ impl Claude {
             return Vec::new();
         };
         let now = SystemTime::now();
-        let mut logs: Vec<(PathBuf, SystemTime)> = fs::read_dir(dir)
+        let mut logs: Vec<(PathBuf, SystemTime, SystemTime)> = fs::read_dir(dir)
             .into_iter()
             .flatten()
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
-            .filter_map(|p| Some((fs::metadata(&p).and_then(|m| m.modified()).ok()?, p)))
-            .filter(|(t, _)| now.duration_since(*t).unwrap_or_default() <= AGENT_QUIET)
-            .map(|(t, p)| (p, t))
+            .filter_map(|p| {
+                let m = fs::metadata(&p).ok()?;
+                let modified = m.modified().ok()?;
+                Some((p, modified, m.created().unwrap_or(modified)))
+            })
+            .filter(|(_, t, _)| now.duration_since(*t).unwrap_or_default() <= AGENT_QUIET)
             .collect();
-        // by file name, so the boxes keep their rows from one second to the next
+        // a stable order; the graph orders the boxes by `started`
         logs.sort();
         logs.into_iter()
-            .filter_map(|(log, last_write)| {
+            .filter_map(|(log, last_write, created)| {
                 let meta = read_json(&log.with_extension("meta.json"))?;
                 (meta["finished"] != Value::Bool(true)).then(|| Agent {
+                    id: log.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+                    started: created.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
                     kind: meta["agentType"].as_str().unwrap_or("agent").to_string(),
                     description: meta["description"].as_str().unwrap_or("").to_string(),
                     last_write,

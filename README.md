@@ -45,6 +45,17 @@ depth: the shells of its commands (background ones included), MCP servers,
 language servers (`node` tsserver, `rust-analyzer`). A Claude session started
 inside another one stays in that one's tree.
 
+Each box sits on the first row of its children, which come oldest first
+(processes and subagents alike, a subagent by its transcript's creation), so a
+new box goes below its siblings. Space is held to keep the graph still: each
+tree keeps 2 blank rows at its bottom, and a subtree keeps its height for a
+minute after it last needed it. A new command takes a row already there and
+moves nothing else. When an older sibling ends, the younger ones move up a
+row, within their tree. When a tree runs out of rows, it grows by the new box
+and 2 fresh blank rows, and the trees below move down once. A tree emptied
+deep inside can take a few minutes to shrink back: each level holds its
+height for its own minute.
+
 | Box | Border | Lines |
 |---|---|---|
 | Claude session | green when busy, gray when idle | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
@@ -116,8 +127,10 @@ is late or has stopped.
     `plugins/claude-hud/heartbeat.json`, for the quotas and the context window
     size of its model.
 - `src/tree.rs` builds the trees (a child older than its parent holds a reused
-  PID and is left out), sums each subtree, and gives each box its row: a leaf
-  takes the next row, a parent sits midway between its children.
+  PID and is left out), sums each subtree, and gives each box its row. Each
+  subtree's height is remembered from one sample to the next, by PID and
+  start time, or by a subagent's transcript name, which holds the space
+  described in The graph.
 - `src/graph.rs` draws the boxes in an `egui::Scene`, `src/panel.rs` the side
   panel.
 - A panic, or a window that cannot open (no OpenGL), is written to
