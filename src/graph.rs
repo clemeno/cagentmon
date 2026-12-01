@@ -1,0 +1,196 @@
+//! The agent trees as a pannable, zoomable graph: one box per process or
+//! subagent, laid out left to right from each Claude session.
+
+use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+
+use crate::claude::Context;
+use crate::sample::Snapshot;
+use crate::tree::{self, Item, Stats};
+use crate::{age, since, size};
+
+const NODE: egui::Vec2 = vec2(300.0, 58.0);
+const COL: f32 = NODE.x + 50.0;
+const ROW: f32 = NODE.y + 12.0;
+const BUSY: Color32 = Color32::from_rgb(80, 200, 120);
+const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
+const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
+const DOCKER: Color32 = Color32::from_rgb(80, 150, 230);
+const WARN: Color32 = Color32::from_rgb(230, 160, 60);
+const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
+
+pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, scene: &mut Rect) {
+    ui.horizontal(|ui| {
+        ui.heading("Agents");
+        if let Some(s) = snap {
+            let roots: Vec<usize> = (0..s.nodes.len()).filter(|&i| s.nodes[i].parent.is_none()).collect();
+            let mut sum = Stats::default();
+            for &i in &roots {
+                sum += s.totals[i];
+            }
+            ui.label(format!(
+                "{} trees, {} processes, {} subagents: CPU {:.1}%, private {}",
+                roots.len(),
+                sum.procs,
+                s.agents.len(),
+                sum.cpu,
+                size(sum.private)
+            ));
+        }
+        if ui.button("Fit").on_hover_text("Fit the whole graph in view").clicked() {
+            *scene = Rect::ZERO;
+        }
+    });
+    let Some(s) = snap else {
+        ui.label("Reading…");
+        return;
+    };
+    if s.nodes.is_empty() {
+        ui.label("No Claude session or Docker VM is running.");
+        return;
+    }
+    let rows = tree::rows(&s.nodes);
+    let rect_of = |i: usize| Rect::from_min_size(pos2(s.nodes[i].depth as f32 * COL, rows[i] * ROW), NODE);
+    egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
+        let edge = Stroke::new(1.5, ui.visuals().weak_text_color());
+        for (i, n) in s.nodes.iter().enumerate() {
+            if let Some(p) = n.parent {
+                let (a, b) = (rect_of(p).right_center(), rect_of(i).left_center());
+                let mid = (a.x + b.x) / 2.0;
+                ui.painter().line(vec![a, pos2(mid, a.y), pos2(mid, b.y), b], edge);
+            }
+        }
+        for i in 0..s.nodes.len() {
+            node(ui, s, i, rect_of(i));
+        }
+    });
+}
+
+/// What one box shows.
+struct Card<'a> {
+    border: Color32,
+    title: String,
+    line2: String,
+    line3: String,
+    hover: String,
+    /// CPU of the bar along the bottom, in percent of the machine.
+    cpu: f32,
+    ctx: Option<&'a Context>,
+}
+
+/// One box: a title and the context fill, two lines of figures, a CPU bar,
+/// and the details on hover.
+fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect) {
+    let card = card(ui, s, i);
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect_filled(rect, 6.0, ui.visuals().extreme_bg_color);
+    let bar = Rect::from_min_max(
+        pos2(rect.left(), rect.bottom() - 4.0),
+        pos2(rect.left() + rect.width() * (card.cpu / 100.0).clamp(0.0, 1.0), rect.bottom()),
+    );
+    painter.rect_filled(bar, 0.0, heat(card.cpu));
+    painter.rect_stroke(rect, 6.0, Stroke::new(1.5, card.border), StrokeKind::Inside);
+
+    let at = |row: f32| rect.min + vec2(8.0, 5.0 + row * 16.0);
+    let mut title_end = rect.right();
+    let mut hover = card.hover;
+    if let Some(c) = card.ctx {
+        let (text, color) = match c.percent() {
+            Some(p) if p >= 80.0 => (format!("ctx {p:.0}%"), ALERT),
+            Some(p) if p >= 50.0 => (format!("ctx {p:.0}%"), WARN),
+            Some(p) => (format!("ctx {p:.0}%"), ui.visuals().text_color()),
+            None => (format!("ctx {}k", c.tokens / 1000), ui.visuals().weak_text_color()),
+        };
+        let drawn = painter.text(rect.right_top() + vec2(-8.0, 6.0), Align2::RIGHT_TOP, text, FontId::monospace(12.0), color);
+        title_end = drawn.left() - 6.0;
+        let window = c.window.map_or("an unknown window (no status line seen for this model yet)".into(), |w| w.to_string());
+        hover += &format!("\nContext: {} tokens of {window}, {}", c.tokens, c.model);
+    }
+    let title_clip = Rect::from_min_max(rect.min, pos2(title_end, rect.bottom()));
+    painter.with_clip_rect(title_clip).text(
+        at(0.0),
+        Align2::LEFT_TOP,
+        &card.title,
+        FontId::proportional(14.0),
+        ui.visuals().strong_text_color(),
+    );
+    painter.text(at(1.0), Align2::LEFT_TOP, &card.line2, FontId::monospace(11.0), ui.visuals().text_color());
+    painter.text(at(2.0), Align2::LEFT_TOP, &card.line3, FontId::monospace(11.0), ui.visuals().weak_text_color());
+    ui.allocate_rect(rect, Sense::hover()).on_hover_text(hover);
+}
+
+fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
+    let n = &s.nodes[i];
+    let t = &s.totals[i];
+    let tree_line = format!("tree  {} procs  {:.1}%  {}", t.procs, t.cpu, size(t.private));
+    let p = match n.item {
+        Item::Agent(a) => {
+            let a = &s.agents[a];
+            let quiet = age(since(a.last_write));
+            return Card {
+                border: AGENT,
+                title: format!("agent  {}", a.kind),
+                line2: a.description.clone(),
+                line3: format!("last write {quiet} ago, runs inside claude.exe"),
+                hover: format!("{}\n{}\nTranscript last written {quiet} ago", a.kind, a.description),
+                cpu: 0.0,
+                ctx: a.ctx.as_ref(),
+            };
+        }
+        Item::Proc(p) => &s.procs[p],
+    };
+    let own = figures(&p.stats);
+    let cmd = p.cmd.join(" ");
+    let b_claude = p.name.eq_ignore_ascii_case("claude.exe");
+    match s.sessions.get(&p.pid) {
+        Some(ss) => Card {
+            border: if ss.status == "idle" { IDLE } else { BUSY },
+            title: format!("claude  {}", project(&ss.cwd)),
+            line2: format!("{} for {}  {}", ss.status, age(since(ss.since)), ss.name),
+            line3: tree_line,
+            hover: format!("Session {} ({})\n{}\nclaude.exe itself: {own}\n{cmd}", ss.id, ss.entrypoint, ss.cwd),
+            cpu: t.cpu,
+            ctx: ss.ctx.as_ref(),
+        },
+        None => Card {
+            border: if p.name.to_ascii_lowercase().starts_with("vmmem") {
+                DOCKER
+            } else if b_claude && n.parent.is_none() {
+                IDLE
+            } else {
+                ui.visuals().weak_text_color()
+            },
+            title: tree::label(&p.name, &p.cmd),
+            // a session file is missing, or was caught mid-rewrite this second
+            line2: if b_claude && n.parent.is_none() { format!("no session file  {own}") } else { own.clone() },
+            line3: if n.children.is_empty() { String::new() } else { tree_line },
+            hover: format!("{cmd}\n{own}"),
+            cpu: if n.children.is_empty() { p.stats.cpu } else { t.cpu },
+            ctx: None,
+        },
+    }
+}
+
+/// CPU and private bytes of one process, then its I/O and GPU when busy. The
+/// I/O counts disk, network and pipes alike, as Windows reports it per process.
+fn figures(s: &Stats) -> String {
+    let mut out = format!("{:.1}%  {}", s.cpu, size(s.private));
+    if s.read + s.write > 0 {
+        out += &format!("  io {}/s", size(s.read + s.write));
+    }
+    if s.gpu > 0.0 {
+        out += &format!("  gpu {:.0}%", s.gpu);
+    }
+    out
+}
+
+/// The last two folders of a session's working directory, as claude-sessions.ps1 shows them.
+fn project(cwd: &str) -> String {
+    let parts: Vec<&str> = cwd.rsplit(['\\', '/']).filter(|p| !p.is_empty()).take(2).collect();
+    parts.into_iter().rev().collect::<Vec<_>>().join("/")
+}
+
+/// Green at rest to red at full machine load; a quarter of the machine is already orange.
+fn heat(cpu: f32) -> Color32 {
+    let k = (cpu / 25.0).clamp(0.0, 1.0);
+    Color32::from_rgb((80.0 + 175.0 * k) as u8, (200.0 - 120.0 * k) as u8, 80)
+}

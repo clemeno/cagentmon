@@ -1,0 +1,16 @@
+[package]
+name = "cagentmon"
+version = "0.1.0"
+edition = "2024"
+description = "Live graph of the Claude sessions, their processes and subagents with their context fill, beside the plan's quotas and the PC's CPU, memory, disk and GPU load"
+
+[dependencies]
+# glow (OpenGL) rather than the default wgpu: the same window for a fraction of the build
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
+serde_json = "1.0.154"
+sysinfo = "0.40.5"
+# the version sysinfo already builds; only for GlobalMemoryStatusEx (the commit charge)
+windows = { version = "0.62", features = ["Win32_System_SystemInformation"] }
+
+[profile.release]
+strip = true

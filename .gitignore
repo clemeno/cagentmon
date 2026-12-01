@@ -1,0 +1,3 @@
+# build output; cagentmon.exe is rebuilt with cargo build --release (README)
+/target
+/cagentmon.exe

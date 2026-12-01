@@ -1,0 +1,103 @@
+// a release build opens no console window beside its own
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! cagentmon: the Claude sessions, their processes and running subagents as a
+//! live graph, beside the plan's quotas and the PC's CPU, memory, disk and
+//! GPU load.
+
+mod claude;
+mod graph;
+mod panel;
+mod sample;
+mod tree;
+
+use std::path::PathBuf;
+use std::thread::JoinHandle;
+use std::time::{Duration, SystemTime};
+
+use eframe::egui;
+
+struct App {
+    shared: sample::Shared,
+    sampler: JoinHandle<()>,
+    /// The part of the graph in view, kept between frames.
+    scene: egui::Rect,
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let snap = self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        egui::Panel::right("pc")
+            .resizable(true)
+            // without a floor, the panel keeps the width of its first frame's "Reading…"
+            .min_size(320.0)
+            .show(ui, |ui| panel::show(ui, snap.as_deref(), self.sampler.is_finished()));
+        egui::CentralPanel::default_margins().show(ui, |ui| graph::show(ui, snap.as_deref(), &mut self.scene));
+        // repaints on its own too, so a stopped sampler shows up
+        ui.ctx().request_repaint_after(Duration::from_secs(1));
+    }
+}
+
+fn main() -> eframe::Result {
+    // with no console in a release build, a panic or a failed start would leave no trace
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        _ = std::fs::write(log_path(), info.to_string());
+        default(info);
+    }));
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_title("cagentmon").with_inner_size([1500.0, 900.0]),
+        ..Default::default()
+    };
+    let result = eframe::run_native(
+        "cagentmon",
+        options,
+        Box::new(|cc| {
+            let (shared, sampler) = sample::spawn(cc.egui_ctx.clone());
+            // opens on the first trees at full size; Fit shows them all
+            let scene = egui::Rect::from_min_size(egui::pos2(-10.0, -10.0), egui::vec2(1150.0, 820.0));
+            Ok(Box::new(App { shared, sampler, scene }))
+        }),
+    );
+    if let Err(e) = &result {
+        _ = std::fs::write(log_path(), e.to_string());
+    }
+    result
+}
+
+/// Where a panic or a failed start is written: `%TEMP%\cagentmon.log`.
+pub fn log_path() -> PathBuf {
+    std::env::temp_dir().join("cagentmon.log")
+}
+
+/// Bytes in the largest unit that keeps a number above 1.
+pub fn size(bytes: u64) -> String {
+    const GB: f64 = (1u64 << 30) as f64;
+    const MB: f64 = (1u64 << 20) as f64;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("{:.1} GB", b / GB)
+    } else if b >= MB {
+        format!("{:.0} MB", b / MB)
+    } else {
+        format!("{:.0} KB", b / 1024.0)
+    }
+}
+
+/// A duration as seconds, minutes, hours or days.
+pub fn age(d: Duration) -> String {
+    let s = d.as_secs();
+    if s < 120 {
+        format!("{s} s")
+    } else if s < 7200 {
+        format!("{} min", s / 60)
+    } else if s < 172_800 {
+        format!("{:.1} h", s as f64 / 3600.0)
+    } else {
+        format!("{:.1} d", s as f64 / 86_400.0)
+    }
+}
+
+/// Time elapsed since `t`; zero for a time in the future.
+pub fn since(t: SystemTime) -> Duration {
+    SystemTime::now().duration_since(t).unwrap_or_default()
+}

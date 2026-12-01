@@ -1,0 +1,3 @@
+# Line endings settled here, as in cmote, rather than by each machine's
+# core.autocrlf: LF in the index and in the working copy.
+* text=auto eol=lf

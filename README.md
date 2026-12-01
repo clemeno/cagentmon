@@ -1,0 +1,147 @@
+# cagentmon
+
+A desktop window that shows the agents running on this PC as a live graph,
+with what each one uses and how full its context window is, beside a side
+panel of the Claude plan's quotas and the whole PC's CPU, RAM, commit charge,
+disks and GPUs.
+
+## Origin
+
+Written on 2026-12-01 to see at a glance which Claude sessions, background
+commands and language servers hold the PC's memory, the question of
+`~/.claude/rules/heavy-runs.md`. Rust, with `eframe` (egui) for the window,
+`sysinfo` for the processes, disks and GPUs, `serde_json` for Claude Code's
+files, and `windows` for the commit charge. Named `agentmon` until its first
+commit. The sources are on GitHub, `https://github.com/clemeno/cagentmon.git`,
+under the same git identity as cmote.
+
+## Usage
+
+```sh
+C:/tools/cagentmon/cagentmon.exe
+```
+
+It refreshes once a second, with user rights, and changes nothing. It reads
+only local files: no credentials, no network. It costs about 1% of the
+machine's CPU and 120 MB of private memory.
+
+## The graph
+
+Each tree starts at a Claude session (`claude.exe`) or at the Docker / WSL
+virtual machine (`vmmemWSL`), and holds every process it started, at any
+depth: the shells of its commands (background ones included), MCP servers,
+language servers (`node` tsserver, `rust-analyzer`). A Claude session started
+inside another one stays in that one's tree.
+
+| Box | Border | Lines |
+|---|---|---|
+| Claude session | green when busy, gray when idle | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
+| Subagent | purple | agent type and context fill; its task description; when its transcript last grew |
+| Docker VM | blue | its own figures |
+| claude.exe with no session file | gray | "no session file" and its own figures |
+| Other process | gray | name and what it runs (the first line of `bash -c` or `cmd /c`, or the script of `node`); its own CPU, private memory, I/O and GPU when busy; its subtree's totals when it has children |
+
+**Context fill** (`ctx 20%`, top right) is the tokens sent with the last
+assistant turn (input, cache writes and cache reads) over the model's context
+window: orange from 50%, red from 80%. After a `/compact`, it is the tokens the
+compaction left, until the next turn. The window size comes from, in order:
+the last status line of that session; `[1m]` at the end of the requested model
+(1M tokens); the last status line of any session on the same model. Until one
+is known, the box shows the tokens alone (`ctx 199k`). Hover for the exact
+figures and the model.
+
+The bar along the bottom of each box is its CPU use (its subtree's, for a
+session), full width being the whole machine. Hover a box for its full command
+line, or a session's id, entry point and working directory.
+
+Drag to move, wheel to zoom, **Fit** to see the whole graph again.
+
+CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
+the private bytes: the commit charge a process holds, as
+`~/.claude/tools/claude-sessions.ps1` counts it. A process's `io` counts all
+its I/O as Windows reports it per process: disk, but also network and pipes.
+
+## The side panel
+
+| Section | Shows |
+|---|---|
+| Claude plan | each quota window of the last status line that carried them: session (5 h), weekly (7 d), and any other the status line carries; used and time to reset; red from 90% used; "out of date" once a window has reset since |
+| CPU | used and idle, two minutes of history |
+| RAM | used / total, free; red above 25 GB used |
+| Commit charge | used / limit (RAM plus the pagefile's current size), free; red below 6 GB free |
+| Disk, one per volume | space used / total, free; read and write per second |
+| GPU, one per adapter | use, two minutes of history; dedicated VRAM used / total |
+
+The quotas are account-wide, so the status line of any session gives them.
+They are as fresh as the last status line drawn, which the panel states. As
+far as the files show, only terminal (CLI) sessions draw one, not VS Code
+sessions: while only VS Code sessions run, the figures age, and a model used
+only in VS Code never gets its window size from a status line. Claude Code
+passes the status line only the 5-hour and weekly windows; a per-model weekly
+window (Fable) shows up here the day it passes one too.
+
+The red limits of RAM and commit charge are those of
+`~/.claude/rules/heavy-runs.md`. A red line under the title says when sampling
+is late or has stopped.
+
+## How it works
+
+- `src/sample.rs` samples on its own thread every second: all processes
+  (`sysinfo`), memory, disks and GPUs. The first sample only sets the
+  baselines of the per-second rates.
+- `src/claude.rs` reads what Claude Code leaves in `~/.claude`:
+  - the session files `sessions/<pid>.json` whose PID and start time match a
+    running `claude.exe`;
+  - each session's transcript, `projects/<project>/<session>.jsonl`, whose last
+    assistant turn gives its context (only the last 1 MB is read, and only once
+    the file has grown);
+  - the running subagents, `projects/<project>/<session>/subagents/agent-*`: a
+    subagent runs inside its session's `claude.exe`, so it has no process of
+    its own. It counts as running while its `.meta.json` is not marked
+    `"finished": true` and its `.jsonl` transcript grew within the last 2 hours;
+  - claude-hud's copy of the last status line's input,
+    `plugins/claude-hud/heartbeat.json`, for the quotas and the context window
+    size of its model.
+- `src/tree.rs` builds the trees (a child older than its parent holds a reused
+  PID and is left out), sums each subtree, and gives each box its row: a leaf
+  takes the next row, a parent sits midway between its children.
+- `src/graph.rs` draws the boxes in an `egui::Scene`, `src/panel.rs` the side
+  panel.
+- A panic, or a window that cannot open (no OpenGL), is written to
+  `%TEMP%\cagentmon.log`: the release build has no console.
+
+## Build and test
+
+```sh
+cd C:/tools/cagentmon
+cargo test
+cargo build --release && cp target/release/cagentmon.exe .
+```
+
+Close cagentmon before the copy: Windows locks a running exe.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `cagentmon.exe` | the built tool, copied from `target/release/` |
+| `src/` | Rust source |
+| `target/` | cargo build output, safe to delete (`cargo clean`) |
+
+## Known limits (upgrade when needed)
+
+- Subagents have no CPU or memory of their own: theirs is part of their
+  session's `claude.exe`.
+- A subagent blocked for more than 2 hours on one command drops out of the
+  graph until its transcript grows again: older Claude versions never mark a
+  subagent finished, so silence is the only end signal for them.
+- The quotas need claude-hud: without it, nothing on disk holds the status
+  line's input. The Fable weekly quota is only in Claude Code's `/usage` data,
+  which needs the OAuth token and a call to Anthropic's API; cagentmon does
+  neither (decision of 2026-12-01).
+- GPU use sums all engines of an adapter (and of a process), as sysinfo reads
+  it: it reads higher than Task Manager, which shows the busiest engine, and
+  can pass 100%.
+- Only `claude.exe` and the Docker VM start trees. Another agent program would
+  need its process name added to `ROOTS` in `src/sample.rs`.
+- The Docker VM's memory may read low without administrator rights.
