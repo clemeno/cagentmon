@@ -2,6 +2,7 @@
 //! and their running subagents, memory, disks and GPUs.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
@@ -82,18 +83,21 @@ struct Sampler {
     claude: Claude,
     /// The graph's layout memory, by node key.
     bands: HashMap<String, Band>,
+    /// The graph's Auto-compact toggle.
+    compact: Arc<AtomicBool>,
     history: VecDeque<Point>,
     last: Instant,
 }
 
 /// Starts the sampling thread; each new snapshot lands in the returned slot
-/// and repaints `ctx`. The thread only ends by a panic, which main's hook logs.
-pub fn spawn(ctx: eframe::egui::Context) -> (Shared, JoinHandle<()>) {
+/// and repaints `ctx`. While `compact` is set, each sample packs the graph's
+/// layout tight. The thread only ends by a panic, which main's hook logs.
+pub fn spawn(ctx: eframe::egui::Context, compact: Arc<AtomicBool>) -> (Shared, JoinHandle<()>) {
     let shared: Shared = Arc::default();
     let slot = shared.clone();
     // built on its own thread: sysinfo's GPU query handle cannot move between threads
     let thread = std::thread::spawn(move || {
-        let mut s = Sampler::new().expect("sysinfo starts");
+        let mut s = Sampler::new(compact).expect("sysinfo starts");
         // the first sample only sets the baselines of the per-second rates
         s.sample();
         s.history.clear();
@@ -108,13 +112,14 @@ pub fn spawn(ctx: eframe::egui::Context) -> (Shared, JoinHandle<()>) {
 }
 
 impl Sampler {
-    fn new() -> Result<Self, sysinfo::Error> {
+    fn new(compact: Arc<AtomicBool>) -> Result<Self, sysinfo::Error> {
         Ok(Sampler {
             sys: System::new()?,
             disks: Disks::new_with_refreshed_list()?,
             gpus: Gpus::new_with_refreshed_list()?,
             claude: Claude::new(std::env::home_dir().expect("a home folder").join(".claude")),
             bands: HashMap::new(),
+            compact,
             history: VecDeque::with_capacity(HISTORY),
             last: Instant::now(),
         })
@@ -197,7 +202,7 @@ impl Sampler {
                 Item::Agent(a) => agents[a].id.clone(),
             })
             .collect();
-        let rows = tree::rows(&nodes, &keys, &mut self.bands, at);
+        let rows = tree::rows(&nodes, &keys, &mut self.bands, at, self.compact.load(Ordering::Relaxed));
 
         let mem = memory();
         self.disks.refresh(true);

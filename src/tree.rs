@@ -172,15 +172,22 @@ pub struct Band {
 /// trees. A band grows at once when it overflows (a tree with `SLACK` spare
 /// rows), and shrinks only after `HOLD` with rows to spare: a new box mostly
 /// lands in space already there, and one that ends leaves its space a while.
-/// `keys` name the nodes across samples; `bands` is their memory.
-pub fn rows(nodes: &[Node], keys: &[String], bands: &mut HashMap<String, Band>, now: Instant) -> Vec<f32> {
+/// `keys` name the nodes across samples; `bands` is their memory. `b_compact`
+/// packs every band tight, without spare or held rows.
+pub fn rows(
+    nodes: &[Node],
+    keys: &[String],
+    bands: &mut HashMap<String, Band>,
+    now: Instant,
+    b_compact: bool,
+) -> Vec<f32> {
     let mut height = vec![0; nodes.len()];
     // children come after their parent, so backward gives each child's height first
     for i in (0..nodes.len()).rev() {
         let need = nodes[i].children.iter().map(|&k| height[k]).sum::<u32>().max(1);
-        let slack = if nodes[i].parent.is_none() { SLACK } else { 0 };
+        let slack = if nodes[i].parent.is_none() && !b_compact { SLACK } else { 0 };
         let b = bands.entry(keys[i].clone()).or_insert(Band { rows: need + slack, used_at: now });
-        if need > b.rows || (need + slack < b.rows && now.duration_since(b.used_at) > HOLD) {
+        if b_compact || need > b.rows || (need + slack < b.rows && now.duration_since(b.used_at) > HOLD) {
             *b = Band { rows: need + slack, used_at: now };
         } else if need + slack >= b.rows {
             b.used_at = now;
@@ -276,8 +283,18 @@ mod tests {
     }
 
     /// Rows of the processes `(pid, parent, start)`, those under PID 1 being
-    /// sessions, `secs` after `t0`; the PID is the key.
+    /// sessions, `secs` after `t0`, without compaction; the PID is the key.
     fn layout(bands: &mut HashMap<String, Band>, list: &[(u32, u32, u64)], t0: Instant, secs: u64) -> Vec<f32> {
+        layout_as(bands, list, t0, secs, false)
+    }
+
+    fn layout_as(
+        bands: &mut HashMap<String, Band>,
+        list: &[(u32, u32, u64)],
+        t0: Instant,
+        secs: u64,
+        b_compact: bool,
+    ) -> Vec<f32> {
         let procs: Vec<Proc> = list
             .iter()
             .map(|&(pid, parent, start)| p(pid, parent, start, if parent == 1 { "claude.exe" } else { "x" }))
@@ -290,7 +307,7 @@ mod tests {
                 Item::Agent(a) => format!("agent{a}"),
             })
             .collect();
-        rows(&nodes, &keys, bands, t0 + Duration::from_secs(secs))
+        rows(&nodes, &keys, bands, t0 + Duration::from_secs(secs), b_compact)
     }
 
     #[test]
@@ -334,6 +351,18 @@ mod tests {
         assert_eq!(layout(&mut bands, &[s, a, a1, b], t0, 10), [0.0, 0.0, 0.0, 2.0]);
         // until HOLD runs out
         assert_eq!(layout(&mut bands, &[s, a, a1, b], t0, 61), [0.0, 0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn rows_compact_drops_spare_and_held_rows_at_once() {
+        let t0 = Instant::now();
+        let mut bands = HashMap::new();
+        let (s1, a, b, s2) = ((10, 1, 100), (20, 10, 101), (30, 10, 102), (40, 1, 200));
+        assert_eq!(layout(&mut bands, &[s1, a, b, s2], t0, 0), [0.0, 0.0, 1.0, 5.0]);
+        // b ends: compaction takes back its row and the spare ones, within HOLD
+        assert_eq!(layout_as(&mut bands, &[s1, a, s2], t0, 10, true), [0.0, 0.0, 2.0]);
+        // compaction off: a band grows again, with its spare rows, when it overflows
+        assert_eq!(layout(&mut bands, &[s1, a, b, s2], t0, 20), [0.0, 0.0, 1.0, 5.0]);
     }
 
     #[test]

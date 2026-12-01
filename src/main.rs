@@ -12,6 +12,7 @@ mod tree;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
@@ -20,8 +21,8 @@ use eframe::egui;
 struct App {
     shared: sample::Shared,
     sampler: JoinHandle<()>,
-    /// The part of the graph in view, kept between frames.
-    scene: egui::Rect,
+    /// The graph's view and toggles, kept between frames.
+    view: graph::View,
     /// The snapshot shown, the one before it, and when the shown one came (egui time).
     shown: Option<Arc<sample::Snapshot>>,
     prev: Option<Arc<sample::Snapshot>>,
@@ -39,6 +40,9 @@ impl eframe::App for App {
         {
             // most samples move no box: they need one frame, not a glide's worth
             self.b_glide = self.shown.as_deref().is_none_or(|c| !graph::same_layout(c, s));
+            if self.view.b_auto_fit && self.shown.as_deref().is_some_and(|c| graph::grew(c, s)) {
+                self.view.scene = graph::bounds(&s.nodes, &s.rows);
+            }
             self.prev = self.shown.replace(s.clone());
             self.shown_at = time;
         }
@@ -53,7 +57,7 @@ impl eframe::App for App {
             .min_size(320.0)
             .show(ui, |ui| panel::show(ui, snap.as_deref(), self.sampler.is_finished()));
         egui::CentralPanel::default_margins()
-            .show(ui, |ui| graph::show(ui, snap.as_deref(), self.prev.as_deref(), t, &mut self.scene));
+            .show(ui, |ui| graph::show(ui, snap.as_deref(), self.prev.as_deref(), t, &mut self.view));
         // repaints on its own too, so a stopped sampler shows up
         ui.ctx().request_repaint_after(Duration::from_secs(1));
     }
@@ -74,10 +78,13 @@ fn main() -> eframe::Result {
         "cagentmon",
         options,
         Box::new(|cc| {
-            let (shared, sampler) = sample::spawn(cc.egui_ctx.clone());
+            // off at start, as auto-fit
+            let compact = Arc::new(AtomicBool::new(false));
+            let (shared, sampler) = sample::spawn(cc.egui_ctx.clone(), compact.clone());
             // opens on the first trees at full size; Fit shows them all
             let scene = egui::Rect::from_min_size(egui::pos2(-10.0, -10.0), egui::vec2(1150.0, 820.0));
-            Ok(Box::new(App { shared, sampler, scene, shown: None, prev: None, shown_at: 0.0, b_glide: false }))
+            let view = graph::View { scene, b_auto_fit: false, compact };
+            Ok(Box::new(App { shared, sampler, view, shown: None, prev: None, shown_at: 0.0, b_glide: false }))
         }),
     );
     if let Err(e) = &result {

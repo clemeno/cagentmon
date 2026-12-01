@@ -2,12 +2,14 @@
 //! subagent, laid out left to right from each Claude session; and its legend.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::claude::Context;
 use crate::sample::Snapshot;
-use crate::tree::{self, Item, Stats};
+use crate::tree::{self, Item, Node, Stats};
 use crate::{age, since, size};
 
 const NODE: egui::Vec2 = vec2(300.0, 58.0);
@@ -65,10 +67,41 @@ pub fn legend(ui: &mut Ui) {
 /// How long, in seconds, a box takes to glide to its new place, or to fade in or out.
 pub const GLIDE: f64 = 0.3;
 
+/// What the user set on the graph, kept between frames.
+pub struct View {
+    /// The part of the graph in view: Fit sets it to `bounds`.
+    pub scene: Rect,
+    /// Fit the graph in view after a refresh that made it bigger.
+    pub b_auto_fit: bool,
+    /// Pack the layout tight at each refresh: read by the sampling thread, so
+    /// compaction comes before the auto-fit check of the same refresh.
+    pub compact: Arc<AtomicBool>,
+}
+
+/// Whether `new` draws past the area that `old` draws.
+pub fn grew(old: &Snapshot, new: &Snapshot) -> bool {
+    !bounds(&old.nodes, &old.rows).contains_rect(bounds(&new.nodes, &new.rows))
+}
+
+/// The area the boxes take, with a margin: what Fit shows, given as is to the
+/// scene. `Rect::ZERO`, the scene's own fit, draws one frame zoomed in first.
+pub fn bounds(nodes: &[Node], rows: &[f32]) -> Rect {
+    if nodes.is_empty() {
+        return Rect::ZERO;
+    }
+    let all = (0..nodes.len()).fold(Rect::NOTHING, |r, i| r.union(place(nodes[i].depth, rows[i])));
+    all.expand(10.0)
+}
+
+/// Where the box of a node at `depth` and `row` sits.
+fn place(depth: usize, row: f32) -> Rect {
+    Rect::from_min_size(pos2(depth as f32 * COL, row * ROW), NODE)
+}
+
 /// The graph of `snap`. `prev` is the snapshot before it, and `t` the time
 /// since `snap` came, as a fraction of `GLIDE`: boxes glide from their places
 /// in `prev`, new ones fade in, and those gone since fade out.
-pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f32, scene: &mut Rect) {
+pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f32, view: &mut View) {
     ui.horizontal(|ui| {
         ui.heading("Agents");
         if let Some(s) = snap {
@@ -86,8 +119,18 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f3
                 size(sum.private)
             ));
         }
+        let fit = snap.map_or(Rect::ZERO, |s| bounds(&s.nodes, &s.rows));
         if ui.button("Fit").on_hover_text("Fit the whole graph in view").clicked() {
-            *scene = Rect::ZERO;
+            view.scene = fit;
+        }
+        let fit_hint = "Fit the whole graph in view after each refresh that makes it bigger";
+        if ui.checkbox(&mut view.b_auto_fit, "Auto-fit").on_hover_text(fit_hint).changed() && view.b_auto_fit {
+            view.scene = fit;
+        }
+        let mut b_compact = view.compact.load(Ordering::Relaxed);
+        let compact_hint = "At each refresh, pack the boxes tight: no spare rows, no space kept for boxes that ended";
+        if ui.checkbox(&mut b_compact, "Auto-compact").on_hover_text(compact_hint).changed() {
+            view.compact.store(b_compact, Ordering::Relaxed);
         }
     });
     let Some(s) = snap else {
@@ -100,7 +143,7 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f3
     }
     // ease out: quick, then settling
     let k = 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
-    let rect_of = |s: &Snapshot, i: usize| Rect::from_min_size(pos2(s.nodes[i].depth as f32 * COL, s.rows[i] * ROW), NODE);
+    let rect_of = |s: &Snapshot, i: usize| place(s.nodes[i].depth, s.rows[i]);
     let now = index(s);
     let before = prev.map(index).unwrap_or_default();
     // where each box is drawn, and how opaque
@@ -114,7 +157,7 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f3
         Some(p) if k < 1.0 => (0..p.nodes.len()).filter(|&j| !now.contains_key(p.keys[j].as_str())).collect(),
         _ => Vec::new(),
     };
-    egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
+    egui::Scene::new().zoom_range(0.1..=2.0).show(ui, &mut view.scene, |ui| {
         let edge = |ui: &Ui, from: Rect, to: Rect, alpha: f32| {
             let (a, b) = (from.right_center(), to.left_center());
             let mid = (a.x + b.x) / 2.0;
@@ -288,4 +331,25 @@ fn project(cwd: &str) -> String {
 fn heat(cpu: f32) -> Color32 {
     let k = (cpu / HEAT_FULL).clamp(0.0, 1.0);
     Color32::from_rgb((80.0 + 175.0 * k) as u8, (200.0 - 120.0 * k) as u8, 80)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn nodes(depths: &[usize]) -> Vec<Node> {
+        depths.iter().map(|&depth| Node { item: Item::Proc(0), parent: None, depth, children: vec![] }).collect()
+    }
+
+    #[test]
+    fn bounds_hold_a_shrink_but_not_a_growth_either_way() {
+        // 2 columns, 2 rows
+        let old = bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 1.0]);
+        assert!(old.contains_rect(bounds(&nodes(&[0, 1]), &[0.0, 0.0])));
+        // one row fewer but one column more: grew
+        assert!(!old.contains_rect(bounds(&nodes(&[0, 1, 2]), &[0.0, 0.0, 0.0])));
+        // one row more: grew
+        assert!(!old.contains_rect(bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 2.0])));
+        assert_eq!(bounds(&[], &[]), Rect::ZERO);
+    }
 }

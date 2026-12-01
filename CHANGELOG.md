@@ -4,6 +4,14 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
+## Unreleased
+
+### Added
+
+- **Auto-compact** and **Auto-fit** toggles beside **Fit**, off at each start. Auto-compact packs
+  the boxes tight at each refresh; Auto-fit fits the graph in view after a refresh that made it
+  bigger, the compaction coming first when both are on.
+
 ## 0.1.0 — 2026-12-01
 
 The first release.
