@@ -33,6 +33,11 @@ under the same git identity as cmote.
 C:/tools/cagentmon/cagentmon.exe
 ```
 
+Elsewhere, download `cagentmon-<version>-x86_64-pc-windows-msvc.exe` from the
+[releases](https://github.com/clemeno/cagentmon/releases), and check it
+against the release's `SHA256SUMS`: the exe is not code-signed, so SmartScreen
+warns about it.
+
 It refreshes every 2 seconds, with user rights, and changes nothing. It reads
 only local files: no credentials, no network. It costs about 0.5% of the
 machine's CPU (3% of one core) and 100 MB of private memory.
@@ -157,12 +162,28 @@ cargo build --release && cp target/release/cagentmon.exe .
 
 Close cagentmon before the copy: Windows locks a running exe.
 
+## Release
+
+As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
+
+1. Set `version` in `Cargo.toml`, then run `cargo build` so that `Cargo.lock`
+   records it too: the workflow builds with `--locked`. Add the version's
+   heading, with the date, and its changes to `CHANGELOG.md`. Commit all three.
+2. Tag that commit: `git tag -a 0.2.0 -m "0.2.0 | <title>"`.
+3. Push the commit and the tag. The Release workflow
+   (`.github/workflows/release.yml`) checks that the tag matches `Cargo.toml`,
+   runs the tests, builds the exe, and attaches it with its `SHA256SUMS` to a
+   draft release.
+4. Review the draft on GitHub, then publish it.
+
 ## Files
 
 | Path | What it is |
 |---|---|
 | `cagentmon.exe` | the built tool, copied from `target/release/` |
 | `src/` | Rust source |
+| `CHANGELOG.md` | what changed in each release |
+| `.github/workflows/release.yml` | builds and drafts a release on a version tag |
 | `LICENSE` | the MIT license |
 | `target/` | cargo build output, safe to delete (`cargo clean`) |
 

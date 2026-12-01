@@ -1,0 +1,40 @@
+# Changelog
+
+What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching the tags and
+`Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
+written in the release commit itself, the one the tag points at.
+
+## 0.1.0 — 2026-12-01
+
+The first release.
+
+### The graph
+
+- One tree per Claude session (`claude.exe`) and for the Docker / WSL virtual machine, with every
+  process it started, at any depth: shells of its commands, MCP servers, language servers. A
+  session started inside another one stays in that one's tree.
+- A box per running subagent under its session, with its type, task and last write.
+- A process box shows its own CPU and private memory, its I/O and GPU when busy, and its
+  subtree's totals when it has children. A session box shows its whole tree's process count, CPU
+  and memory.
+- The context fill of each session and subagent (`ctx 20%`), orange from 50% and red from 80%.
+- A steady layout: children come oldest first, each tree keeps 2 blank rows for its next boxes,
+  and a subtree keeps its height for a minute after it last needed it. At each refresh, boxes
+  glide to their new place in 0.3 s, new ones fade in and ended ones fade out.
+- Drag to move, wheel to zoom, **Fit** to see it all.
+
+### The side panel
+
+- The Claude plan's quotas (5-hour session and weekly) from the last status line drawn by
+  claude-hud, with the time to reset, marked out of date once a window has reset since.
+- CPU, RAM and commit charge, used and free, with two minutes of history. RAM turns red above
+  25 GB used and the commit charge below 6 GB free.
+- Each disk's space used and free, with its reads and writes per second.
+- Each GPU's use, with two minutes of history, and its dedicated memory used out of the total.
+- A legend of the graph's colors.
+
+### Limits
+
+- Windows 10 or 11 only. It reads local files only: no credentials, no network.
+- Refreshes every 2 seconds, for about 0.5% of the machine's CPU and 100 MB of memory.
+- See the README's Known limits.
