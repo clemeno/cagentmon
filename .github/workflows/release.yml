@@ -1,0 +1,93 @@
+# Release: on a version tag, builds the portable cagentmon.exe, checksums it, and
+# attaches both to a DRAFT GitHub release for a human to review and publish. The
+# same pipeline as cmote's, Windows only: cagentmon reads Windows APIs.
+#
+# The exe is not code-signed: SHA256SUMS is the integrity check, and SmartScreen
+# warns on a fresh download.
+name: Release
+
+on:
+  # A bare MAJOR.MINOR.PATCH tag (`0.1.0`, not `v0.1.0`), as cmote's.
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+  # A manual run builds without publishing: the release job is tag-only.
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (x86_64-pc-windows-msvc)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      # the file is named after the tag, the exe built from Cargo.toml: they must agree
+      - name: Compare the tag with the package version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          manifest="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if [ "$manifest" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml $manifest" >&2
+            exit 1
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # --locked: built strictly from the committed Cargo.lock
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Stage the exe under its release name
+        shell: bash
+        run: |
+          mkdir -p dist
+          name="${GITHUB_REF_NAME//\//-}"
+          cp target/release/cagentmon.exe "dist/cagentmon-${name}-x86_64-pc-windows-msvc.exe"
+          (cd dist && sha256sum cagentmon-* > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          # a human reviews the draft and clicks Publish
+          draft: true
+          name: cagentmon ${{ github.ref_name }}
+          # GitHub appends its list of commits under this body
+          generate_release_notes: true
+          body: |
+            **[What changed in this release](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md)** · [README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md)
+
+            Portable: one `cagentmon.exe` for Windows 10 or 11, 64-bit. No installer; it writes nothing but `%TEMP%\cagentmon.log`, after a crash or when its window cannot open.
+
+            ### Verifying your download
+
+            The exe is not code-signed, so `SHA256SUMS` is the integrity check:
+
+            ```powershell
+            Get-FileHash .\cagentmon-*.exe -Algorithm SHA256   # then compare with SHA256SUMS
+            ```
+
+            Windows SmartScreen warns about a fresh download of an unsigned exe. That is expected; the checksum is what tells a good file.
+          fail_on_unmatched_files: true
+          files: |
+            dist/cagentmon-*
+            dist/SHA256SUMS
