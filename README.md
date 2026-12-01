@@ -15,6 +15,18 @@ files, and `windows` for the commit charge. Named `agentmon` until its first
 commit. The sources are on GitHub, `https://github.com/clemeno/cagentmon.git`,
 under the same git identity as cmote.
 
+## Requirements
+
+- Windows 10 or 11, 64-bit: the memory and GPU figures come from Windows APIs,
+  so it builds and runs on Windows only.
+- An OpenGL 2.0 graphics driver, which any current GPU driver provides. Some
+  remote desktop sessions and virtual machines lack one: the window then does
+  not open, and the reason goes to `%TEMP%\cagentmon.log`.
+- Claude Code, whose files in `%USERPROFILE%\.claude` give the sessions,
+  subagents and context fill. Without it, the graph shows only the Docker VM.
+- The claude-hud status line plugin, for the plan's quotas only (see How it
+  works).
+
 ## Usage
 
 ```sh
@@ -112,6 +124,15 @@ is late or has stopped.
 
 ## Build and test
 
+Prerequisites:
+
+- Rust 1.95 or later (the minimum of eframe, egui and sysinfo; built with
+  1.100), installed with [rustup](https://rustup.rs), on its default Windows
+  toolchain `stable-x86_64-pc-windows-msvc`.
+- The Microsoft C++ linker and Windows SDK that this toolchain needs: Visual
+  Studio Build Tools with the "Desktop development with C++" workload. rustup's
+  installer offers to install them.
+
 ```sh
 cd C:/tools/cagentmon
 cargo test
@@ -126,6 +147,7 @@ Close cagentmon before the copy: Windows locks a running exe.
 |---|---|
 | `cagentmon.exe` | the built tool, copied from `target/release/` |
 | `src/` | Rust source |
+| `LICENSE` | the MIT license |
 | `target/` | cargo build output, safe to delete (`cargo clean`) |
 
 ## Known limits (upgrade when needed)
@@ -145,3 +167,7 @@ Close cagentmon before the copy: Windows locks a running exe.
 - Only `claude.exe` and the Docker VM start trees. Another agent program would
   need its process name added to `ROOTS` in `src/sample.rs`.
 - The Docker VM's memory may read low without administrator rights.
+
+## License
+
+MIT: see [LICENSE](LICENSE).
