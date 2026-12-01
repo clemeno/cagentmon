@@ -1,5 +1,5 @@
 //! The agent trees as a pannable, zoomable graph: one box per process or
-//! subagent, laid out left to right from each Claude session.
+//! subagent, laid out left to right from each Claude session; and its legend.
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
@@ -17,6 +17,48 @@ const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
 const DOCKER: Color32 = Color32::from_rgb(80, 150, 230);
 const WARN: Color32 = Color32::from_rgb(230, 160, 60);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
+/// Context fill, in percent of the window, that turns orange, then red.
+const CTX_WARN: f32 = 50.0;
+const CTX_ALERT: f32 = 80.0;
+/// CPU, in percent of the machine, at which the bottom bar is fully red.
+const HEAT_FULL: f32 = 25.0;
+
+/// What the box borders, the context fill and the bottom bar mean.
+pub fn legend(ui: &mut Ui) {
+    let weak = ui.visuals().weak_text_color();
+    for (color, text) in [
+        (BUSY, "Claude session, busy"),
+        (IDLE, "Claude session idle, or a top-level claude.exe with no session file"),
+        (AGENT, "subagent (runs inside its session's claude.exe)"),
+        (DOCKER, "Docker / WSL VM"),
+        (weak, "any other process"),
+    ] {
+        // wrapped, or a long line would widen the side panel
+        ui.horizontal_wrapped(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(24.0, 12.0), Sense::hover());
+            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.5, color), StrokeKind::Inside);
+            ui.label(text);
+        });
+    }
+    ui.horizontal(|ui| {
+        let normal = ui.visuals().text_color();
+        for (color, text) in [(normal, "ctx 30%"), (WARN, "ctx 50%"), (ALERT, "ctx 80%"), (weak, "ctx 199k")] {
+            ui.label(egui::RichText::new(text).monospace().color(color));
+        }
+    });
+    ui.label(format!(
+        "Context fill: orange from {CTX_WARN:.0}%, red from {CTX_ALERT:.0}%; tokens alone while the model's window is unknown."
+    ));
+    ui.horizontal_wrapped(|ui| {
+        for cpu in [0.0, HEAT_FULL / 2.0, HEAT_FULL] {
+            let (r, _) = ui.allocate_exact_size(vec2(16.0, 4.0), Sense::hover());
+            ui.painter().rect_filled(r, 0.0, heat(cpu));
+        }
+        ui.label(format!(
+            "bottom bar: CPU (the subtree's, for a box with children), full width = the whole machine, red from {HEAT_FULL:.0}%"
+        ));
+    });
+}
 
 pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, scene: &mut Rect) {
     ui.horizontal(|ui| {
@@ -95,8 +137,8 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect) {
     let mut hover = card.hover;
     if let Some(c) = card.ctx {
         let (text, color) = match c.percent() {
-            Some(p) if p >= 80.0 => (format!("ctx {p:.0}%"), ALERT),
-            Some(p) if p >= 50.0 => (format!("ctx {p:.0}%"), WARN),
+            Some(p) if p >= CTX_ALERT => (format!("ctx {p:.0}%"), ALERT),
+            Some(p) if p >= CTX_WARN => (format!("ctx {p:.0}%"), WARN),
             Some(p) => (format!("ctx {p:.0}%"), ui.visuals().text_color()),
             None => (format!("ctx {}k", c.tokens / 1000), ui.visuals().weak_text_color()),
         };
@@ -189,8 +231,8 @@ fn project(cwd: &str) -> String {
     parts.into_iter().rev().collect::<Vec<_>>().join("/")
 }
 
-/// Green at rest to red at full machine load; a quarter of the machine is already orange.
+/// Green at rest to red from `HEAT_FULL`% of the machine.
 fn heat(cpu: f32) -> Color32 {
-    let k = (cpu / 25.0).clamp(0.0, 1.0);
+    let k = (cpu / HEAT_FULL).clamp(0.0, 1.0);
     Color32::from_rgb((80.0 + 175.0 * k) as u8, (200.0 - 120.0 * k) as u8, 80)
 }

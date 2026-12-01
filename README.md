@@ -62,8 +62,8 @@ the last status line of that session; `[1m]` at the end of the requested model
 is known, the box shows the tokens alone (`ctx 199k`). Hover for the exact
 figures and the model.
 
-The bar along the bottom of each box is its CPU use (its subtree's, for a
-session), full width being the whole machine. Hover a box for its full command
+The bar along the bottom of each box is its CPU use (its subtree's, for a box
+with children), full width being the whole machine. Hover a box for its full command
 line, or a session's id, entry point and working directory.
 
 Drag to move, wheel to zoom, **Fit** to see the whole graph again.
@@ -83,6 +83,7 @@ its I/O as Windows reports it per process: disk, but also network and pipes.
 | Commit charge | used / limit (RAM plus the pagefile's current size), free; red below 6 GB free |
 | Disk, one per volume | space used / total, free; read and write per second |
 | GPU, one per adapter | use, two minutes of history; dedicated VRAM used / total |
+| Graph legend, last | what the box borders, the context fill colors and the bottom CPU bar mean; click its title to fold it |
 
 The quotas are account-wide, so the status line of any session gives them.
 They are as fresh as the last status line drawn, which the panel states. As

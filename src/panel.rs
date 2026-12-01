@@ -1,10 +1,12 @@
 //! The side panel: the Claude plan's quotas, then CPU, RAM, commit charge,
-//! disks and GPUs, each used over available, with two minutes of history.
+//! disks and GPUs, each used over available, with two minutes of history;
+//! last, the graph's legend.
 
 use std::time::SystemTime;
 
 use eframe::egui::{self, Color32, ProgressBar, Sense, Stroke, Ui, pos2, vec2};
 
+use crate::graph;
 use crate::sample::{HISTORY, Point, Snapshot};
 use crate::{age, log_path, since, size};
 
@@ -68,6 +70,7 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, b_stopped: bool) {
 
         ui.separator();
         ui.weak(format!("Sampled {} ago, in {} ms", age(s.at.elapsed()), s.took.as_millis()));
+        egui::CollapsingHeader::new("Graph legend").default_open(true).show(ui, graph::legend);
     });
 }
 
