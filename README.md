@@ -91,9 +91,9 @@ Two toggles beside **Fit**, off at each start:
 - **Auto-compact** packs the boxes tight at each refresh: no spare rows, no
   space kept for boxes that ended, one blank row between trees. The graph
   takes the least room, at the cost of moving more.
-- **Auto-fit** fits the whole graph in view after each refresh that draws past
-  its former columns or rows, and once when turned on. With both on, a refresh
-  is compacted first, so a graph that only shrank is not refitted.
+- **Auto-fit** fits the whole graph in view after each refresh that makes its
+  drawn area larger or smaller, and once when turned on. With both on, a
+  refresh is compacted first, then fitted to the compacted area.
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as

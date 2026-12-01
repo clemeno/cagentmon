@@ -40,7 +40,7 @@ impl eframe::App for App {
         {
             // most samples move no box: they need one frame, not a glide's worth
             self.b_glide = self.shown.as_deref().is_none_or(|c| !graph::same_layout(c, s));
-            if self.view.b_auto_fit && self.shown.as_deref().is_some_and(|c| graph::grew(c, s)) {
+            if self.view.b_auto_fit && self.shown.as_deref().is_some_and(|c| graph::resized(c, s)) {
                 self.view.scene = graph::bounds(&s.nodes, &s.rows);
             }
             self.prev = self.shown.replace(s.clone());

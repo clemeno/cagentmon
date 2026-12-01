@@ -10,7 +10,7 @@ written in the release commit itself, the one the tag points at.
 
 - **Auto-compact** and **Auto-fit** toggles beside **Fit**, off at each start. Auto-compact packs
   the boxes tight at each refresh; Auto-fit fits the graph in view after a refresh that made it
-  bigger, the compaction coming first when both are on.
+  larger or smaller, the compaction coming first when both are on.
 
 ## 0.1.0 — 2026-12-01
 

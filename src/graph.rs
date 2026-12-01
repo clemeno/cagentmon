@@ -71,16 +71,16 @@ pub const GLIDE: f64 = 0.3;
 pub struct View {
     /// The part of the graph in view: Fit sets it to `bounds`.
     pub scene: Rect,
-    /// Fit the graph in view after a refresh that made it bigger.
+    /// Fit the graph in view after a refresh that resized it.
     pub b_auto_fit: bool,
     /// Pack the layout tight at each refresh: read by the sampling thread, so
     /// compaction comes before the auto-fit check of the same refresh.
     pub compact: Arc<AtomicBool>,
 }
 
-/// Whether `new` draws past the area that `old` draws.
-pub fn grew(old: &Snapshot, new: &Snapshot) -> bool {
-    !bounds(&old.nodes, &old.rows).contains_rect(bounds(&new.nodes, &new.rows))
+/// Whether `new` draws a larger or smaller area than `old`.
+pub fn resized(old: &Snapshot, new: &Snapshot) -> bool {
+    bounds(&old.nodes, &old.rows) != bounds(&new.nodes, &new.rows)
 }
 
 /// The area the boxes take, with a margin: what Fit shows, given as is to the
@@ -123,7 +123,7 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f3
         if ui.button("Fit").on_hover_text("Fit the whole graph in view").clicked() {
             view.scene = fit;
         }
-        let fit_hint = "Fit the whole graph in view after each refresh that makes it bigger";
+        let fit_hint = "Fit the whole graph in view after each refresh that makes it larger or smaller";
         if ui.checkbox(&mut view.b_auto_fit, "Auto-fit").on_hover_text(fit_hint).changed() && view.b_auto_fit {
             view.scene = fit;
         }
@@ -342,14 +342,17 @@ mod tests {
     }
 
     #[test]
-    fn bounds_hold_a_shrink_but_not_a_growth_either_way() {
+    fn bounds_change_with_the_columns_and_rows_drawn() {
         // 2 columns, 2 rows
         let old = bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 1.0]);
-        assert!(old.contains_rect(bounds(&nodes(&[0, 1]), &[0.0, 0.0])));
-        // one row fewer but one column more: grew
-        assert!(!old.contains_rect(bounds(&nodes(&[0, 1, 2]), &[0.0, 0.0, 0.0])));
-        // one row more: grew
-        assert!(!old.contains_rect(bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 2.0])));
+        // other boxes over the same columns and rows: the same area
+        assert_eq!(bounds(&nodes(&[0, 1, 0]), &[0.0, 1.0, 1.0]), old);
+        // one row fewer, as after a compaction: smaller
+        assert_ne!(bounds(&nodes(&[0, 1]), &[0.0, 0.0]), old);
+        // one column fewer, as when the deepest process ends: smaller
+        assert_ne!(bounds(&nodes(&[0, 0]), &[0.0, 1.0]), old);
+        // one row more: larger
+        assert_ne!(bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 2.0]), old);
         assert_eq!(bounds(&[], &[]), Rect::ZERO);
     }
 }
