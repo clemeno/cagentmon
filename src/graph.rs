@@ -118,12 +118,12 @@ pub struct View {
     pub menu: Option<Menu>,
     /// The transcripts followed in the panel at the bottom.
     pub follow: Vec<Watch>,
-    /// The row of roots above the graph, in its order: each root's key and its
-    /// last label.
+    /// The list of roots beside the graph, in its order: each root's key and
+    /// its last label.
     pub roots: Vec<(String, String)>,
 }
 
-/// The box whose right-click menu is open, from the graph or the row of roots.
+/// The box whose right-click menu is open, from the graph or the list of roots.
 /// It stays where it was, and once what it stands for has ended, it is drawn
 /// from the last snapshot that had it.
 pub struct Menu {
@@ -329,7 +329,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             let hover = node(ui, &last, i, rect, 1.0, true);
             let resp = ui.interact(rect, node_id(&last.keys[i]), Sense::click()).on_hover_text(hover);
             let popup = node_id(&last.keys[i]).with("menu");
-            // a right-click here takes over its menu opened from the row of roots
+            // a right-click here takes over its menu opened from the list of roots
             if resp.secondary_clicked()
                 && let Some(m) = menu.as_mut()
             {
@@ -340,11 +340,12 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
     });
 }
 
-/// The trees' roots in a row, for the panel above the graph. A click fits the
-/// graph on that tree and turns Auto-fit and Auto-compact off; a right-click
-/// opens its box's menu. New roots come last, and none leaves while a menu is
-/// open: an ended one turns black, so no item moves under the pointer.
+/// The trees' roots in a column, for the panel beside the graph. A click fits
+/// the graph on that tree and turns Auto-fit and Auto-compact off; a
+/// right-click opens its box's menu. New roots come last, and none leaves
+/// while a menu is open: an ended one turns black, so no item moves under the pointer.
 pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
+    ui.heading("Trees");
     let Some(arc) = arc else {
         return;
     };
@@ -360,13 +361,15 @@ pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
         }
     }
     let View { scene, b_auto_fit, compact, menu, follow, roots, .. } = view;
-    // one line, scrolled: a second one would shrink the graph under its pinned box
-    egui::ScrollArea::horizontal().show(ui, |ui| ui.horizontal(|ui| {
+    let item = |text: &str, border: Color32| Button::new(text).stroke(Stroke::new(BORDER, border)).truncate();
+    // full width, text on the left, as a menu's items
+    let column = egui::Layout::top_down_justified(egui::Align::LEFT);
+    egui::ScrollArea::vertical().show(ui, |ui| ui.with_layout(column, |ui| {
         for (key, label) in roots.iter_mut() {
             let popup = node_id(key).with("root menu");
             let Some(&i) = now.get(key.as_str()) else {
-                let resp = ui.add(Button::new(label.as_str()).stroke(Stroke::new(BORDER, Color32::BLACK)));
-                let resp = resp.on_hover_text("Ended");
+                let resp = ui.add(item(label, Color32::BLACK));
+                let resp = resp.on_hover_text(format!("Ended: {label}"));
                 if let Some(m) = menu.as_mut().filter(|m| &m.key == key) {
                     // a right-click here takes over its menu opened from the graph
                     if resp.secondary_clicked() {
@@ -380,15 +383,13 @@ pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
                 continue;
             };
             let c = card(ui, s, i);
-            // not while a menu is open: a wider label would push the items after it
-            if menu.is_none() || label.is_empty() {
-                let name = match s.nodes[i].item {
-                    Item::Proc(p) => s.sessions.get(&s.procs[p].pid).map(|ss| ss.name.as_str()),
-                    Item::Agent(_) => None,
-                };
-                *label = name.map_or(c.title.clone(), |n| format!("{}  {n}", c.title));
-            }
-            let resp = ui.add(Button::new(label.as_str()).stroke(Stroke::new(BORDER, c.border)));
+            let name = match s.nodes[i].item {
+                Item::Proc(p) => s.sessions.get(&s.procs[p].pid).map(|ss| ss.name.as_str()),
+                Item::Agent(_) => None,
+            };
+            // one line, truncated: a new label moves nothing
+            *label = name.map_or(c.title.clone(), |n| format!("{}  {n}", c.title));
+            let resp = ui.add(item(label, c.border));
             let resp = resp.on_hover_text(format!("{}\n\nClick: fit the graph on this tree", c.hover));
             if resp.clicked() {
                 *scene = tree_rect(&s.nodes, &s.rows, i);

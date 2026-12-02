@@ -58,7 +58,7 @@ impl eframe::App for App {
             // without a floor, the panel keeps the width of its first frame's "Reading…"
             .min_size(320.0)
             .show(ui, |ui| panel::show(ui, snap.as_deref(), self.sampler.is_finished()));
-        // under the graph only: the side panel keeps its full height
+        // under the graph and Trees only: the side panel keeps its full height
         if !self.view.follow.is_empty() {
             egui::Panel::bottom("transcripts")
                 .resizable(true)
@@ -66,7 +66,12 @@ impl eframe::App for App {
                 .min_size(120.0)
                 .show(ui, |ui| transcript::show(ui, &mut self.view.follow, snap.as_deref()));
         }
-        egui::Panel::top("roots").show(ui, |ui| graph::roots(ui, snap.as_ref(), &mut self.view));
+        // between the graph and the side panel, above the transcripts
+        egui::Panel::right("roots")
+            .resizable(true)
+            .default_size(240.0)
+            .min_size(120.0)
+            .show(ui, |ui| graph::roots(ui, snap.as_ref(), &mut self.view));
         egui::CentralPanel::default_margins()
             .show(ui, |ui| graph::show(ui, snap.as_ref(), self.prev.as_deref(), t, &mut self.view));
         // repaints on its own too, so a stopped sampler shows up

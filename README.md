@@ -112,12 +112,14 @@ Two toggles beside **Fit**, off at each start:
   drawn area larger or smaller, and once when turned on. With both on, a
   refresh is compacted first, then fitted to the compacted area.
 
-**The row of roots**, above the graph, on one line that scrolls sideways when
-full, names each tree's root with its border color: a session's project and name, the Docker VM, or a `claude.exe` with no
-session file. Click one to fit the graph on its tree; that turns Auto-fit and
-Auto-compact off, so no refresh refits or repacks the view. Right-click one
-for the menu of its box. New roots come last, and while a menu is open no
-root leaves the row: an ended one keeps its place, its border turned black.
+**Trees**, a panel between the graph and the side panel, lists each tree's
+root, one per line with its border color: a session's project and name, the
+Docker VM, or a `claude.exe` with no session file. Drag its left edge to
+widen it; a name too long for it ends in "…". Click one to fit the graph on
+its tree; that turns Auto-fit and Auto-compact off, so no refresh refits or
+repacks the view. Right-click one for the menu of its box. New roots come
+last, and while a menu is open no root leaves the list: an ended one keeps
+its place, its border turned black.
 
 **Right-click a box** for its menu:
 

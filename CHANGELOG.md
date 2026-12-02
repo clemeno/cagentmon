@@ -24,8 +24,9 @@ written in the release commit itself, the one the tag points at.
 - A compacting session's border turns orange and breathes, and its status reads "compacting",
   in its box and its followed transcript: busy for 3 seconds, since after its transcript's last
   line, which ends where no turn runs, whoever typed `/compact`.
-- A row of the trees' roots above the graph: a click fits the graph on that tree and turns
-  Auto-fit and Auto-compact off; a right-click opens the same menu as its box.
+- Trees, a panel between the graph and the side panel, lists the trees' roots: a click fits the
+  graph on that tree and turns Auto-fit and Auto-compact off; a right-click opens the same menu
+  as its box.
 - Interrupted subagents: one whose transcript ends on Claude Code's `[Request interrupted by
   user]` gets a dim border and "interrupted" with its time, and leaves the graph 2 minutes
   later instead of after 2 hours of silence (stopping a subagent never marks it finished).
