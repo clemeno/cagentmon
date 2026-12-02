@@ -66,6 +66,7 @@ impl eframe::App for App {
                 .min_size(120.0)
                 .show(ui, |ui| transcript::show(ui, &mut self.view.follow, snap.as_deref()));
         }
+        egui::Panel::top("roots").show(ui, |ui| graph::roots(ui, snap.as_ref(), &mut self.view));
         egui::CentralPanel::default_margins()
             .show(ui, |ui| graph::show(ui, snap.as_ref(), self.prev.as_deref(), t, &mut self.view));
         // repaints on its own too, so a stopped sampler shows up
@@ -102,6 +103,7 @@ fn main() -> eframe::Result {
                 compact,
                 menu: None,
                 follow: Vec::new(),
+                roots: Vec::new(),
             };
             Ok(Box::new(App { shared, sampler, view, shown: None, prev: None, shown_at: 0.0, b_glide: false }))
         }),

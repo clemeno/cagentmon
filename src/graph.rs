@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::path::Path;
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use eframe::egui::{
     self, Align2, Button, Color32, FontId, Id, Painter, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Shape,
@@ -33,6 +33,9 @@ const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
 const DIMMED_AGENT: Color32 = Color32::from_rgb(95, 70, 125);
 const DOCKER: Color32 = Color32::from_rgb(80, 150, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
+/// A session compacting its context: its border fades in and out, once per `BREATH` seconds.
+const COMPACTING: Color32 = Color32::from_rgb(235, 130, 45);
+const BREATH: f64 = 3.0;
 /// The context fill's color from each step up, in percent of the window;
 /// white below the first.
 const CTX_STEPS: [(f32, &str, Color32); 4] = [
@@ -52,6 +55,7 @@ pub fn legend(ui: &mut Ui) {
     let weak = ui.visuals().weak_text_color();
     for (color, text) in [
         (BUSY, "Claude session, busy"),
+        (COMPACTING, "Claude session compacting its context: the border breathes"),
         (IDLE, "Claude session idle, or a top-level claude.exe with no session file"),
         (AGENT, "subagent (runs inside its session's claude.exe)"),
         (DIMMED_AGENT, "subagent interrupted mid-turn, about to leave the graph"),
@@ -114,12 +118,19 @@ pub struct View {
     pub menu: Option<Menu>,
     /// The transcripts followed in the panel at the bottom.
     pub follow: Vec<Watch>,
+    /// The row of roots above the graph, in its order: each root's key and its
+    /// last label.
+    pub roots: Vec<(String, String)>,
 }
 
-/// The box whose right-click menu is open. It stays where it was, and once
-/// what it stands for has ended, it is drawn from the last snapshot that had it.
+/// The box whose right-click menu is open, from the graph or the row of roots.
+/// It stays where it was, and once what it stands for has ended, it is drawn
+/// from the last snapshot that had it.
 pub struct Menu {
     key: String,
+    /// The popup's id: the graph's box and the root's item each have their own.
+    popup: Id,
+    /// Where its box stays in the graph.
     rect: Rect,
     last: Arc<Snapshot>,
     /// Its index in `last`.
@@ -130,6 +141,39 @@ pub struct Menu {
     close: CloseStep,
     /// Why the last action failed.
     error: Option<String>,
+}
+
+impl Menu {
+    fn new(popup: Id, arc: &Arc<Snapshot>, i: usize, rect: Rect) -> Self {
+        Menu {
+            key: arc.keys[i].clone(),
+            popup,
+            rect,
+            last: arc.clone(),
+            at: i,
+            b_alive: true,
+            b_compact_confirm: false,
+            close: CloseStep::Ask,
+            error: None,
+        }
+    }
+}
+
+/// Drops the menu once closed; while open, follows its box into `arc`, or
+/// marks it ended.
+fn sync_menu(ctx: &egui::Context, arc: &Arc<Snapshot>, now: &HashMap<&str, usize>, menu: &mut Option<Menu>) {
+    if menu.as_ref().is_some_and(|m| !Popup::is_id_open(ctx, m.popup)) {
+        *menu = None;
+    }
+    if let Some(m) = menu {
+        m.b_alive = match now.get(m.key.as_str()) {
+            Some(&i) => {
+                (m.last, m.at) = (arc.clone(), i);
+                true
+            }
+            None => false,
+        };
+    }
 }
 
 #[derive(PartialEq)]
@@ -211,18 +255,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
     }
     let now = index(s);
     // a menu closed lets its box go back to its place
-    if view.menu.as_ref().is_some_and(|m| !Popup::is_id_open(ui.ctx(), menu_id(&m.key))) {
-        view.menu = None;
-    }
-    if let Some(m) = &mut view.menu {
-        m.b_alive = match now.get(m.key.as_str()) {
-            Some(&i) => {
-                (m.last, m.at) = (arc.clone(), i);
-                true
-            }
-            None => false,
-        };
-    }
+    sync_menu(ui.ctx(), arc, &now, &mut view.menu);
     // not while a menu is open: its box stays where it is on screen
     if view.b_auto_fit
         && view.menu.is_none()
@@ -285,28 +318,100 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             // hover and the menu use the box's final place, not the one it glides through
             let at = pinned.filter(|p| p.0 == i).map_or(rect_of(s, i), |p| p.1);
             let resp = ui.interact(at, node_id(&s.keys[i]), Sense::click()).on_hover_text(hover);
+            let popup = node_id(&s.keys[i]).with("menu");
             if resp.secondary_clicked() {
-                *menu = Some(Menu {
-                    key: s.keys[i].clone(),
-                    rect: at,
-                    last: arc.clone(),
-                    at: i,
-                    b_alive: true,
-                    b_compact_confirm: false,
-                    close: CloseStep::Ask,
-                    error: None,
-                });
+                *menu = Some(Menu::new(popup, arc, i, at));
             }
-            context_menu(&resp, s, i, true, menu, follow);
+            context_menu(&resp, popup, s, i, true, menu, follow);
         }
         // the box of an open menu that has ended: where it was, as it last was
-        if let Some(m) = menu.as_ref().filter(|m| !m.b_alive) {
-            let (last, i, rect) = (m.last.clone(), m.at, m.rect);
+        if let Some((last, i, rect)) = menu.as_ref().filter(|m| !m.b_alive).map(|m| (m.last.clone(), m.at, m.rect)) {
             let hover = node(ui, &last, i, rect, 1.0, true);
             let resp = ui.interact(rect, node_id(&last.keys[i]), Sense::click()).on_hover_text(hover);
-            context_menu(&resp, &last, i, false, menu, follow);
+            let popup = node_id(&last.keys[i]).with("menu");
+            // a right-click here takes over its menu opened from the row of roots
+            if resp.secondary_clicked()
+                && let Some(m) = menu.as_mut()
+            {
+                m.popup = popup;
+            }
+            context_menu(&resp, popup, &last, i, false, menu, follow);
         }
     });
+}
+
+/// The trees' roots in a row, for the panel above the graph. A click fits the
+/// graph on that tree and turns Auto-fit and Auto-compact off; a right-click
+/// opens its box's menu. New roots come last, and none leaves while a menu is
+/// open: an ended one turns black, so no item moves under the pointer.
+pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
+    let Some(arc) = arc else {
+        return;
+    };
+    let s: &Snapshot = arc;
+    let now = index(s);
+    sync_menu(ui.ctx(), arc, &now, &mut view.menu);
+    if view.menu.is_none() {
+        view.roots.retain(|(k, _)| now.contains_key(k.as_str()));
+    }
+    for (i, n) in s.nodes.iter().enumerate() {
+        if n.parent.is_none() && !view.roots.iter().any(|(k, _)| k == &s.keys[i]) {
+            view.roots.push((s.keys[i].clone(), String::new()));
+        }
+    }
+    let View { scene, b_auto_fit, compact, menu, follow, roots, .. } = view;
+    // one line, scrolled: a second one would shrink the graph under its pinned box
+    egui::ScrollArea::horizontal().show(ui, |ui| ui.horizontal(|ui| {
+        for (key, label) in roots.iter_mut() {
+            let popup = node_id(key).with("root menu");
+            let Some(&i) = now.get(key.as_str()) else {
+                let resp = ui.add(Button::new(label.as_str()).stroke(Stroke::new(BORDER, Color32::BLACK)));
+                let resp = resp.on_hover_text("Ended");
+                if let Some(m) = menu.as_mut().filter(|m| &m.key == key) {
+                    // a right-click here takes over its menu opened from the graph
+                    if resp.secondary_clicked() {
+                        m.popup = popup;
+                    }
+                    if m.popup == popup {
+                        let (last, at) = (m.last.clone(), m.at);
+                        context_menu(&resp, popup, &last, at, false, menu, follow);
+                    }
+                }
+                continue;
+            };
+            let c = card(ui, s, i);
+            // not while a menu is open: a wider label would push the items after it
+            if menu.is_none() || label.is_empty() {
+                let name = match s.nodes[i].item {
+                    Item::Proc(p) => s.sessions.get(&s.procs[p].pid).map(|ss| ss.name.as_str()),
+                    Item::Agent(_) => None,
+                };
+                *label = name.map_or(c.title.clone(), |n| format!("{}  {n}", c.title));
+            }
+            let resp = ui.add(Button::new(label.as_str()).stroke(Stroke::new(BORDER, c.border)));
+            let resp = resp.on_hover_text(format!("{}\n\nClick: fit the graph on this tree", c.hover));
+            if resp.clicked() {
+                *scene = tree_rect(&s.nodes, &s.rows, i);
+                *b_auto_fit = false;
+                compact.store(false, Ordering::Relaxed);
+            }
+            if resp.secondary_clicked() {
+                *menu = Some(Menu::new(popup, arc, i, place(s.nodes[i].depth, s.rows[i])));
+            }
+            context_menu(&resp, popup, s, i, true, menu, follow);
+        }
+    }));
+}
+
+/// The area of the tree under root `root`, with Fit's margin.
+fn tree_rect(nodes: &[Node], rows: &[f32], root: usize) -> Rect {
+    let mut all = Rect::NOTHING;
+    let mut todo = vec![root];
+    while let Some(i) = todo.pop() {
+        all = all.union(place(nodes[i].depth, rows[i]));
+        todo.extend(&nodes[i].children);
+    }
+    all.expand(10.0)
 }
 
 /// The id of the box of `key`, the same wherever it is drawn.
@@ -314,26 +419,21 @@ fn node_id(key: &str) -> Id {
     Id::unique(("node", key))
 }
 
-/// The id of the right-click menu of the box of `key`.
-fn menu_id(key: &str) -> Id {
-    node_id(key).with("menu")
-}
-
-/// The right-click menu of box `i` of `s`, while open. `b_alive`: what it
-/// stands for still runs; once ended, what no longer applies is grayed out.
+/// The right-click menu of box `i` of `s`, while `popup` is open. `b_alive`:
+/// what it stands for still runs; once ended, what no longer applies is grayed out.
 fn context_menu(
     resp: &Response,
+    popup: Id,
     s: &Snapshot,
     i: usize,
     b_alive: bool,
     menu: &mut Option<Menu>,
     follow: &mut Vec<Watch>,
 ) {
-    let key = &s.keys[i];
-    let popup = Popup::context_menu(resp).id(menu_id(key)).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
-    popup.show(|ui| {
+    let shown = Popup::context_menu(resp).id(popup).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+    shown.show(|ui| {
         // opened this frame by a click on another box, before that box's menu state
-        let Some(m) = menu.as_mut().filter(|m| &m.key == key) else {
+        let Some(m) = menu.as_mut().filter(|m| m.popup == popup) else {
             return;
         };
         let title = card(ui, s, i).title;
@@ -472,6 +572,7 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
                         Err("a background session has no prompt to type into")
                     }
                     Some(ss) if ss.status == "waiting" => Err("the session waits for an answer in its terminal"),
+                    Some(ss) if ss.b_compacting => Err("the session is compacting"),
                     Some(ss) if ss.status != "idle" => Err("the session is busy: available once it is idle"),
                     Some(_) => Ok((p.pid, p.start)),
                 },
@@ -563,6 +664,14 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     hover
 }
 
+/// `COMPACTING`, fading in and out once per `BREATH` seconds; it repaints
+/// until the compaction ends.
+fn breathing(ui: &Ui) -> Color32 {
+    ui.ctx().request_repaint_after(Duration::from_millis(50));
+    let phase = (ui.input(|i| i.time) % BREATH / BREATH) as f32 * TAU;
+    COMPACTING.gamma_multiply(0.6 + 0.4 * phase.sin())
+}
+
 /// The color of a context fill of `percent`, by `CTX_STEPS`.
 fn ctx_color(percent: f32) -> Color32 {
     CTX_STEPS.iter().rev().find(|s| percent >= s.0).map_or(Color32::WHITE, |s| s.2)
@@ -618,12 +727,27 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
     let b_claude = p.name.eq_ignore_ascii_case("claude.exe");
     match s.sessions.get(&p.pid) {
         Some(ss) => Card {
-            border: if ss.status == "idle" { IDLE } else { BUSY },
+            border: match ss.status.as_str() {
+                _ if ss.b_compacting => breathing(ui),
+                "idle" => IDLE,
+                _ => BUSY,
+            },
             title: format!("claude  {}", project(&ss.cwd)),
-            line2: format!("{} for {}  {}", ss.status, age(since(ss.since)), ss.name),
+            line2: format!(
+                "{} for {}  {}",
+                if ss.b_compacting { "compacting" } else { &ss.status },
+                age(since(ss.since)),
+                ss.name
+            ),
             line3: tree_line,
             line4: started(p.start),
-            hover: format!("Session {} ({})\n{}\nclaude.exe itself: {own}\n{cmd}", ss.id, ss.entrypoint, ss.cwd),
+            hover: format!(
+                "Session {} ({})\n{}\nclaude.exe itself: {own}\n{cmd}{}",
+                ss.id,
+                ss.entrypoint,
+                ss.cwd,
+                if ss.b_compacting { "\nCompacting: busy since after its transcript's last line, where no turn runs" } else { "" }
+            ),
             cpu: t.cpu,
             ctx: ss.ctx.as_ref(),
         },
@@ -703,5 +827,17 @@ mod tests {
         // one row more: larger
         assert_ne!(bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 2.0]), old);
         assert_eq!(bounds(&[], &[]), Rect::ZERO);
+    }
+
+    #[test]
+    fn a_tree_rect_covers_its_root_and_descendants_only() {
+        // tree 0: 0 -> 1 -> 2, and 0 -> 3; tree 4 alone, on the rows below
+        let mut n = nodes(&[0, 1, 2, 1, 0]);
+        (n[0].children, n[1].children) = (vec![1, 3], vec![2]);
+        let rows = [0.0, 0.0, 0.0, 1.0, 2.0];
+        let tree = tree_rect(&n, &rows, 0);
+        assert_eq!(tree, place(0, 0.0).union(place(2, 0.0)).union(place(1, 1.0)).expand(10.0));
+        assert!(!tree.intersects(place(0, 2.0)));
+        assert_eq!(tree_rect(&n, &rows, 4), place(0, 2.0).expand(10.0));
     }
 }

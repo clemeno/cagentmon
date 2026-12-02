@@ -63,7 +63,7 @@ height for its own minute.
 
 | Box | Border | Lines |
 |---|---|---|
-| Claude session | green when busy, gray when idle | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
+| Claude session | green when busy, gray when idle, orange and breathing while compacting | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
 | Subagent | purple | agent type and context fill; its task description; when its transcript last grew |
 | Subagent interrupted | dim purple | as a subagent, with "interrupted" and when instead of the last write; it leaves the graph 2 minutes after |
 | Docker VM | blue | its own figures |
@@ -80,6 +80,15 @@ the last status line of that session; `[1m]` at the end of the requested model
 (1M tokens); the last status line of any session on the same model. Until one
 is known, the box shows the tokens alone (`ctx 199k`). Hover for the exact
 figures and the model.
+
+**Compacting** shows as an orange border that fades in and out every 3
+seconds, and "compacting for" in place of "busy for". Claude Code records no
+compaction in progress, so cagentmon infers it: the session has been busy for
+3 seconds, since after the last line of its transcript, and that line ends
+where no turn runs: the line that closed the last turn, an interruption, or a
+slash command's output. A prompt writes its line at once; `/compact` writes
+its lines only once done. A background agent keeps a session busy after its
+turn closed, but busy since before that line, so it does not count.
 
 The last line of every box is when it started, on the PC's clock, then how
 long ago: `started 2026-12-02 09:14 (12 min)`.
@@ -102,6 +111,13 @@ Two toggles beside **Fit**, off at each start:
 - **Auto-fit** fits the whole graph in view after each refresh that makes its
   drawn area larger or smaller, and once when turned on. With both on, a
   refresh is compacted first, then fitted to the compacted area.
+
+**The row of roots**, above the graph, on one line that scrolls sideways when
+full, names each tree's root with its border color: a session's project and name, the Docker VM, or a `claude.exe` with no
+session file. Click one to fit the graph on its tree; that turns Auto-fit and
+Auto-compact off, so no refresh refits or repacks the view. Right-click one
+for the menu of its box. New roots come last, and while a menu is open no
+root leaves the row: an ended one keeps its place, its border turned black.
 
 **Right-click a box** for its menu:
 
@@ -137,7 +153,7 @@ and the first line of its result, from the last megabyte of the transcript
 when it started being followed, then each new turn within a second while
 scrolled to the bottom. Its × stops following it; a session or subagent
 that ends stays followed until then. Its title starts with the state of what
-it follows: a session's status (busy, idle), running or interrupted for a
+it follows: a session's status (busy, idle, compacting), running or interrupted for a
 subagent, then interrupted, finished or ended once it has left the graph.
 An interruption shows as an orange "— interrupted —": Claude Code writes
 `[Request interrupted by user]` into the transcript when a turn is cut short,
@@ -182,8 +198,9 @@ is late or has stopped.
   - the session files `sessions/<pid>.json` whose PID and start time match a
     running `claude.exe`;
   - each session's transcript, `projects/<project>/<session>.jsonl`, whose last
-    assistant turn gives its context (only the last 1 MB is read, and only once
-    the file has grown);
+    assistant turn gives its context, and whose last line of the conversation
+    says whether a turn runs (only the last 1 MB is read, and only once the
+    file has grown);
   - the running subagents, `projects/<project>/<session>/subagents/agent-*`: a
     subagent runs inside its session's `claude.exe`, so it has no process of
     its own. It counts as running while its `.meta.json` is not marked
@@ -269,6 +286,12 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
   need its process name added to `ROOTS` in `src/sample.rs`.
 - Without administrator rights, the Docker VM's memory may read low, and its
   start time reads "started at an unknown time".
+- Compacting is inferred, as Claude Code writes nothing while it runs: an
+  automatic compaction in the middle of a turn shows as busy, and so does a
+  `/compact` typed after a finished turn in a VS Code session with no Stop
+  hook, where such a turn ends on no line of its own. A long `!` shell
+  command typed at a session's prompt, or a slow prompt hook, may show as
+  compacting.
 
 ## License
 

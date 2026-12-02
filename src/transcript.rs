@@ -88,7 +88,11 @@ impl Watch {
             });
             agent.or_else(|| {
                 let ss = s.sessions.values().find(|ss| ss.transcript.as_ref() == Some(&self.path))?;
-                Some((ss.status.clone(), if ss.status == "idle" { IDLE } else { RUNNING }))
+                Some(match ss.status.as_str() {
+                    _ if ss.b_compacting => ("compacting".to_string(), MARK),
+                    "idle" => (ss.status.clone(), IDLE),
+                    _ => (ss.status.clone(), RUNNING),
+                })
             })
         });
         if let Some(found) = live {
