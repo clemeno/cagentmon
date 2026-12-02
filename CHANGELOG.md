@@ -13,9 +13,9 @@ written in the release commit itself, the one the tag points at.
   terminal, while it is idle).
 - Claude's questions (AskUserQuestion) show at the bottom of a followed transcript, with their
   options (one answer or several) and a free answer. Submit answers types them into a terminal
-  session's question dialog, on Claude Code 2.1.332, whose dialog keys cagentmon follows. A
-  terminal session's question comes from `cagentmon.exe --asked`, a `PreToolUse` hook to add to
-  `~/.claude/settings.json` (see the README).
+  session's question dialog, on Claude Code 2.1.332 and 2.1.334, whose dialog keys cagentmon
+  follows. A terminal session's question comes from `cagentmon.exe --asked`, a `PreToolUse` hook
+  to add to `~/.claude/settings.json` (see the README).
 
 ### Fixed
 

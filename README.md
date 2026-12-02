@@ -190,7 +190,7 @@ It answers a session started in a terminal, while its session file says it
 waits on the question (`waitingFor` "input needed", not a permission
 prompt) and the hook saved that question as the wait began (other dialogs,
 an MCP server's form, say "input needed" too), and only on Claude Code
-2.1.332, whose dialog cagentmon follows key
+2.1.332 and 2.1.334, whose dialog cagentmon follows key
 by key: on another version, or for a question whose options have previews
 (another dialog), the cell shows the question and says to answer it in the
 terminal. The keys start from the dialog as it opened: once you have moved
