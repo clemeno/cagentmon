@@ -29,6 +29,8 @@ written in the release commit itself, the one the tag points at.
 ### Fixed
 
 - The CPU bar sits inside the box's border, clear of its rounded corners.
+- Ctrl+C copies the selected text to the clipboard, and so do the menu's Copy items: the build
+  had left out eframe's clipboard support.
 
 ## 0.2.0 — 2026-12-01
 
