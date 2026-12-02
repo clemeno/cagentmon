@@ -33,8 +33,10 @@ const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
 const DIMMED_AGENT: Color32 = Color32::from_rgb(95, 70, 125);
 const DOCKER: Color32 = Color32::from_rgb(80, 150, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
-/// A session compacting its context: its border fades in and out, once per `BREATH` seconds.
+/// A session compacting its context.
 const COMPACTING: Color32 = Color32::from_rgb(235, 130, 45);
+/// Seconds per fade in and out of a breathing border: a busy or compacting
+/// session's, a running subagent's.
 const BREATH: f64 = 3.0;
 /// The context fill's color from each step up, in percent of the window;
 /// white below the first.
@@ -54,10 +56,10 @@ const RING: f32 = 2.5;
 pub fn legend(ui: &mut Ui) {
     let weak = ui.visuals().weak_text_color();
     for (color, text) in [
-        (BUSY, "Claude session, busy"),
+        (BUSY, "Claude session busy: the border breathes; steady while it waits on you (a permission, a question)"),
         (COMPACTING, "Claude session compacting its context: the border breathes"),
         (IDLE, "Claude session idle, or a top-level claude.exe with no session file"),
-        (AGENT, "subagent (runs inside its session's claude.exe)"),
+        (AGENT, "subagent (runs inside its session's claude.exe): the border breathes"),
         (DIMMED_AGENT, "subagent interrupted mid-turn, about to leave the graph"),
         (DOCKER, "Docker / WSL VM"),
         (weak, "any other process"),
@@ -683,12 +685,12 @@ fn sharp_text(painter: &Painter, zoom: f32, pos: Pos2, anchor: Align2, text: &st
     rect
 }
 
-/// `COMPACTING`, fading in and out once per `BREATH` seconds; it repaints
-/// until the compaction ends.
-fn breathing(ui: &Ui) -> Color32 {
+/// `color`, fading in and out once per `BREATH` seconds; it repaints while
+/// a box breathes.
+fn breathing(ui: &Ui, color: Color32) -> Color32 {
     ui.ctx().request_repaint_after(Duration::from_millis(50));
     let phase = (ui.input(|i| i.time) % BREATH / BREATH) as f32 * TAU;
-    COMPACTING.gamma_multiply(0.6 + 0.4 * phase.sin())
+    color.gamma_multiply(0.6 + 0.4 * phase.sin())
 }
 
 /// The color of a context fill of `percent`, by `CTX_STEPS`.
@@ -726,7 +728,8 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 let keep = age(INTERRUPTED_KEEP);
                 (DIMMED_AGENT, at("interrupted", secs), format!("Interrupted mid-turn: it leaves the graph {keep} after."))
             } else {
-                (AGENT, format!("last write {quiet} ago, runs inside claude.exe"), format!("Transcript last written {quiet} ago"))
+                let line3 = format!("last write {quiet} ago, runs inside claude.exe");
+                (breathing(ui, AGENT), line3, format!("Transcript last written {quiet} ago"))
             };
             return Card {
                 border,
@@ -747,8 +750,11 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
     match s.sessions.get(&p.pid) {
         Some(ss) => Card {
             border: match ss.status.as_str() {
-                _ if ss.b_compacting => breathing(ui),
+                _ if ss.b_compacting => breathing(ui, COMPACTING),
+                "busy" => breathing(ui, BUSY),
                 "idle" => IDLE,
+                // "waiting" on the user (a permission, a question, a dialog), or a status
+                // this version does not know: steady
                 _ => BUSY,
             },
             title: format!("claude  {}", project(&ss.cwd)),

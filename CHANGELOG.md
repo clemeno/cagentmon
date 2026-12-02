@@ -17,6 +17,11 @@ written in the release commit itself, the one the tag points at.
   follows. A terminal session's question comes from `cagentmon.exe --asked`, a `PreToolUse` hook
   to add to `~/.claude/settings.json` (see the README).
 
+### Changed
+
+- A busy session's border breathes, as a compacting one's does, and so does a subagent's; a
+  session waiting on you (a permission, a question) stays steady.
+
 ### Fixed
 
 - The boxes' text stays sharp when the graph is zoomed in past 100%: it was drawn at 100%,

@@ -63,8 +63,8 @@ height for its own minute.
 
 | Box | Border | Lines |
 |---|---|---|
-| Claude session | green when busy, gray when idle, orange and breathing while compacting | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
-| Subagent | purple | agent type and context fill; its task description; when its transcript last grew |
+| Claude session | green and breathing when busy, steady green while it waits on you (a permission, a question), gray when idle, orange and breathing while compacting | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
+| Subagent | purple, breathing | agent type and context fill; its task description; when its transcript last grew |
 | Subagent interrupted | dim purple | as a subagent, with "interrupted" and when instead of the last write; it leaves the graph 2 minutes after |
 | Docker VM | blue | its own figures |
 | claude.exe with no session file | gray | "no session file" and its own figures |
