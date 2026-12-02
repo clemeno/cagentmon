@@ -1,6 +1,7 @@
-//! What the graph's right-click menu does outside the window: bring a
-//! session's window forward, resume an ended session, open a transcript or a
-//! program's folder, end a process tree.
+//! What the graph's right-click menu and the transcripts' prompts do outside
+//! the window: bring a session's window forward, resume an ended session, open
+//! a transcript or a program's folder, end a process tree, type into a
+//! session's terminal.
 
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
@@ -96,16 +97,16 @@ pub fn close_tree(pid: u32, start: u64) -> Result<(), String> {
     Err(text.trim().lines().last().unwrap_or("taskkill failed").to_string())
 }
 
-/// Types `/compact` into a session's terminal, once sure that `pid` is still
-/// the process that started at `start` and that its session file still says
-/// idle: since the sample, it may have started a turn, or asked a question
-/// that the typed Enter would answer.
-pub fn send_compact(pid: u32, start: u64) -> Result<(), String> {
+/// Types `text` on one line, then Enter, into a session's terminal, once sure
+/// that `pid` is still the process that started at `start` and that its
+/// session file still says idle: since the sample, it may have started a
+/// turn, or asked a question that the typed Enter would answer.
+pub fn send(pid: u32, start: u64, text: &str) -> Result<(), String> {
     if !is_same_process(pid, start)? {
         return Err("it has already ended".into());
     }
     match claude::status_now(pid).as_deref() {
-        Some("idle") => type_into(pid, "/compact"),
+        Some("idle") => type_into(pid, &one_line(text)),
         Some(status) => Err(format!("the session is {status} now: try again once it is idle")),
         None => Err("its session file could not be read".into()),
     }
@@ -167,6 +168,17 @@ unsafe fn write_keys(text: &str) -> windows::core::Result<()> {
         _ = CloseHandle(input);
         typed
     }
+}
+
+/// `text` with each control character as a space: a typed Enter, Esc or Ctrl+C
+/// would send, cancel or quit before the text is all typed. A space follows a
+/// final `\`: Claude Code reads `\` then Enter as a line break, not a send.
+fn one_line(text: &str) -> String {
+    let mut line: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    if line.ends_with('\\') {
+        line.push(' ');
+    }
+    line
 }
 
 /// A key press and release for each character of `text`; `\r` is Enter.
@@ -289,6 +301,8 @@ mod tests {
         assert_eq!(ev[1], (false, u16::from(b'/'), 0));
         assert_eq!(ev[4], (true, u16::from(b'\r'), 0x0D));
         assert!(k.iter().all(|r| u32::from(r.EventType) == KEY_EVENT));
+        assert_eq!(one_line("a\r\nb\x1b\x03 é"), "a  b   é");
+        assert_eq!(one_line(r"in C:\tools\"), r"in C:\tools\ ");
     }
 
     #[test]

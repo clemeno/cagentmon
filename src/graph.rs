@@ -475,7 +475,7 @@ fn context_menu(
             if !m.b_compact_confirm {
                 m.b_compact_confirm = true;
             } else {
-                match act::send_compact(pid, start) {
+                match act::send(pid, start, "/compact") {
                     Ok(()) => ui.close(),
                     Err(e) => m.error = Some(e),
                 }
@@ -575,15 +575,7 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
                 compact: match s.sessions.get(&p.pid) {
                     None => Err("only a Claude session can be compacted"),
                     Some(_) if !b_alive => Err("the session has ended"),
-                    // the VS Code extension talks to its claude.exe through pipes: no console to type into
-                    Some(ss) if ss.entrypoint != "cli" => Err("only a session started in a terminal takes typed input"),
-                    Some(ss) if !matches!(ss.kind.as_str(), "interactive" | "") => {
-                        Err("a background session has no prompt to type into")
-                    }
-                    Some(ss) if ss.status == "waiting" => Err("the session waits for an answer in its terminal"),
-                    Some(ss) if ss.b_compacting => Err("the session is compacting"),
-                    Some(ss) if ss.status != "idle" => Err("the session is busy: available once it is idle"),
-                    Some(_) => Ok((p.pid, p.start)),
+                    Some(ss) => ss.takes_typing().map(|()| (p.pid, p.start)),
                 },
             }
         }

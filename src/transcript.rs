@@ -7,9 +7,12 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use eframe::egui::{Align, Color32, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, Ui, UiBuilder, vec2};
+use eframe::egui::{
+    Align, Button, Color32, Key, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, TextEdit, Ui, UiBuilder, vec2,
+};
 use serde_json::Value;
 
+use crate::act;
 use crate::claude::{self, INTERRUPT};
 use crate::sample::Snapshot;
 
@@ -60,6 +63,10 @@ pub struct Watch {
     error: Option<String>,
     /// How its session or subagent ended, once it left the graph.
     gone: Option<&'static str>,
+    /// The text of its prompt, not sent yet.
+    prompt: String,
+    /// Why the last send failed.
+    send_error: Option<String>,
 }
 
 impl Watch {
@@ -76,7 +83,21 @@ impl Watch {
             checked: f64::NEG_INFINITY,
             error: None,
             gone: None,
+            prompt: String::new(),
+            send_error: None,
         }
+    }
+
+    /// The PID and start of the session its prompt types into, or why it takes none now.
+    fn target(&self, snap: Option<&Snapshot>) -> Result<(u32, u64), &'static str> {
+        let s = snap.ok_or("reading the sessions…")?;
+        if s.agents.iter().any(|a| a.path == self.path) {
+            return Err("a subagent takes no prompt: write to its session");
+        }
+        let gone = "no running session writes this transcript";
+        let (&pid, ss) = s.sessions.iter().find(|(_, ss)| ss.transcript.as_ref() == Some(&self.path)).ok_or(gone)?;
+        ss.takes_typing()?;
+        s.procs.iter().find(|p| p.pid == pid).map(|p| (pid, p.start)).ok_or(gone)
     }
 
     /// What its session or subagent is doing, for its cell's title, and in
@@ -243,6 +264,45 @@ fn cell(area: Rect, i: usize, cols: usize, rows: usize) -> Rect {
     Rect::from_min_size(area.min + vec2((i % cols) as f32 * size.x, (i / cols) as f32 * size.y), size)
 }
 
+/// The prompt at the bottom of a cell: Enter or Send types it into the
+/// session's terminal, as Send /compact does.
+fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
+    let target = w.target(snap);
+    let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+        let send = ui.add_enabled(target.is_ok(), Button::new("Send"));
+        let send = match target {
+            Err(why) => send.on_disabled_hover_text(why),
+            Ok(_) => send,
+        };
+        // its own state, whichever cell it moves to
+        let id = ui.make_persistent_id(("prompt", w.id));
+        // focused before this frame: lost_focus() stays true a frame after a Tab away
+        let b_enter = ui.memory(|m| m.has_focus(id)) && ui.input(|i| i.key_pressed(Key::Enter));
+        let edit = TextEdit::singleline(&mut w.prompt)
+            .id(id)
+            .desired_width(f32::INFINITY)
+            .hint_text(target.err().unwrap_or("Prompt for the session: Enter sends it"));
+        let edit = ui.add(edit);
+        if edit.changed() {
+            w.send_error = None;
+        }
+        if b_enter {
+            // Enter leaves a single-line field: stay in it for the next prompt
+            edit.request_focus();
+        }
+        if (send.clicked() || b_enter)
+            && let Ok((pid, start)) = target
+            && !w.prompt.trim().is_empty()
+        {
+            w.send_error = act::send(pid, start, w.prompt.trim()).err();
+            if w.send_error.is_none() {
+                w.prompt.clear();
+            }
+        }
+    });
+}
+
 /// The followed transcripts, each in its cell, newest entries at the bottom
 /// and followed while scrolled to the bottom; × stops following one. `snap`
 /// gives the state of each one's session or subagent.
@@ -268,11 +328,14 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
             ui.add(Label::new(RichText::new(&w.title).strong()).truncate())
                 .on_hover_text(format!("{}\n{}", w.title, w.path.display()));
         });
-        if let Some(e) = &w.error {
+        for e in [&w.error, &w.send_error].into_iter().flatten() {
             ui.colored_label(ALERT, e);
         }
+        // room for the prompt under the entries
+        let below = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
         ScrollArea::vertical()
             .id_salt(w.id)
+            .max_height((ui.available_height() - below).max(0.0))
             .stick_to_bottom(true)
             .auto_shrink([false, false])
             .show(&mut ui, |ui| {
@@ -287,6 +350,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     ui.label(text);
                 }
             });
+        prompt(&mut ui, w, snap);
     }
     if let Some(i) = closed {
         watches.remove(i);

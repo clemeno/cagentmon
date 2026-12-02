@@ -144,7 +144,9 @@ Send /compact types into the session's console as if from its keyboard, the
 only way in: Claude Code runs a slash command only from its own prompt. A
 VS Code extension session talks to its `claude.exe` through pipes, with no
 console, so it cannot take it. Text typed at that prompt and not sent yet
-stays in front of `/compact`: clear it first.
+stays in front of `/compact`, or of a transcript's prompt: clear it first. A
+dialog left open there (`/model`, the `/resume` list) gets the typed keys
+instead: close it first.
 
 **Followed transcripts** open in a panel under the graph, which appears with
 the first one and goes with the last; drag its top edge to resize it. It
@@ -161,6 +163,15 @@ An interruption shows as an orange "— interrupted —": Claude Code writes
 `[Request interrupted by user]` into the transcript when a turn is cut short,
 by Esc or by the parent agent stopping a subagent, so it is not something you
 typed.
+
+Each cell ends on a prompt: Enter or **Send** types it on one line, then
+Enter, into the session's terminal, as Send /compact does and under the same
+rules: an interactive session started in a terminal, while it is idle. You
+can type while it is busy; Send turns on once it is idle. A line break or
+other control character becomes a space, and a final `\` gets a space after
+it, which Claude Code would otherwise read as a line break. An empty field
+says why its session takes no prompt now, as does Send on hover; a failed
+send says why under the title and keeps the text.
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as
@@ -219,10 +230,11 @@ is late or has stopped.
   described in The graph.
 - `src/graph.rs` draws the boxes in an `egui::Scene`, with their right-click
   menu, `src/panel.rs` the side panel.
-- `src/act.rs` does what the menu asks outside the window: bring a window
-  forward, start Windows Terminal, VS Code or Explorer, run `taskkill`.
+- `src/act.rs` does what the menu and the prompts ask outside the window:
+  bring a window forward, start Windows Terminal, VS Code or Explorer, run
+  `taskkill`, type into a session's console.
 - `src/transcript.rs` follows the transcripts in the panel at the bottom,
-  reading each one as it grows.
+  reading each one as it grows, with each one's prompt.
 - A panic, or a window that cannot open (no OpenGL), is written to
   `%TEMP%\cagentmon.log`: the release build has no console.
 

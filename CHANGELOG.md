@@ -4,6 +4,14 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
+## Unreleased
+
+### Added
+
+- A prompt at the bottom of each followed transcript: Enter or Send types it into the
+  session's terminal, under Send /compact's rules (an interactive session started in a
+  terminal, while it is idle).
+
 ## 0.3.0 — 2026-12-02
 
 ### Added

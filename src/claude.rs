@@ -60,6 +60,22 @@ pub struct Session {
     pub ctx: Option<Context>,
 }
 
+impl Session {
+    /// Whether text typed into its terminal now lands at its prompt, or why not.
+    pub fn takes_typing(&self) -> Result<(), &'static str> {
+        match self.status.as_str() {
+            // the VS Code extension talks to its claude.exe through pipes: no console to type into
+            _ if self.entrypoint != "cli" => Err("only a session started in a terminal takes typed input"),
+            _ if !matches!(self.kind.as_str(), "interactive" | "") => Err("a background session has no prompt to type into"),
+            // the typed Enter would answer its question
+            "waiting" => Err("the session waits for an answer in its terminal"),
+            _ if self.b_compacting => Err("the session is compacting"),
+            "idle" => Ok(()),
+            _ => Err("the session is busy: available once it is idle"),
+        }
+    }
+}
+
 /// A subagent still running inside a session's process.
 pub struct Agent {
     /// Its transcript's file name, `agent-<hex>`: the same from one sample to the next.
@@ -556,6 +572,30 @@ mod tests {
         // a leap day, and a timestamp with no fraction
         assert_eq!(parse_utc("2024-02-29T00:00:00Z"), ms(1_709_164_800, 0));
         assert_eq!(parse_utc("2026-12-02 08:14"), None);
+    }
+
+    #[test]
+    fn only_an_idle_terminal_session_at_its_prompt_takes_typing() {
+        let session = |entrypoint: &str, kind: &str, status: &str, b_compacting| Session {
+            id: String::new(),
+            name: String::new(),
+            cwd: String::new(),
+            status: status.into(),
+            entrypoint: entrypoint.into(),
+            kind: kind.into(),
+            transcript: None,
+            since: SystemTime::UNIX_EPOCH,
+            b_compacting,
+            ctx: None,
+        };
+        assert_eq!(session("cli", "interactive", "idle", false).takes_typing(), Ok(()));
+        assert_eq!(session("cli", "", "idle", false).takes_typing(), Ok(()));
+        let why = |s: Session| s.takes_typing().unwrap_err();
+        assert!(why(session("claude-vscode", "interactive", "idle", false)).contains("terminal"));
+        assert!(why(session("cli", "bg", "idle", false)).contains("background"));
+        assert!(why(session("cli", "interactive", "waiting", false)).contains("answer"));
+        assert!(why(session("cli", "interactive", "busy", true)).contains("compacting"));
+        assert!(why(session("cli", "interactive", "busy", false)).contains("busy"));
     }
 
     #[test]
