@@ -33,6 +33,9 @@ pub struct Session {
     pub cwd: String,
     pub status: String,
     pub entrypoint: String,
+    /// "interactive" for a session at its prompt; "bg", "daemon" or
+    /// "daemon-worker" for one nobody types into; empty in older versions.
+    pub kind: String,
     /// Its transcript, `projects/<project>/<id>.jsonl`, once its project folder is found.
     pub transcript: Option<PathBuf>,
     /// When `status` last changed.
@@ -159,6 +162,7 @@ impl Claude {
                     cwd: text(&v, "cwd"),
                     status: text(&v, "status"),
                     entrypoint: text(&v, "entrypoint"),
+                    kind: text(&v, "kind"),
                     transcript,
                     since: ms.and_then(|ms| epoch(Duration::from_millis(ms))).unwrap_or(UNIX_EPOCH),
                     ctx,
@@ -254,6 +258,13 @@ impl Claude {
             .or_else(|| self.model_windows.get(&model).copied());
         Some(Context { model, tokens, window })
     }
+}
+
+/// The status a session file says now, read again rather than from the last
+/// sample: `~/.claude/sessions/<pid>.json`.
+pub fn status_now(pid: u32) -> Option<String> {
+    let file = std::env::home_dir()?.join(".claude").join("sessions").join(format!("{pid}.json"));
+    read_json(&file)?["status"].as_str().map(str::to_string)
 }
 
 /// Whether a subagent's transcript says it finished: its `.meta.json` beside it.

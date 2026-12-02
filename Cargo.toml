@@ -11,10 +11,16 @@ eframe = { version = "0.37.0", default-features = false, features = ["accesskit"
 serde_json = "1.0.154"
 sysinfo = "0.40.5"
 # the version sysinfo already builds; for GlobalMemoryStatusEx (the commit charge), the local
-# time of the start times, bringing a session's window forward, and taskkill's messages
+# time of the start times, bringing a session's window forward, taskkill's messages, and
+# typing /compact into a session's terminal
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    # only for the test that types into a hidden console; sysinfo builds it anyway
+    "Win32_System_Threading",
     "Win32_System_SystemInformation",
     "Win32_System_Time",
     "Win32_UI_WindowsAndMessaging",

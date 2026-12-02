@@ -19,6 +19,8 @@ written in the release commit itself, the one the tag points at.
   panel under the graph, in a balanced grid of equal cells from the top-left, each closed by
   its ×. Each cell's title starts with the state of what it follows: busy or idle, running or
   interrupted, finished or ended.
+- Send /compact, in the same menu, for an idle session started in a terminal: types `/compact`
+  and Enter into its console after a confirming click.
 - Interrupted subagents: one whose transcript ends on Claude Code's `[Request interrupted by
   user]` gets a dim border and "interrupted" with its time, and leaves the graph 2 minutes
   later instead of after 2 hours of silence (stopping a subagent never marks it finished).

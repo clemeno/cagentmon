@@ -125,6 +125,8 @@ pub struct Menu {
     /// Its index in `last`.
     at: usize,
     b_alive: bool,
+    /// Send /compact was clicked once: the next click types it.
+    b_compact_confirm: bool,
     close: CloseStep,
     /// Why the last action failed.
     error: Option<String>,
@@ -290,6 +292,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
                     last: arc.clone(),
                     at: i,
                     b_alive: true,
+                    b_compact_confirm: false,
                     close: CloseStep::Ask,
                     error: None,
                 });
@@ -351,6 +354,25 @@ fn context_menu(
             follow.push(Watch::new(name, path.to_path_buf()));
             ui.close();
         }
+        let label = if m.b_compact_confirm { format!("Confirm: send /compact to {}", t.name) } else { "Send /compact".into() };
+        let compact = ui.add_enabled(t.compact.is_ok(), Button::new(label));
+        let compact = match t.compact {
+            Err(why) => compact.on_disabled_hover_text(why),
+            Ok(_) => compact,
+        };
+        if compact.clicked()
+            && let Ok((pid, start)) = t.compact
+        {
+            if !m.b_compact_confirm {
+                m.b_compact_confirm = true;
+            } else {
+                match act::send_compact(pid, start) {
+                    Ok(()) => ui.close(),
+                    Err(e) => m.error = Some(e),
+                }
+                m.b_compact_confirm = false;
+            }
+        }
         ui.separator();
         for (label, text) in [("Copy title", Some(title)), ("Copy name", Some(t.name)), ("Copy pid", t.pid.map(|p| p.to_string()))] {
             if ui.add_enabled(text.is_some(), Button::new(label)).clicked() {
@@ -401,6 +423,9 @@ struct Target<'a> {
     procs: u32,
     /// The transcript to follow, and the title of its cell; none for a process.
     follow: Option<(&'a Path, String)>,
+    /// The PID and start of the session's process to type /compact into, or
+    /// why it cannot be.
+    compact: Result<(u32, u64), &'static str>,
 }
 
 fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
@@ -416,6 +441,7 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
                 close: None,
                 procs,
                 follow: Some((&a.path, format!("agent {}  {}", a.kind, a.description))),
+                compact: Err("a subagent shares its session's context: /compact its session"),
             }
         }
         Item::Proc(p) => {
@@ -437,6 +463,18 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
                 follow: s.sessions.get(&p.pid).and_then(|ss| {
                     Some((ss.transcript.as_deref()?, format!("claude {}  {}", project(&ss.cwd), ss.name)))
                 }),
+                compact: match s.sessions.get(&p.pid) {
+                    None => Err("only a Claude session can be compacted"),
+                    Some(_) if !b_alive => Err("the session has ended"),
+                    // the VS Code extension talks to its claude.exe through pipes: no console to type into
+                    Some(ss) if ss.entrypoint != "cli" => Err("only a session started in a terminal takes typed input"),
+                    Some(ss) if !matches!(ss.kind.as_str(), "interactive" | "") => {
+                        Err("a background session has no prompt to type into")
+                    }
+                    Some(ss) if ss.status == "waiting" => Err("the session waits for an answer in its terminal"),
+                    Some(ss) if ss.status != "idle" => Err("the session is busy: available once it is idle"),
+                    Some(_) => Ok((p.pid, p.start)),
+                },
             }
         }
     }

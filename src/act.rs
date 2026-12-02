@@ -6,16 +6,25 @@ use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HWND, LPARAM};
 use windows::Win32::Globalization::{CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
+use windows::Win32::Storage::FileSystem::{
+    CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+};
+use windows::Win32::System::Console::{
+    AttachConsole, FreeConsole, GetStdHandle, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT, KEY_EVENT_RECORD,
+    KEY_EVENT_RECORD_0, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle, WriteConsoleInputW,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
     SetForegroundWindow, ShowWindow,
 };
-use windows::core::BOOL;
+use windows::core::{BOOL, w};
 
+use crate::claude;
 use crate::tree::Proc;
 
 /// Keeps a console program started from the windowless release build from flashing a console.
@@ -71,11 +80,7 @@ pub fn show_in_folder(path: &Path) -> Result<(), String> {
 /// Ends a process and every process it started, at once, once sure that
 /// `pid` is still the process that started at `start`.
 pub fn close_tree(pid: u32, start: u64) -> Result<(), String> {
-    // the sample is up to 2 s old: its process may have ended, and Windows reused its PID
-    let mut sys = System::new().map_err(|e| format!("could not read the processes: {e}"))?;
-    let id = Pid::from_u32(pid);
-    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[id]), false, ProcessRefreshKind::nothing());
-    if sys.process(id).is_none_or(|p| p.start_time() != start) {
+    if !is_same_process(pid, start)? {
         return Err("it has already ended".into());
     }
     let out = Command::new("taskkill")
@@ -89,6 +94,102 @@ pub fn close_tree(pid: u32, start: u64) -> Result<(), String> {
     // Windows' own message, in the language of its UI
     let text = oem(&out.stderr);
     Err(text.trim().lines().last().unwrap_or("taskkill failed").to_string())
+}
+
+/// Types `/compact` into a session's terminal, once sure that `pid` is still
+/// the process that started at `start` and that its session file still says
+/// idle: since the sample, it may have started a turn, or asked a question
+/// that the typed Enter would answer.
+pub fn send_compact(pid: u32, start: u64) -> Result<(), String> {
+    if !is_same_process(pid, start)? {
+        return Err("it has already ended".into());
+    }
+    match claude::status_now(pid).as_deref() {
+        Some("idle") => type_into(pid, "/compact"),
+        Some(status) => Err(format!("the session is {status} now: try again once it is idle")),
+        None => Err("its session file could not be read".into()),
+    }
+}
+
+/// Whether `pid` is still the process that started at `start`: the sample is
+/// up to 2 s old, and Windows may have reused the PID of one that ended.
+fn is_same_process(pid: u32, start: u64) -> Result<bool, String> {
+    let mut sys = System::new().map_err(|e| format!("could not read the processes: {e}"))?;
+    let id = Pid::from_u32(pid);
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[id]), false, ProcessRefreshKind::nothing());
+    Ok(sys.process(id).is_some_and(|p| p.start_time() == start))
+}
+
+/// Types `text`, then Enter, into the console of `pid`, as if typed there: a
+/// session started in a terminal reads it as its next prompt. Text already
+/// typed at that prompt and not sent stays in front of it.
+fn type_into(pid: u32, text: &str) -> Result<(), String> {
+    let std = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
+    // SAFETY: plain console calls; the input handle is closed before the console is left
+    unsafe {
+        let saved = std.map(|k| GetStdHandle(k).unwrap_or_default());
+        // a process has one console at a time: leave ours (the release build has none)
+        _ = FreeConsole();
+        let result = AttachConsole(pid).map_err(|e| format!("cannot reach its terminal: {e}")).and_then(|()| {
+            let typed = write_keys(text);
+            _ = FreeConsole();
+            typed.map_err(|e| format!("cannot type into its terminal: {e}"))
+        });
+        // AttachConsole pointed the standard handles at the session's console, and
+        // FreeConsole closed them without resetting them: the programs Open starts
+        // later (Explorer, Windows Terminal) would inherit closed handles
+        for (k, h) in std.into_iter().zip(saved) {
+            _ = SetStdHandle(k, h);
+        }
+        result
+    }
+}
+
+/// Writes the keys of `text`, then Enter, into the attached console's input.
+unsafe fn write_keys(text: &str) -> windows::core::Result<()> {
+    // SAFETY: the caller attached a console; the handle is closed on every path
+    unsafe {
+        let input = CreateFileW(
+            w!("CONIN$"),
+            GENERIC_READ.0 | GENERIC_WRITE.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            None,
+        )?;
+        let mut n = 0;
+        let typed = WriteConsoleInputW(input, &keys(text), &mut n).and_then(|()| {
+            // Enter on its own: in the same burst, a prompt could read it as part of a paste
+            std::thread::sleep(Duration::from_millis(150));
+            WriteConsoleInputW(input, &keys("\r"), &mut n)
+        });
+        _ = CloseHandle(input);
+        typed
+    }
+}
+
+/// A key press and release for each character of `text`; `\r` is Enter.
+fn keys(text: &str) -> Vec<INPUT_RECORD> {
+    const VK_RETURN: u16 = 0x0D;
+    text.encode_utf16()
+        .flat_map(|c| {
+            [true, false].map(|b_down| INPUT_RECORD {
+                EventType: KEY_EVENT as u16,
+                Event: INPUT_RECORD_0 {
+                    KeyEvent: KEY_EVENT_RECORD {
+                        bKeyDown: b_down.into(),
+                        wRepeatCount: 1,
+                        // the character is what a terminal program reads; only Enter needs its key
+                        wVirtualKeyCode: if c == u16::from(b'\r') { VK_RETURN } else { 0 },
+                        wVirtualScanCode: 0,
+                        uChar: KEY_EVENT_RECORD_0 { UnicodeChar: c },
+                        dwControlKeyState: 0,
+                    },
+                },
+            })
+        })
+        .collect()
 }
 
 /// Text a console program wrote in the OEM code page (850 on a French Windows).
@@ -170,6 +271,71 @@ mod tests {
         let looped = [p(1, 2, 10), p(2, 1, 10)];
         assert_eq!(ancestors(&looped, 1).len(), 32);
         assert!(ancestors(&procs, 9).is_empty());
+    }
+
+    #[test]
+    fn keys_press_and_release_each_character_and_enter() {
+        let k = keys("/c\r");
+        assert_eq!(k.len(), 6);
+        // SAFETY: every record is a key event
+        let ev: Vec<_> = k
+            .iter()
+            .map(|r| unsafe {
+                let e = r.Event.KeyEvent;
+                (e.bKeyDown.as_bool(), e.uChar.UnicodeChar, e.wVirtualKeyCode)
+            })
+            .collect();
+        assert_eq!(ev[0], (true, u16::from(b'/'), 0));
+        assert_eq!(ev[1], (false, u16::from(b'/'), 0));
+        assert_eq!(ev[4], (true, u16::from(b'\r'), 0x0D));
+        assert!(k.iter().all(|r| u32::from(r.EventType) == KEY_EVENT));
+    }
+
+    #[test]
+    #[ignore = "starts a hidden cmd.exe and types into its console: cargo test -- --ignored"]
+    fn type_into_reaches_a_program_reading_its_console() {
+        use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{
+            CREATE_NO_WINDOW as NO_WINDOW, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
+            WaitForSingleObject,
+        };
+        use windows::core::PWSTR;
+
+        let out = std::env::temp_dir().join(format!("cagentmon-typed-{}.txt", std::process::id()));
+        _ = std::fs::remove_file(&out);
+        let si = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let mut pi = PROCESS_INFORMATION::default();
+        let mut line: Vec<u16> = "cmd.exe /q /k\0".encode_utf16().collect();
+        let std = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
+        // SAFETY: a console of its own, with no window, reading from it: no handle inherited.
+        // The test's own standard handles are set aside and set back before any assert.
+        let (typed, exited, handles_after) = unsafe {
+            CreateProcessW(None, Some(PWSTR(line.as_mut_ptr())), None, None, false, NO_WINDOW, None, None, &si, &mut pi)
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            // as in the windowless release build: no standard handles
+            let real = std.map(|k| GetStdHandle(k).unwrap_or_default());
+            for k in std {
+                _ = SetStdHandle(k, HANDLE::default());
+            }
+            let typed = type_into(pi.dwProcessId, &format!("echo typed> \"{}\"", out.display()))
+                .and_then(|()| type_into(pi.dwProcessId, "exit"));
+            let handles_after = std.map(|k| GetStdHandle(k).unwrap_or_default());
+            for (k, h) in std.into_iter().zip(real) {
+                _ = SetStdHandle(k, h);
+            }
+            let exited = WaitForSingleObject(pi.hProcess, 5000) == WAIT_OBJECT_0;
+            // a no-op once it exited; ends it when the typing failed
+            _ = TerminateProcess(pi.hProcess, 1);
+            _ = CloseHandle(pi.hProcess);
+            _ = CloseHandle(pi.hThread);
+            (typed, exited, handles_after)
+        };
+        typed.unwrap();
+        assert!(exited, "cmd read the typed exit");
+        assert!(handles_after.iter().all(|h| h.is_invalid()), "the standard handles are back to none");
+        assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), "typed");
+        std::fs::remove_file(&out).unwrap();
     }
 
     #[test]

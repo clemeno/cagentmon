@@ -109,6 +109,7 @@ Two toggles beside **Fit**, off at each start:
 |---|---|---|---|
 | Open | brings its window forward: VS Code's window of its folder when VS Code runs it, else its terminal's window | Open transcript: its `.jsonl` in the default program | Open file location: Explorer on its program, selected |
 | Follow transcript | follows its transcript in the panel at the bottom | same | grayed out: no transcript |
+| Send /compact | types `/compact` and Enter into its terminal, at a second click on "Confirm: send /compact to <name>"; only for an interactive session started in a terminal, while it is idle, which its session file must still say just before the typing | grayed out: it shares its session's context | grayed out |
 | Copy title | the box's first line | same | same |
 | Copy name | the session name (`main-a5`) | the agent type | the program (`node.exe`) |
 | Copy pid | its PID | grayed out: it runs inside its session's `claude.exe` | its PID |
@@ -118,7 +119,14 @@ While the menu is open, its box stays where it is, Auto-fit included. When
 what it stands for ends meanwhile, the box turns to a black border and
 "ended" at the next refresh. Copy pid and Close gray out, and a session's Open
 becomes **Resume**: `claude --resume <id>` in a new Windows Terminal tab, in
-its folder. An action that fails says why at the bottom of the menu.
+its folder. An action that fails says why at the bottom of the menu, and a
+grayed-out one says why on hover.
+
+Send /compact types into the session's console as if from its keyboard, the
+only way in: Claude Code runs a slash command only from its own prompt. A
+VS Code extension session talks to its `claude.exe` through pipes, with no
+console, so it cannot take it. Text typed at that prompt and not sent yet
+stays in front of `/compact`: clear it first.
 
 **Followed transcripts** open in a panel under the graph, which appears with
 the first one and goes with the last; drag its top edge to resize it. It
