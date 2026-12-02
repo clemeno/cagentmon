@@ -69,9 +69,10 @@ height for its own minute.
 | claude.exe with no session file | gray | "no session file" and its own figures |
 | Other process | gray | name and what it runs (the first line of `bash -c` or `cmd /c`, or the script of `node`); its own CPU, private memory, I/O and GPU when busy; its subtree's totals when it has children |
 
-**Context fill** (`ctx 20%`, top right) is the tokens sent with the last
-assistant turn (input, cache writes and cache reads) over the model's context
-window: orange from 50%, red from 80%. After a `/compact`, it is the tokens the
+**Context fill** (`ctx 20%`, top right, then a donut filled by the same
+ratio) is the tokens sent with the last assistant turn (input, cache writes
+and cache reads) over the model's context window: orange from 50%, red from
+80%. After a `/compact`, it is the tokens the
 compaction left, until the next turn. The window size comes from, in order:
 the last status line of that session; `[1m]` at the end of the requested model
 (1M tokens); the last status line of any session on the same model. Until one
@@ -99,6 +100,22 @@ Two toggles beside **Fit**, off at each start:
 - **Auto-fit** fits the whole graph in view after each refresh that makes its
   drawn area larger or smaller, and once when turned on. With both on, a
   refresh is compacted first, then fitted to the compacted area.
+
+**Right-click a box** for its menu:
+
+| Item | Claude session | Subagent | Other process |
+|---|---|---|---|
+| Open | brings its window forward: VS Code's window of its folder when VS Code runs it, else its terminal's window | Open transcript: its `.jsonl` in the default program | Open file location: Explorer on its program, selected |
+| Copy title | the box's first line | same | same |
+| Copy name | the session name (`main-a5`) | the agent type | the program (`node.exe`) |
+| Copy pid | its PID | grayed out: it runs inside its session's `claude.exe` | its PID |
+| Close | ends it and every process it started (`taskkill /T /F`), at a second click on "Confirm: close N processes" | grayed out | same as a session; grayed out for the Docker VM, which `wsl --shutdown` ends |
+
+While the menu is open, its box stays where it is, Auto-fit included. When
+what it stands for ends meanwhile, the box turns to a black border and
+"ended" at the next refresh. Copy pid and Close gray out, and a session's Open
+becomes **Resume**: `claude --resume <id>` in a new Windows Terminal tab, in
+its folder. An action that fails says why at the bottom of the menu.
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as

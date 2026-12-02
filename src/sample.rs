@@ -137,7 +137,8 @@ impl Sampler {
             .with_memory()
             .with_disk_usage()
             .with_gpu_usage()
-            .with_cmd(UpdateKind::OnlyIfNotSet);
+            .with_cmd(UpdateKind::OnlyIfNotSet)
+            .with_exe(UpdateKind::OnlyIfNotSet);
         self.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
         let cores = self.sys.cpus().len().max(1);
         let procs: Vec<Proc> = self
@@ -150,6 +151,7 @@ impl Sampler {
                 start: p.start_time(),
                 name: p.name().to_string_lossy().into_owned(),
                 cmd: p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect(),
+                exe: p.exe().map(|e| e.to_path_buf()),
                 stats: Stats {
                     cpu: p.cpu_usage() / cores as f32,
                     // on Windows sysinfo's virtual memory is the private bytes

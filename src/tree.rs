@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::AddAssign;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// How long a subtree keeps rows it no longer needs: boxes that come and go
@@ -47,6 +48,8 @@ pub struct Proc {
     pub start: u64,
     pub name: String,
     pub cmd: Vec<String>,
+    /// Its program's path, when Windows lets it be read.
+    pub exe: Option<PathBuf>,
     pub stats: Stats,
 }
 
@@ -242,7 +245,7 @@ mod tests {
 
     fn p(pid: u32, parent: u32, start: u64, name: &str) -> Proc {
         let stats = Stats { cpu: 1.0, private: 10, procs: 1, ..Stats::default() };
-        Proc { pid, parent: Some(parent), start, name: name.into(), cmd: vec![], stats }
+        Proc { pid, parent: Some(parent), start, name: name.into(), cmd: vec![], exe: None, stats }
     }
 
     fn is_claude(p: &Proc) -> bool {

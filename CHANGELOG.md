@@ -10,6 +10,11 @@ written in the release commit itself, the one the tag points at.
 
 - Each box ends on when it started, on the PC's clock, then how long ago:
   `started 2026-12-02 09:14 (12 min)`.
+- A donut after the context fill, filled by the same ratio.
+- A right-click menu on each box: Open (a session's window, a subagent's transcript, a
+  program's folder), Copy title, Copy name, Copy pid, and Close (the process and all it
+  started, after a confirming click). Its box stays in place while it is open; once what it
+  stands for ends, the box turns black and "ended", and a session's Open becomes Resume.
 
 ### Fixed
 

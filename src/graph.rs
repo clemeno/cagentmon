@@ -5,12 +5,17 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use std::f32::consts::{FRAC_PI_2, TAU};
+
+use eframe::egui::{
+    self, Align2, Button, Color32, FontId, Id, Painter, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Shape,
+    Stroke, StrokeKind, Ui, pos2, vec2,
+};
 
 use crate::claude::Context;
 use crate::sample::Snapshot;
 use crate::tree::{self, Item, Node, Stats};
-use crate::{age, since, size, started};
+use crate::{act, age, since, size, started};
 
 const NODE: egui::Vec2 = vec2(300.0, 74.0);
 /// The box's corner radius and border width.
@@ -29,6 +34,9 @@ const CTX_WARN: f32 = 50.0;
 const CTX_ALERT: f32 = 80.0;
 /// CPU, in percent of the machine, at which the bottom bar is fully red.
 const HEAT_FULL: f32 = 25.0;
+/// The radius and ring width of the context fill's donut.
+const DONUT: f32 = 6.0;
+const RING: f32 = 2.5;
 
 /// What the box borders, the context fill and the bottom bar mean.
 pub fn legend(ui: &mut Ui) {
@@ -49,12 +57,18 @@ pub fn legend(ui: &mut Ui) {
     }
     ui.horizontal(|ui| {
         let normal = ui.visuals().text_color();
-        for (color, text) in [(normal, "ctx 30%"), (WARN, "ctx 50%"), (ALERT, "ctx 80%"), (weak, "ctx 199k")] {
+        for (color, text, pct) in
+            [(normal, "ctx 30%", Some(30.0)), (WARN, "ctx 50%", Some(50.0)), (ALERT, "ctx 80%", Some(80.0)), (weak, "ctx 199k", None)]
+        {
             ui.label(egui::RichText::new(text).monospace().color(color));
+            if let Some(p) = pct {
+                let (r, _) = ui.allocate_exact_size(vec2(2.0 * DONUT + RING, 2.0 * DONUT + RING), Sense::hover());
+                donut(ui.painter(), r.center(), p / 100.0, color, weak);
+            }
         }
     });
     ui.label(format!(
-        "Context fill: orange from {CTX_WARN:.0}%, red from {CTX_ALERT:.0}%; tokens alone while the model's window is unknown."
+        "Context fill, in figures and as a donut: orange from {CTX_WARN:.0}%, red from {CTX_ALERT:.0}%; tokens alone while the model's window is unknown."
     ));
     ui.horizontal_wrapped(|ui| {
         for cpu in [0.0, HEAT_FULL / 2.0, HEAT_FULL] {
@@ -76,14 +90,34 @@ pub struct View {
     pub scene: Rect,
     /// Fit the graph in view after a refresh that resized it.
     pub b_auto_fit: bool,
+    /// The area Auto-fit last fitted: it fits again once the drawn area differs.
+    pub fitted: Rect,
     /// Pack the layout tight at each refresh: read by the sampling thread, so
     /// compaction comes before the auto-fit check of the same refresh.
     pub compact: Arc<AtomicBool>,
+    /// The box whose right-click menu is open.
+    pub menu: Option<Menu>,
 }
 
-/// Whether `new` draws a larger or smaller area than `old`.
-pub fn resized(old: &Snapshot, new: &Snapshot) -> bool {
-    bounds(&old.nodes, &old.rows) != bounds(&new.nodes, &new.rows)
+/// The box whose right-click menu is open. It stays where it was, and once
+/// what it stands for has ended, it is drawn from the last snapshot that had it.
+pub struct Menu {
+    key: String,
+    rect: Rect,
+    last: Arc<Snapshot>,
+    /// Its index in `last`.
+    at: usize,
+    b_alive: bool,
+    close: CloseStep,
+    /// Why the last action failed.
+    error: Option<String>,
+}
+
+#[derive(PartialEq)]
+enum CloseStep {
+    Ask,
+    Confirm,
+    Sent,
 }
 
 /// The area the boxes take, with a margin: what Fit shows, given as is to the
@@ -104,7 +138,10 @@ fn place(depth: usize, row: f32) -> Rect {
 /// The graph of `snap`. `prev` is the snapshot before it, and `t` the time
 /// since `snap` came, as a fraction of `GLIDE`: boxes glide from their places
 /// in `prev`, new ones fade in, and those gone since fade out.
-pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f32, view: &mut View) {
+pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t: f32, view: &mut View) {
+    let snap = arc.map(|a| a.as_ref());
+    // none with no box: the scene would fit its empty content, zoomed in on the origin
+    let fit = snap.filter(|s| !s.nodes.is_empty()).map(|s| bounds(&s.nodes, &s.rows));
     ui.horizontal(|ui| {
         ui.heading("Agents");
         if let Some(s) = snap {
@@ -122,13 +159,18 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f3
                 size(sum.private)
             ));
         }
-        let fit = snap.map_or(Rect::ZERO, |s| bounds(&s.nodes, &s.rows));
-        if ui.button("Fit").on_hover_text("Fit the whole graph in view").clicked() {
-            view.scene = fit;
+        if ui.add_enabled(fit.is_some(), Button::new("Fit")).on_hover_text("Fit the whole graph in view").clicked()
+            && let Some(f) = fit
+        {
+            view.scene = f;
         }
         let fit_hint = "Fit the whole graph in view after each refresh that makes it larger or smaller";
-        if ui.checkbox(&mut view.b_auto_fit, "Auto-fit").on_hover_text(fit_hint).changed() && view.b_auto_fit {
-            view.scene = fit;
+        if ui.checkbox(&mut view.b_auto_fit, "Auto-fit").on_hover_text(fit_hint).changed()
+            && view.b_auto_fit
+            && let Some(f) = fit
+        {
+            view.scene = f;
+            view.fitted = f;
         }
         let mut b_compact = view.compact.load(Ordering::Relaxed);
         let compact_hint = "At each refresh, pack the boxes tight: no spare rows, no space kept for boxes that ended";
@@ -136,31 +178,64 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f3
             view.compact.store(b_compact, Ordering::Relaxed);
         }
     });
-    let Some(s) = snap else {
+    let Some(arc) = arc else {
         ui.label("Reading…");
         return;
     };
+    let s: &Snapshot = arc;
     if s.nodes.is_empty() {
         ui.label("No Claude session or Docker VM is running.");
-        return;
+        // the box of an open menu, ended, is still drawn
+        if view.menu.is_none() {
+            return;
+        }
+    }
+    let now = index(s);
+    // a menu closed lets its box go back to its place
+    if view.menu.as_ref().is_some_and(|m| !Popup::is_id_open(ui.ctx(), menu_id(&m.key))) {
+        view.menu = None;
+    }
+    if let Some(m) = &mut view.menu {
+        m.b_alive = match now.get(m.key.as_str()) {
+            Some(&i) => {
+                (m.last, m.at) = (arc.clone(), i);
+                true
+            }
+            None => false,
+        };
+    }
+    // not while a menu is open: its box stays where it is on screen
+    if view.b_auto_fit
+        && view.menu.is_none()
+        && let Some(f) = fit
+        && f != view.fitted
+    {
+        view.scene = f;
+        view.fitted = f;
     }
     // ease out: quick, then settling
     let k = 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
     let rect_of = |s: &Snapshot, i: usize| place(s.nodes[i].depth, s.rows[i]);
-    let now = index(s);
     let before = prev.map(index).unwrap_or_default();
+    // the box of an open menu, alive: its index and where it stays
+    let pinned = view.menu.as_ref().filter(|m| m.b_alive).map(|m| (m.at, m.rect));
     // where each box is drawn, and how opaque
     let placed: Vec<(Rect, f32)> = (0..s.nodes.len())
-        .map(|i| match (prev, before.get(s.keys[i].as_str())) {
-            (Some(p), Some(&j)) => (Rect::from_min_size(rect_of(p, j).min.lerp(rect_of(s, i).min, k), NODE), 1.0),
+        .map(|i| match (pinned, prev, before.get(s.keys[i].as_str())) {
+            (Some((at, rect)), ..) if at == i => (rect, 1.0),
+            (_, Some(p), Some(&j)) => (Rect::from_min_size(rect_of(p, j).min.lerp(rect_of(s, i).min, k), NODE), 1.0),
             _ => (rect_of(s, i), k),
         })
         .collect();
+    let menu_key = view.menu.as_ref().map(|m| m.key.as_str());
     let gone: Vec<usize> = match prev {
-        Some(p) if k < 1.0 => (0..p.nodes.len()).filter(|&j| !now.contains_key(p.keys[j].as_str())).collect(),
+        Some(p) if k < 1.0 => (0..p.nodes.len())
+            .filter(|&j| !now.contains_key(p.keys[j].as_str()) && menu_key != Some(p.keys[j].as_str()))
+            .collect(),
         _ => Vec::new(),
     };
-    egui::Scene::new().zoom_range(0.1..=2.0).show(ui, &mut view.scene, |ui| {
+    let View { scene, menu, .. } = view;
+    egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
         let edge = |ui: &Ui, from: Rect, to: Rect, alpha: f32| {
             let (a, b) = (from.right_center(), to.left_center());
             let mid = (a.x + b.x) / 2.0;
@@ -183,14 +258,150 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, prev: Option<&Snapshot>, t: f3
         }
         if let Some(p) = prev {
             for &j in &gone {
-                node(ui, p, j, rect_of(p, j), 1.0 - k, None);
+                node(ui, p, j, rect_of(p, j), 1.0 - k, false);
             }
         }
         for (i, &(rect, alpha)) in placed.iter().enumerate() {
-            // hover and Fit use the box's final place, not the one it glides through
-            node(ui, s, i, rect, alpha, Some(rect_of(s, i)));
+            let hover = node(ui, s, i, rect, alpha, false);
+            // hover and the menu use the box's final place, not the one it glides through
+            let at = pinned.filter(|p| p.0 == i).map_or(rect_of(s, i), |p| p.1);
+            let resp = ui.interact(at, node_id(&s.keys[i]), Sense::click()).on_hover_text(hover);
+            if resp.secondary_clicked() {
+                *menu = Some(Menu {
+                    key: s.keys[i].clone(),
+                    rect: at,
+                    last: arc.clone(),
+                    at: i,
+                    b_alive: true,
+                    close: CloseStep::Ask,
+                    error: None,
+                });
+            }
+            context_menu(&resp, s, i, true, menu);
+        }
+        // the box of an open menu that has ended: where it was, as it last was
+        if let Some(m) = menu.as_ref().filter(|m| !m.b_alive) {
+            let (last, i, rect) = (m.last.clone(), m.at, m.rect);
+            let hover = node(ui, &last, i, rect, 1.0, true);
+            let resp = ui.interact(rect, node_id(&last.keys[i]), Sense::click()).on_hover_text(hover);
+            context_menu(&resp, &last, i, false, menu);
         }
     });
+}
+
+/// The id of the box of `key`, the same wherever it is drawn.
+fn node_id(key: &str) -> Id {
+    Id::unique(("node", key))
+}
+
+/// The id of the right-click menu of the box of `key`.
+fn menu_id(key: &str) -> Id {
+    node_id(key).with("menu")
+}
+
+/// The right-click menu of box `i` of `s`, while open. `b_alive`: what it
+/// stands for still runs; once ended, what no longer applies is grayed out.
+fn context_menu(resp: &Response, s: &Snapshot, i: usize, b_alive: bool, menu: &mut Option<Menu>) {
+    let key = &s.keys[i];
+    let popup = Popup::context_menu(resp).id(menu_id(key)).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+    popup.show(|ui| {
+        // opened this frame by a click on another box, before that box's menu state
+        let Some(m) = menu.as_mut().filter(|m| &m.key == key) else {
+            return;
+        };
+        let title = card(ui, s, i).title;
+        let t = target(s, i, b_alive);
+        if ui.add_enabled(t.open.is_some(), Button::new(t.open_label)).clicked()
+            && let Some(open) = t.open
+        {
+            match open() {
+                Ok(()) => ui.close(),
+                Err(e) => m.error = Some(e),
+            }
+        }
+        ui.separator();
+        for (label, text) in [("Copy title", Some(title)), ("Copy name", Some(t.name)), ("Copy pid", t.pid.map(|p| p.to_string()))] {
+            if ui.add_enabled(text.is_some(), Button::new(label)).clicked() {
+                ui.ctx().copy_text(text.unwrap_or_default());
+                ui.close();
+            }
+        }
+        ui.separator();
+        let label = match m.close {
+            CloseStep::Ask => "Close".to_string(),
+            CloseStep::Confirm => format!("Confirm: close {} process{}", t.procs, if t.procs == 1 { "" } else { "es" }),
+            CloseStep::Sent => "Closing…".to_string(),
+        };
+        let b_closable = b_alive && m.close != CloseStep::Sent && t.close.is_some();
+        if ui.add_enabled(b_closable, Button::new(label)).clicked() {
+            m.close = match (&m.close, t.close) {
+                (CloseStep::Confirm, Some((pid, start))) => match act::close_tree(pid, start) {
+                    // the menu stays open: its box turns black once the next sample misses it
+                    Ok(()) => CloseStep::Sent,
+                    Err(e) => {
+                        m.error = Some(e);
+                        CloseStep::Ask
+                    }
+                },
+                _ => CloseStep::Confirm,
+            };
+        }
+        if let Some(e) = &m.error {
+            ui.colored_label(ALERT, e);
+        }
+    });
+}
+
+/// A menu action, run on click.
+type Action<'a> = Box<dyn FnOnce() -> Result<(), String> + 'a>;
+
+/// What the menu of box `i` can act on.
+struct Target<'a> {
+    open_label: &'static str,
+    /// What Open does; none when nothing can be opened.
+    open: Option<Action<'a>>,
+    name: String,
+    /// None for a subagent, which has no process of its own, and once ended.
+    pid: Option<u32>,
+    /// The PID and start of the process Close ends with its subtree; none for
+    /// a subagent or the Docker VM.
+    close: Option<(u32, u64)>,
+    procs: u32,
+}
+
+fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
+    let procs = s.totals[i].procs;
+    match s.nodes[i].item {
+        Item::Agent(a) => {
+            let a = &s.agents[a];
+            Target {
+                open_label: "Open transcript",
+                open: a.path.exists().then(|| Box::new(|| act::open_file(&a.path)) as Action<'_>),
+                name: a.kind.clone(),
+                pid: None,
+                close: None,
+                procs,
+            }
+        }
+        Item::Proc(p) => {
+            let p = &s.procs[p];
+            let (open_label, open): (_, Option<Action<'_>>) = match s.sessions.get(&p.pid) {
+                Some(ss) if b_alive => ("Open", Some(Box::new(|| act::open_session(&s.procs, p.pid, &ss.cwd)))),
+                Some(ss) => ("Resume", Some(Box::new(|| act::resume(&ss.id, &ss.cwd)))),
+                None => ("Open file location", p.exe.as_deref().map(|e| Box::new(|| act::show_in_folder(e)) as Action<'_>)),
+            };
+            let b_vm = p.name.to_ascii_lowercase().starts_with("vmmem");
+            Target {
+                open_label,
+                open,
+                name: s.sessions.get(&p.pid).map_or(p.name.clone(), |ss| ss.name.clone()),
+                pid: b_alive.then_some(p.pid),
+                // `wsl --shutdown` ends the Docker VM, not a kill
+                close: (!b_vm).then_some((p.pid, p.start)),
+                procs,
+            }
+        }
+    }
 }
 
 /// Whether every box of `a` sits where it does in `b`, and no box came or went.
@@ -217,11 +428,19 @@ struct Card<'a> {
     ctx: Option<&'a Context>,
 }
 
-/// One box: a title and the context fill, two lines of figures, its start,
-/// a CPU bar, and the details on hover over `hover_rect`; none for a box
-/// already gone.
-fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, hover_rect: Option<Rect>) {
-    let card = card(ui, s, i);
+/// One box: a title and the context fill, two lines of figures, its start
+/// and a CPU bar; it returns the details shown on hover. `b_ended`: what it
+/// stands for has ended, said in a black border and its status line.
+fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bool) -> String {
+    let mut card = card(ui, s, i);
+    if b_ended {
+        card.border = Color32::BLACK;
+        card.line2 = "ended".into();
+        // its last figures, no longer true
+        card.line3 = String::new();
+        card.cpu = 0.0;
+        card.hover = format!("Ended.\n{}", card.hover);
+    }
     let mut painter = ui.painter().with_clip_rect(rect);
     painter.multiply_opacity(alpha);
     painter.rect_filled(rect, RADIUS, ui.visuals().extreme_bg_color);
@@ -244,7 +463,13 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, hover_rect:
             Some(p) => (format!("ctx {p:.0}%"), ui.visuals().text_color()),
             None => (format!("ctx {}k", c.tokens / 1000), ui.visuals().weak_text_color()),
         };
-        let drawn = painter.text(rect.right_top() + vec2(-8.0, 6.0), Align2::RIGHT_TOP, text, FontId::monospace(12.0), color);
+        let mut right = rect.right() - 8.0;
+        if let Some(p) = c.percent() {
+            // right after the figure, centered on its line
+            donut(&painter, pos2(right - DONUT, rect.top() + 13.0), p / 100.0, color, ui.visuals().weak_text_color());
+            right -= 2.0 * DONUT + 5.0;
+        }
+        let drawn = painter.text(pos2(right, rect.top() + 6.0), Align2::RIGHT_TOP, text, FontId::monospace(12.0), color);
         title_end = drawn.left() - 6.0;
         let window = c.window.map_or("an unknown window (no status line seen for this model yet)".into(), |w| w.to_string());
         hover += &format!("\nContext: {} tokens of {window}, {}", c.tokens, c.model);
@@ -260,8 +485,23 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, hover_rect:
     painter.text(at(1.0), Align2::LEFT_TOP, &card.line2, FontId::monospace(11.0), ui.visuals().text_color());
     painter.text(at(2.0), Align2::LEFT_TOP, &card.line3, FontId::monospace(11.0), ui.visuals().weak_text_color());
     painter.text(at(3.0), Align2::LEFT_TOP, &card.line4, FontId::monospace(11.0), ui.visuals().weak_text_color());
-    if let Some(r) = hover_rect {
-        ui.allocate_rect(r, Sense::hover()).on_hover_text(hover);
+    hover
+}
+
+/// A ring at `center`, filled clockwise from the top by `frac` in `color`
+/// over a faint track.
+fn donut(painter: &Painter, center: Pos2, frac: f32, color: Color32, track: Color32) {
+    painter.circle_stroke(center, DONUT, Stroke::new(RING, track.gamma_multiply(0.35)));
+    let frac = frac.clamp(0.0, 1.0);
+    let steps = (frac * 48.0).ceil() as usize;
+    if steps > 0 {
+        let points = (0..=steps)
+            .map(|k| {
+                let a = TAU * frac * k as f32 / steps as f32 - FRAC_PI_2;
+                center + DONUT * vec2(a.cos(), a.sin())
+            })
+            .collect();
+        painter.add(Shape::line(points, Stroke::new(RING, color)));
     }
 }
 

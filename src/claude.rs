@@ -35,6 +35,8 @@ pub struct Session {
 pub struct Agent {
     /// Its transcript's file name, `agent-<hex>`: the same from one sample to the next.
     pub id: String,
+    /// Its transcript, `agent-<hex>.jsonl`.
+    pub path: PathBuf,
     /// When its transcript was created, in Unix seconds, as a process's start.
     pub started: u64,
     pub kind: String,
@@ -181,6 +183,7 @@ impl Claude {
                 let meta = read_json(&log.with_extension("meta.json"))?;
                 (meta["finished"] != Value::Bool(true)).then(|| Agent {
                     id: log.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+                    path: log.clone(),
                     started: created.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
                     kind: meta["agentType"].as_str().unwrap_or("agent").to_string(),
                     description: meta["description"].as_str().unwrap_or("").to_string(),

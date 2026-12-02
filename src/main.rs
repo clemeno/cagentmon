@@ -4,6 +4,7 @@
 //! live graph, beside the plan's quotas and the PC's CPU, memory, disk and
 //! GPU load.
 
+mod act;
 mod claude;
 mod graph;
 mod panel;
@@ -43,9 +44,6 @@ impl eframe::App for App {
         {
             // most samples move no box: they need one frame, not a glide's worth
             self.b_glide = self.shown.as_deref().is_none_or(|c| !graph::same_layout(c, s));
-            if self.view.b_auto_fit && self.shown.as_deref().is_some_and(|c| graph::resized(c, s)) {
-                self.view.scene = graph::bounds(&s.nodes, &s.rows);
-            }
             self.prev = self.shown.replace(s.clone());
             self.shown_at = time;
         }
@@ -60,7 +58,7 @@ impl eframe::App for App {
             .min_size(320.0)
             .show(ui, |ui| panel::show(ui, snap.as_deref(), self.sampler.is_finished()));
         egui::CentralPanel::default_margins()
-            .show(ui, |ui| graph::show(ui, snap.as_deref(), self.prev.as_deref(), t, &mut self.view));
+            .show(ui, |ui| graph::show(ui, snap.as_ref(), self.prev.as_deref(), t, &mut self.view));
         // repaints on its own too, so a stopped sampler shows up
         ui.ctx().request_repaint_after(Duration::from_secs(1));
     }
@@ -86,7 +84,7 @@ fn main() -> eframe::Result {
             let (shared, sampler) = sample::spawn(cc.egui_ctx.clone(), compact.clone());
             // opens on the first trees at full size; Fit shows them all
             let scene = egui::Rect::from_min_size(egui::pos2(-10.0, -10.0), egui::vec2(1150.0, 820.0));
-            let view = graph::View { scene, b_auto_fit: false, compact };
+            let view = graph::View { scene, b_auto_fit: false, fitted: egui::Rect::NOTHING, compact, menu: None };
             Ok(Box::new(App { shared, sampler, view, shown: None, prev: None, shown_at: 0.0, b_glide: false }))
         }),
     );
