@@ -240,7 +240,7 @@ fn cell(area: Rect, i: usize, cols: usize, rows: usize) -> Rect {
 }
 
 /// The followed transcripts, each in its cell, newest entries at the bottom
-/// and followed while scrolled to the bottom; ✕ stops following one. `snap`
+/// and followed while scrolled to the bottom; × stops following one. `snap`
 /// gives the state of each one's session or subagent.
 pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
     let now = ui.input(|i| i.time);
@@ -256,7 +256,8 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         ui.shrink_clip_rect(r);
         let (state, color) = w.state(snap);
         ui.horizontal(|ui| {
-            if ui.small_button("✕").on_hover_text("Stop following this transcript").clicked() {
+            // ×, not ✕: egui's built-in fonts have no ✕ and draw an empty box
+            if ui.small_button("×").on_hover_text("Stop following this transcript").clicked() {
                 closed = Some(i);
             }
             ui.label(RichText::new(state).color(color));

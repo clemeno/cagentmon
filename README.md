@@ -127,7 +127,7 @@ splits in equal cells of a balanced grid (1, 2 side by side, then 2 by 2,
 user's and the assistant's messages, each tool call (`[Bash] Run the tests`)
 and the first line of its result, from the last megabyte of the transcript
 when it started being followed, then each new turn within a second while
-scrolled to the bottom. Its ✕ stops following it; a session or subagent
+scrolled to the bottom. Its × stops following it; a session or subagent
 that ends stays followed until then. Its title starts with the state of what
 it follows: a session's status (busy, idle), running or interrupted for a
 subagent, then interrupted, finished or ended once it has left the graph.
