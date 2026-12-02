@@ -346,6 +346,8 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
 /// while a menu is open: an ended one turns black, so no item moves under the pointer.
 pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
     ui.heading("Trees");
+    // the panel keeps the width its content took on the first frame, before any sample
+    ui.set_min_width(ui.available_width());
     let Some(arc) = arc else {
         return;
     };
@@ -365,6 +367,12 @@ pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
     // full width, text on the left, as a menu's items
     let column = egui::Layout::top_down_justified(egui::Align::LEFT);
     egui::ScrollArea::vertical().show(ui, |ui| ui.with_layout(column, |ui| {
+        // egui offsets each button state's own border width to keep its size, not
+        // that of the border drawn here: none for all, or a hovered item resizes
+        let w = &mut ui.visuals_mut().widgets;
+        for state in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            state.bg_stroke.width = 0.0;
+        }
         for (key, label) in roots.iter_mut() {
             let popup = node_id(key).with("root menu");
             let Some(&i) = now.get(key.as_str()) else {

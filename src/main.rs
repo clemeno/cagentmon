@@ -53,11 +53,14 @@ impl eframe::App for App {
             // every frame while the boxes glide
             ui.ctx().request_repaint();
         }
-        egui::Panel::right("pc")
+        let side = egui::Panel::right("pc")
             .resizable(true)
             // without a floor, the panel keeps the width of its first frame's "Reading…"
             .min_size(320.0)
-            .show(ui, |ui| panel::show(ui, snap.as_deref(), self.sampler.is_finished()));
+            .show(ui, |ui| panel::show(ui, snap.as_deref(), self.sampler.is_finished()))
+            .response
+            .rect
+            .width();
         // under the graph and Trees only: the side panel keeps its full height
         if !self.view.follow.is_empty() {
             egui::Panel::bottom("transcripts")
@@ -66,10 +69,10 @@ impl eframe::App for App {
                 .min_size(120.0)
                 .show(ui, |ui| transcript::show(ui, &mut self.view.follow, snap.as_deref()));
         }
-        // between the graph and the side panel, above the transcripts
+        // between the graph and the side panel, above the transcripts; as wide as the side panel at start
         egui::Panel::right("roots")
             .resizable(true)
-            .default_size(240.0)
+            .default_size(side)
             .min_size(120.0)
             .show(ui, |ui| graph::roots(ui, snap.as_ref(), &mut self.view));
         egui::CentralPanel::default_margins()

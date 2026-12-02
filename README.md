@@ -114,8 +114,8 @@ Two toggles beside **Fit**, off at each start:
 
 **Trees**, a panel between the graph and the side panel, lists each tree's
 root, one per line with its border color: a session's project and name, the
-Docker VM, or a `claude.exe` with no session file. Drag its left edge to
-widen it; a name too long for it ends in "…". Click one to fit the graph on
+Docker VM, or a `claude.exe` with no session file. It opens as wide as the
+side panel; drag its left edge to resize it. A name too long for it ends in "…". Click one to fit the graph on
 its tree; that turns Auto-fit and Auto-compact off, so no refresh refits or
 repacks the view. Right-click one for the menu of its box. New roots come
 last, and while a menu is open no root leaves the list: an ended one keeps
