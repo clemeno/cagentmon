@@ -10,7 +10,9 @@ written in the release commit itself, the one the tag points at.
 
 - A prompt at the bottom of each followed transcript of an interactive session started in a
   terminal: Enter or Send queues its text, and every queued message goes into the session's
-  terminal as one message, one per line, whenever it is idle.
+  terminal as one message, one per line, whenever it is idle or busy (Claude Code holds a
+  message typed during a turn or a compaction until it can take it), never while a dialog waits
+  on you.
 - Claude's questions (AskUserQuestion) show at the bottom of a followed transcript, with their
   options (one answer or several) and a free answer. Submit answers types them into a terminal
   session's question dialog, on Claude Code 2.1.332 and 2.1.334, whose dialog keys cagentmon
@@ -18,8 +20,8 @@ written in the release commit itself, the one the tag points at.
   to add to `~/.claude/settings.json` (see the README).
 - Ctrl+V of an image (a screenshot) in a transcript's prompt adds it to the next message, with
   a thumbnail beside Send. It is saved as a PNG file, whose path cagentmon pastes into the
-  session's prompt as soon as it is idle, before the queued messages; Claude Code 2.1.334
-  attaches it.
+  session's prompt at once, or once its dialog closes, before the queued messages; Claude Code
+  2.1.334 attaches it.
 
 ### Changed
 

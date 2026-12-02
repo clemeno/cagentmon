@@ -109,15 +109,35 @@ pub fn send(pid: u32, start: u64, text: &str) -> Result<(), String> {
 
 /// Pastes each non-empty one of `pastes` into a session's prompt as a
 /// terminal pastes text (bracketed: a line break does not submit), then
-/// types Enter when `b_enter`, under `when_idle`'s checks. Claude Code
-/// 2.1.334 attaches an image when a whole paste is the absolute path of a
-/// PNG, JPEG, GIF or WebP file.
-pub fn paste(pid: u32, start: u64, pastes: &[String], b_enter: bool) -> Result<(), String> {
+/// types Enter when `b_enter`, 150 ms apart. Claude Code 2.1.334 attaches an
+/// image when a whole paste is the absolute path of a PNG, JPEG, GIF or WebP
+/// file. Once sure that `pid` is still the process that started at `start`,
+/// each paste and the Enter go only while its session file says idle or
+/// busy (a turn or a compaction running: Claude Code holds a message until
+/// it can take it), never into a dialog, whose keys they would be. On a
+/// failure: how many of the non-empty pastes and the Enter it typed first,
+/// and why.
+/// shortcut: a dialog that opens before the session file records it still takes the next paste
+/// or Enter; check right before each write if a stray key ever answers a dialog.
+pub fn paste(pid: u32, start: u64, pastes: &[String], b_enter: bool) -> Result<(), (usize, String)> {
     let mut batches: Vec<_> = pastes.iter().filter(|t| !t.is_empty()).map(|t| keys(&bracketed(t))).collect();
     if b_enter {
         batches.push(keys("\r"));
     }
-    when_idle(pid, start, &batches)
+    if !is_same_process(pid, start).map_err(|e| (0, e))? {
+        return Err((0, "it has already ended".into()));
+    }
+    for (i, batch) in batches.iter().enumerate() {
+        if i > 0 {
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        match claude::state_now(pid).map(|s| s.0).as_deref() {
+            Some("idle" | "busy") => type_into(pid, std::slice::from_ref(batch)).map_err(|e| (i, e))?,
+            Some(status) => return Err((i, format!("the session is {status} now"))),
+            None => return Err((i, "its session file could not be read".into())),
+        }
+    }
+    Ok(())
 }
 
 /// `text` between the markers of a bracketed paste: CRLF and LF as `\n`,

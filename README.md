@@ -168,10 +168,17 @@ typed.
 
 Each cell ends on a prompt, which takes text for an interactive session
 started in a terminal. Enter or **Send** queues its text: whenever the
-session's file says idle, every queued message goes into its terminal as one
-message, one per line, then Enter. While the session is idle that is at
-once; while it is busy, waits on you or compacts, they wait, on a "queued"
-line above the prompt whose × drops them. A minimized cagentmon keeps
+session's file says idle or busy, every queued message goes into its terminal
+as one message, one per line, then Enter. That is at once, while a turn or a
+compaction runs too: Claude Code holds a message typed then until it can take
+it. While a dialog waits on you in its terminal (a permission, a question),
+where the Enter would answer it, they wait, on a "queued" line above the
+prompt. cagentmon reads the session's file again before each paste and
+before the Enter; when a dialog opens between the text and its Enter, the
+text stays in the terminal's prompt and the next try types only what came
+since, then the Enter. The line's × drops what is not typed into the terminal
+yet; once only that Enter is left, a second × drops it too, and the text stays
+in the terminal's prompt, to send or clear there. A minimized cagentmon keeps
 drawing until its queues have gone. cagentmon types them as a terminal pastes
 text (bracketed), so a line break stays one and nothing is sent before the
 Enter; control characters other than line breaks become spaces, and a final
@@ -183,13 +190,13 @@ again 2 seconds later.
 **Ctrl+V of an image** in the prompt (a screenshot: the clipboard holds an
 image and no text) adds it to the next message, as the VS Code extension
 attaches one. cagentmon saves it as a PNG file in
-`%LOCALAPPDATA%\cagentmon\pasted` and, once the session is idle, pastes the
-file's path into its prompt: Claude Code (2.1.334) attaches an image whose
-path is a whole paste, as `[Image #N]`. The queued messages follow 3 seconds
-later, while Claude Code reads the file: an Enter sooner would send the
-message without it. An image pasted while the session is idle goes into its
-prompt at once, so a message sent from the terminal takes it too. A
-thumbnail beside Send shows each image, grayed until its path is pasted,
+`%LOCALAPPDATA%\cagentmon\pasted` and, outside a dialog, pastes the file's
+path into its prompt: Claude Code (2.1.334) attaches an image whose path is a
+whole paste, as `[Image #N]`. The queued messages follow 3 seconds later,
+while Claude Code reads the file: an Enter sooner would send the message
+without it. An image pasted outside a dialog goes into the terminal's prompt
+at once, so a message sent from the terminal takes it too. A thumbnail beside
+Send shows each image, grayed until its path is pasted,
 larger on hover, until its message goes, from the cell or the terminal; it
 shows what cagentmon pasted, not a check that Claude Code took it. A message
 may be images alone. The file is deleted with its thumbnail.

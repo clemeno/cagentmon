@@ -81,7 +81,22 @@ impl Session {
         Ok(())
     }
 
-    /// Whether text typed into its terminal now lands at its prompt, or why not.
+    /// Whether a message typed into its terminal now lands at its prompt, idle
+    /// or busy (a turn or a compaction running: Claude Code holds the message
+    /// until it can take it), or why not: no terminal prompt, a dialog that
+    /// would take its keys, an unknown status.
+    pub fn takes_messages(&self) -> Result<(), &'static str> {
+        self.has_prompt()?;
+        match self.status.as_str() {
+            "idle" | "busy" => Ok(()),
+            // the typed Enter would answer it: approve a permission, pick an option
+            "waiting" => Err("the session waits on a dialog in its terminal"),
+            _ => Err("the session's status is unknown"),
+        }
+    }
+
+    /// Whether text typed into its terminal now lands at its prompt while it
+    /// is idle (no turn, no compaction), or why not.
     pub fn takes_typing(&self) -> Result<(), &'static str> {
         self.has_prompt()?;
         match self.status.as_str() {
@@ -596,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn only_an_idle_terminal_session_at_its_prompt_takes_typing() {
+    fn a_terminal_session_takes_typing_when_idle_and_messages_outside_a_dialog() {
         let session = |entrypoint: &str, kind: &str, status: &str, b_compacting| Session {
             id: String::new(),
             name: String::new(),
@@ -622,6 +637,12 @@ mod tests {
         // a busy terminal session still has a prompt to queue for
         assert_eq!(session("cli", "interactive", "busy", false).has_prompt(), Ok(()));
         assert!(session("claude-vscode", "interactive", "idle", false).has_prompt().is_err());
+        // a message goes mid-turn, compacting included, never into a dialog
+        assert_eq!(session("cli", "interactive", "busy", false).takes_messages(), Ok(()));
+        assert_eq!(session("cli", "interactive", "busy", true).takes_messages(), Ok(()));
+        assert_eq!(session("cli", "interactive", "idle", false).takes_messages(), Ok(()));
+        assert!(session("cli", "interactive", "waiting", false).takes_messages().unwrap_err().contains("dialog"));
+        assert!(session("claude-vscode", "interactive", "busy", false).takes_messages().is_err());
     }
 
     #[test]
