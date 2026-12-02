@@ -4,6 +4,17 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
+## Unreleased
+
+### Added
+
+- Each box ends on when it started, on the PC's clock, then how long ago:
+  `started 2026-12-02 09:14 (12 min)`.
+
+### Fixed
+
+- The CPU bar sits inside the box's border, clear of its rounded corners.
+
 ## 0.2.0 — 2026-12-01
 
 ### Added

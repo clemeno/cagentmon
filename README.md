@@ -78,9 +78,14 @@ the last status line of that session; `[1m]` at the end of the requested model
 is known, the box shows the tokens alone (`ctx 199k`). Hover for the exact
 figures and the model.
 
+The last line of every box is when it started, on the PC's clock, then how
+long ago: `started 2026-12-02 09:14 (12 min)`.
+A subagent starts when its transcript was created.
+
 The bar along the bottom of each box is its CPU use (its subtree's, for a box
-with children), full width being the whole machine. Hover a box for its full command
-line, or a session's id, entry point and working directory.
+with children), full width being the whole machine, inside the border. Hover a
+box for its full command line, or a session's id, entry point and working
+directory.
 
 Drag to move, wheel to zoom, **Fit** to see the whole graph again. At each
 refresh, boxes glide to their new place in 0.3 s, new ones fade in, and ended
@@ -212,7 +217,8 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
   can pass 100%.
 - Only `claude.exe` and the Docker VM start trees. Another agent program would
   need its process name added to `ROOTS` in `src/sample.rs`.
-- The Docker VM's memory may read low without administrator rights.
+- Without administrator rights, the Docker VM's memory may read low, and its
+  start time reads "started at an unknown time".
 
 ## License
 

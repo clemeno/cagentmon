@@ -10,9 +10,12 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKin
 use crate::claude::Context;
 use crate::sample::Snapshot;
 use crate::tree::{self, Item, Node, Stats};
-use crate::{age, since, size};
+use crate::{age, since, size, started};
 
-const NODE: egui::Vec2 = vec2(300.0, 58.0);
+const NODE: egui::Vec2 = vec2(300.0, 74.0);
+/// The box's corner radius and border width.
+const RADIUS: f32 = 6.0;
+const BORDER: f32 = 1.5;
 const COL: f32 = NODE.x + 50.0;
 const ROW: f32 = NODE.y + 12.0;
 const BUSY: Color32 = Color32::from_rgb(80, 200, 120);
@@ -206,25 +209,30 @@ struct Card<'a> {
     title: String,
     line2: String,
     line3: String,
+    /// When it started, and how long ago.
+    line4: String,
     hover: String,
     /// CPU of the bar along the bottom, in percent of the machine.
     cpu: f32,
     ctx: Option<&'a Context>,
 }
 
-/// One box: a title and the context fill, two lines of figures, a CPU bar,
-/// and the details on hover over `hover_rect`; none for a box already gone.
+/// One box: a title and the context fill, two lines of figures, its start,
+/// a CPU bar, and the details on hover over `hover_rect`; none for a box
+/// already gone.
 fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, hover_rect: Option<Rect>) {
     let card = card(ui, s, i);
     let mut painter = ui.painter().with_clip_rect(rect);
     painter.multiply_opacity(alpha);
-    painter.rect_filled(rect, 6.0, ui.visuals().extreme_bg_color);
+    painter.rect_filled(rect, RADIUS, ui.visuals().extreme_bg_color);
+    // inside the border, clear of its rounded corners, 1 px above its bottom edge
+    let track = rect.shrink2(vec2(RADIUS, BORDER + 1.0));
     let bar = Rect::from_min_max(
-        pos2(rect.left(), rect.bottom() - 4.0),
-        pos2(rect.left() + rect.width() * (card.cpu / 100.0).clamp(0.0, 1.0), rect.bottom()),
+        pos2(track.left(), track.bottom() - 4.0),
+        pos2(track.left() + track.width() * (card.cpu / 100.0).clamp(0.0, 1.0), track.bottom()),
     );
     painter.rect_filled(bar, 0.0, heat(card.cpu));
-    painter.rect_stroke(rect, 6.0, Stroke::new(1.5, card.border), StrokeKind::Inside);
+    painter.rect_stroke(rect, RADIUS, Stroke::new(BORDER, card.border), StrokeKind::Inside);
 
     let at = |row: f32| rect.min + vec2(8.0, 5.0 + row * 16.0);
     let mut title_end = rect.right();
@@ -251,6 +259,7 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, hover_rect:
     );
     painter.text(at(1.0), Align2::LEFT_TOP, &card.line2, FontId::monospace(11.0), ui.visuals().text_color());
     painter.text(at(2.0), Align2::LEFT_TOP, &card.line3, FontId::monospace(11.0), ui.visuals().weak_text_color());
+    painter.text(at(3.0), Align2::LEFT_TOP, &card.line4, FontId::monospace(11.0), ui.visuals().weak_text_color());
     if let Some(r) = hover_rect {
         ui.allocate_rect(r, Sense::hover()).on_hover_text(hover);
     }
@@ -269,6 +278,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 title: format!("agent  {}", a.kind),
                 line2: a.description.clone(),
                 line3: format!("last write {quiet} ago, runs inside claude.exe"),
+                line4: started(a.started),
                 hover: format!("{}\n{}\nTranscript last written {quiet} ago", a.kind, a.description),
                 cpu: 0.0,
                 ctx: a.ctx.as_ref(),
@@ -285,6 +295,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             title: format!("claude  {}", project(&ss.cwd)),
             line2: format!("{} for {}  {}", ss.status, age(since(ss.since)), ss.name),
             line3: tree_line,
+            line4: started(p.start),
             hover: format!("Session {} ({})\n{}\nclaude.exe itself: {own}\n{cmd}", ss.id, ss.entrypoint, ss.cwd),
             cpu: t.cpu,
             ctx: ss.ctx.as_ref(),
@@ -301,6 +312,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             // a session file is missing, or was caught mid-rewrite this second
             line2: if b_claude && n.parent.is_none() { format!("no session file  {own}") } else { own.clone() },
             line3: if n.children.is_empty() { String::new() } else { tree_line },
+            line4: started(p.start),
             hover: format!("{cmd}\n{own}"),
             cpu: if n.children.is_empty() { p.stats.cpu } else { t.cpu },
             ctx: None,

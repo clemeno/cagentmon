@@ -14,7 +14,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 
 use eframe::egui;
 
@@ -129,4 +132,56 @@ pub fn age(d: Duration) -> String {
 /// Time elapsed since `t`; zero for a time in the future.
 pub fn since(t: SystemTime) -> Duration {
     SystemTime::now().duration_since(t).unwrap_or_default()
+}
+
+/// When a process or subagent started, `unix` seconds: its date and time on
+/// the PC's clock, then how long ago, `started 2026-12-02 09:14 (12 min)`.
+pub fn started(unix: u64) -> String {
+    match local(unix) {
+        Some(t) if unix > 0 => {
+            format!("started {} ({})", stamp(&t), age(since(UNIX_EPOCH + Duration::from_secs(unix))))
+        }
+        // sysinfo gives 0 for a start time it could not read
+        _ => "started at an unknown time".into(),
+    }
+}
+
+/// `unix` seconds on the PC's wall clock, by the daylight saving rules of that date.
+fn local(unix: u64) -> Option<SYSTEMTIME> {
+    // FILETIME counts 100 ns from 1601-01-01
+    const FROM_1601: u64 = 11_644_473_600;
+    let ticks = (unix + FROM_1601) * 10_000_000;
+    let ft = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
+    let (mut utc, mut loc) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    // SAFETY: each pointer is to a local of the type the call expects
+    unsafe {
+        FileTimeToSystemTime(&ft, &mut utc).ok()?;
+        SystemTimeToTzSpecificLocalTime(None, &utc, &mut loc).ok()?;
+    }
+    Some(loc)
+}
+
+/// A wall clock date and time, `2026-12-02 09:14`.
+fn stamp(t: &SYSTEMTIME) -> String {
+    format!("{}-{:02}-{:02} {:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stamp_writes_the_date_and_time() {
+        let t = SYSTEMTIME { wYear: 2026, wMonth: 3, wDay: 9, wHour: 7, wMinute: 5, ..Default::default() };
+        assert_eq!(stamp(&t), "2026-03-09 07:05");
+    }
+
+    #[test]
+    fn local_gives_the_date_within_a_day_of_utc() {
+        // 2026-12-02 08:14:00 UTC: the 1st, 2nd or 3rd, whichever zone runs the test
+        let t = local(1_796_199_240).unwrap();
+        assert_eq!((t.wYear, t.wMonth), (2026, 12));
+        assert!((1..=3).contains(&t.wDay));
+        assert_eq!(started(0), "started at an unknown time");
+    }
 }
