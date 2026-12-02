@@ -453,6 +453,7 @@ name = "cagentmon"
 version = "0.3.0"
 dependencies = [
  "eframe",
+ "png",
  "serde_json",
  "sysinfo",
  "windows",

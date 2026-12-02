@@ -9,11 +9,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use eframe::egui::{
-    Align, Button, Color32, Key, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, TextEdit, Ui, UiBuilder, vec2,
+    Align, Button, Color32, Event, Image, Key, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, TextEdit, Ui,
+    UiBuilder, ViewportCommand, vec2,
 };
 use serde_json::Value;
 
 use crate::claude::{self, INTERRUPT, Session, WAITING_QUESTION};
+use crate::paste::Pasted;
 use crate::{act, ask};
 use crate::sample::Snapshot;
 
@@ -31,6 +33,13 @@ const POLL: f64 = 0.5;
 /// How long before a session started waiting its question may have been
 /// saved by the hook, which runs just before the dialog opens.
 const SAVED_SLACK: Duration = Duration::from_secs(60);
+/// Seconds the queued messages wait after an image's path is pasted into
+/// the session's prompt: Claude Code reads the file meanwhile, and an Enter
+/// typed sooner sends the message without it. The README gives it too.
+/// shortcut: a guess, not a check that the image arrived; raise it if images go missing.
+const ATTACHING: f64 = 3.0;
+/// Seconds between two tries of a queue that failed to go; in the README too.
+const RETRY: f64 = 2.0;
 const TOOL: Color32 = Color32::from_rgb(120, 170, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 /// An interruption, and the state of a cell whose subject was interrupted.
@@ -67,9 +76,20 @@ pub struct Watch {
     error: Option<String>,
     /// How its session or subagent ended, once it left the graph.
     gone: Option<&'static str>,
-    /// The text of its prompt, not sent yet.
+    /// The text of its prompt, not queued yet.
     prompt: String,
-    /// Why the last send failed.
+    /// Messages sent from its prompt, not typed yet: they go together, one
+    /// per line, once the session is idle.
+    queued: Vec<String>,
+    /// The images pasted into its prompt (Ctrl+V of a screenshot), shown
+    /// beside Send until their message goes.
+    images: Vec<Pasted>,
+    /// When the last image's path was pasted into the session's prompt, in egui time.
+    pasted_at: f64,
+    /// When typing what waits last failed, in egui time.
+    failed_at: f64,
+    /// Why the last Ctrl+V of an image, or the last typing into its
+    /// terminal, failed.
     send_error: Option<String>,
     /// A question Claude asks that the transcript has not answered yet.
     asked: Option<ask::Asked>,
@@ -96,6 +116,10 @@ impl Watch {
             error: None,
             gone: None,
             prompt: String::new(),
+            queued: Vec::new(),
+            images: Vec::new(),
+            pasted_at: f64::NEG_INFINITY,
+            failed_at: f64::NEG_INFINITY,
             send_error: None,
             asked: None,
             done: None,
@@ -136,6 +160,54 @@ impl Watch {
     fn target(&self, snap: Option<&Snapshot>) -> Result<(u32, u64), &'static str> {
         let (pid, start, ss) = self.session(snap)?;
         ss.takes_typing().map(|()| (pid, start))
+    }
+
+    /// Whether its prompt can queue for its session, idle or not, or why not.
+    fn reachable(&self, snap: Option<&Snapshot>) -> Result<(), &'static str> {
+        self.session(snap)?.2.has_prompt()
+    }
+
+    /// Whether messages or images wait to be typed.
+    fn b_waiting(&self) -> bool {
+        !self.queued.is_empty() || self.images.iter().any(|p| !p.b_typed)
+    }
+
+    /// Types what waits into `target`, the session once idle, with `paste`
+    /// (`act::paste`): the paths of the images not pasted yet at once, then
+    /// the queued messages and Enter, `ATTACHING` seconds after the last
+    /// image. A failed try waits `RETRY` seconds for the next.
+    fn deliver(
+        &mut self,
+        now: f64,
+        target: Result<(u32, u64), &'static str>,
+        mut paste: impl FnMut(u32, u64, &[String], bool) -> Result<(), String>,
+    ) {
+        let Ok((pid, start)) = target else {
+            return;
+        };
+        if now - self.failed_at < RETRY {
+            return;
+        }
+        let paths: Vec<String> = self.images.iter().filter(|p| !p.b_typed).map(|p| p.path.display().to_string()).collect();
+        let result = if !paths.is_empty() {
+            paste(pid, start, &paths, false).map(|()| {
+                self.images.iter_mut().for_each(|p| p.b_typed = true);
+                self.pasted_at = now;
+            })
+        } else if !self.queued.is_empty() && now - self.pasted_at >= ATTACHING {
+            // apart from the [Image #N] placeholders pasted before it
+            let lead = if self.images.is_empty() { "" } else { " " };
+            paste(pid, start, &[format!("{lead}{}", self.queued.join("\n"))], true).map(|()| {
+                self.queued.clear();
+                self.images.clear();
+            })
+        } else {
+            return;
+        };
+        self.send_error = result.err();
+        if self.send_error.is_some() {
+            self.failed_at = now;
+        }
     }
 
     /// What its session or subagent is doing, for its cell's title, and in
@@ -217,6 +289,11 @@ impl Watch {
         }
         for v in lines.filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
             self.entries.extend(entries_of(&v));
+            // a message went with images pasted into the prompt, from here or its terminal
+            // shortcut: a re-read from the tail replays old lines, and drops thumbnails still in the prompt
+            if v["imagePasteIds"].as_array().is_some_and(|ids| !ids.is_empty()) {
+                self.images.retain(|p| !p.b_typed);
+            }
             if let Some(a) = ask::asked(&v) {
                 // the call already shown, from the hook or read again, keeps what is picked
                 if self.asked.as_ref().is_none_or(|q| q.id != a.id) && self.done.as_ref() != Some(&a.id) {
@@ -324,25 +401,69 @@ fn cell(area: Rect, i: usize, cols: usize, rows: usize) -> Rect {
     Rect::from_min_size(area.min + vec2((i % cols) as f32 * size.x, (i / cols) as f32 * size.y), size)
 }
 
-/// The prompt at the bottom of a cell: Enter or Send types it into the
-/// session's terminal, as Send /compact does.
+/// The prompt at the bottom of a cell: Enter or Send queues its text, and
+/// Ctrl+V of an image (a screenshot) its image. Each image's path goes into
+/// the session's prompt as soon as it is idle; the queued messages follow,
+/// as the rest of that message.
 fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
+    let reach = w.reachable(snap);
     let target = w.target(snap);
+    if w.b_waiting() {
+        ui.horizontal(|ui| {
+            if ui.small_button("×").on_hover_text("Drop the queued messages and the images not pasted yet").clicked() {
+                w.queued.clear();
+                w.images.retain(|p| p.b_typed);
+            }
+            let mut parts: Vec<String> = w.queued.iter().filter(|q| !q.is_empty()).cloned().collect();
+            match w.images.iter().filter(|p| !p.b_typed).count() {
+                0 => {}
+                1 => parts.push("1 image".into()),
+                n => parts.push(format!("{n} images")),
+            }
+            ui.add(Label::new(RichText::new(format!("queued: {}", parts.join(" · "))).weak()).truncate()).on_hover_text(
+                format!(
+                    "Once the session is idle, the images go into its prompt, then the messages, together, \
+                     one per line, {ATTACHING} s after the last image"
+                ),
+            );
+        });
+        // a minimized window gets no frame: keep painting until the queue has gone
+        ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+    }
     let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-        let send = ui.add_enabled(target.is_ok(), Button::new("Send"));
-        let send = match target {
+        let send = ui.add_enabled(reach.is_ok(), Button::new("Send"));
+        let send = match reach {
             Err(why) => send.on_disabled_hover_text(why),
-            Ok(_) => send,
+            Ok(()) => send,
         };
+        // right to left: the first one pasted ends up leftmost
+        for p in w.images.iter().rev() {
+            let (tint, state) = match p.b_typed {
+                true => (Color32::WHITE, "In the session's prompt, to go with the next message"),
+                false => (Color32::GRAY, "Queued: pasted into the session's prompt once it is idle"),
+            };
+            ui.add(Image::new(&p.tex).max_height(size.y).tint(tint)).on_hover_ui(|ui| {
+                ui.label(state);
+                ui.add(Image::new(&p.tex).max_size(vec2(480.0, 360.0)));
+            });
+        }
         // its own state, whichever cell it moves to
         let id = ui.make_persistent_id(("prompt", w.id));
         // focused before this frame: lost_focus() stays true a frame after a Tab away
-        let b_enter = ui.memory(|m| m.has_focus(id)) && ui.input(|i| i.key_pressed(Key::Enter));
-        let edit = TextEdit::singleline(&mut w.prompt)
-            .id(id)
-            .desired_width(f32::INFINITY)
-            .hint_text(target.err().unwrap_or("Prompt for the session: Enter sends it"));
+        let b_focus = ui.memory(|m| m.has_focus(id));
+        let b_enter = b_focus && ui.input(|i| i.key_pressed(Key::Enter));
+        // egui's paste of a clipboard holding an image and no text
+        let image = ui.input(|i| i.events.iter().find_map(|e| match e {
+            Event::PasteImage(image) if b_focus => Some(image.clone()),
+            _ => None,
+        }));
+        let hint = match (reach, target) {
+            (Err(why), _) => why,
+            (Ok(()), Err(_)) => "Prompt for the session: Enter queues it until the session is idle",
+            (Ok(()), Ok(_)) => "Prompt for the session: Enter sends it",
+        };
+        let edit = TextEdit::singleline(&mut w.prompt).id(id).desired_width(f32::INFINITY).hint_text(hint);
         let edit = ui.add(edit);
         if edit.changed() {
             w.send_error = None;
@@ -351,16 +472,21 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
             // Enter leaves a single-line field: stay in it for the next prompt
             edit.request_focus();
         }
-        if (send.clicked() || b_enter)
-            && let Ok((pid, start)) = target
-            && !w.prompt.trim().is_empty()
-        {
-            w.send_error = act::send(pid, start, w.prompt.trim()).err();
-            if w.send_error.is_none() {
-                w.prompt.clear();
-            }
+        if let Some(image) = image {
+            w.send_error = match reach {
+                Err(why) => Some(why.into()),
+                Ok(()) => Pasted::new(ui.ctx(), image).map(|p| w.images.push(p)).err(),
+            };
+        }
+        let text = w.prompt.trim();
+        // a message of images alone is an empty line
+        if (send.clicked() || b_enter) && reach.is_ok() && (!text.is_empty() || (w.queued.is_empty() && !w.images.is_empty())) {
+            w.queued.push(text.to_string());
+            w.prompt.clear();
+            w.send_error = None;
         }
     });
+    w.deliver(ui.input(|i| i.time), target, act::paste);
 }
 
 /// The followed transcripts, each in its cell, newest entries at the bottom
@@ -392,8 +518,9 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         for e in [&w.error, &w.send_error].into_iter().flatten() {
             ui.colored_label(ALERT, e);
         }
-        // room for the prompt under the entries
-        let below = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+        // room for the prompt under the entries, and the queue's line above it
+        let rows = if w.b_waiting() { 2.0 } else { 1.0 };
+        let below = rows * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y);
         ScrollArea::vertical()
             .id_salt(w.id)
             .max_height((ui.available_height() - below).max(0.0))
@@ -515,6 +642,68 @@ mod tests {
         w.read().unwrap();
         let said: Vec<_> = w.entries.iter().map(|e| e.1.as_str()).collect();
         assert_eq!(said, ["last"]);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    fn image(ctx: &eframe::egui::Context) -> Pasted {
+        Pasted::new(ctx, std::sync::Arc::new(eframe::egui::ColorImage::new([1, 1], vec![Color32::RED]))).unwrap()
+    }
+
+    #[test]
+    fn the_queue_goes_once_idle_its_images_first_then_its_messages() {
+        let ctx = eframe::egui::Context::default();
+        let mut w = Watch::new("t".into(), PathBuf::new());
+        w.queued = vec!["one".into(), r"two in C:\tools\".into()];
+        w.images.push(image(&ctx));
+        let path = w.images[0].path.display().to_string();
+        let mut typed: Vec<(Vec<String>, bool)> = Vec::new();
+        let mut ok = |_: u32, _: u64, pastes: &[String], b_enter: bool| {
+            typed.push((pastes.to_vec(), b_enter));
+            Ok(())
+        };
+        // busy: nothing goes
+        w.deliver(10.0, Err("busy"), &mut ok);
+        // idle: the image's path at once, no Enter
+        w.deliver(11.0, Ok((1, 2)), &mut ok);
+        assert!(w.images[0].b_typed && w.b_waiting());
+        // the messages wait while Claude Code reads the image
+        w.deliver(11.0 + ATTACHING - 0.5, Ok((1, 2)), &mut ok);
+        w.deliver(11.0 + ATTACHING, Ok((1, 2)), &mut ok);
+        assert_eq!(typed, [(vec![path], false), (vec![" one\ntwo in C:\\tools\\".to_string()], true)]);
+        assert!(!w.b_waiting() && w.images.is_empty());
+    }
+
+    #[test]
+    fn a_queue_that_fails_keeps_its_messages_and_tries_again_later() {
+        let mut w = Watch::new("t".into(), PathBuf::new());
+        w.queued = vec!["one".into()];
+        let mut tries = 0;
+        let mut busy = |_: u32, _: u64, _: &[String], _: bool| {
+            tries += 1;
+            Err("the session is busy now".to_string())
+        };
+        w.deliver(10.0, Ok((1, 2)), &mut busy);
+        w.deliver(10.0 + RETRY - 0.5, Ok((1, 2)), &mut busy);
+        assert_eq!((tries, w.queued.len(), w.send_error.as_deref()), (1, 1, Some("the session is busy now")));
+        w.deliver(10.0 + RETRY, Ok((1, 2)), |_, _, _, _| Ok(()));
+        assert!(w.queued.is_empty() && w.send_error.is_none());
+    }
+
+    #[test]
+    fn a_message_with_pasted_images_clears_the_ones_in_the_prompt() {
+        let ctx = eframe::egui::Context::default();
+        let path = std::env::temp_dir().join(format!("cagentmon-images-{}.jsonl", std::process::id()));
+        std::fs::write(&path, "").unwrap();
+        let mut w = Watch::new("t".into(), path.clone());
+        w.read().unwrap();
+        w.images = vec![image(&ctx), image(&ctx)];
+        w.images[0].b_typed = true;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        writeln!(f, r#"{{"type":"user","message":{{"content":"see [Image #1]"}},"imagePasteIds":[1]}}"#).unwrap();
+        w.read().unwrap();
+        // the one still queued stays
+        assert_eq!(w.images.len(), 1);
+        assert!(!w.images[0].b_typed);
         std::fs::remove_file(&path).unwrap();
     }
 }

@@ -9,6 +9,7 @@ mod ask;
 mod claude;
 mod graph;
 mod panel;
+mod paste;
 mod sample;
 mod transcript;
 mod tree;

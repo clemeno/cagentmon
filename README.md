@@ -166,14 +166,33 @@ An interruption shows as an orange "— interrupted —": Claude Code writes
 by Esc or by the parent agent stopping a subagent, so it is not something you
 typed.
 
-Each cell ends on a prompt: Enter or **Send** types it on one line, then
-Enter, into the session's terminal, as Send /compact does and under the same
-rules: an interactive session started in a terminal, while it is idle. You
-can type while it is busy; Send turns on once it is idle. A line break or
-other control character becomes a space, and a final `\` gets a space after
-it, which Claude Code would otherwise read as a line break. An empty field
-says why its session takes no prompt now, as does Send on hover; a failed
-send says why under the title and keeps the text.
+Each cell ends on a prompt, which takes text for an interactive session
+started in a terminal. Enter or **Send** queues its text: whenever the
+session's file says idle, every queued message goes into its terminal as one
+message, one per line, then Enter. While the session is idle that is at
+once; while it is busy, waits on you or compacts, they wait, on a "queued"
+line above the prompt whose × drops them. A minimized cagentmon keeps
+drawing until its queues have gone. cagentmon types them as a terminal pastes
+text (bracketed), so a line break stays one and nothing is sent before the
+Enter; control characters other than line breaks become spaces, and a final
+`\` gets a space after it, which Claude Code would otherwise read with the
+Enter as a line break. An empty field says why its session takes no prompt,
+as does Send on hover; a failed try says why under the title and is tried
+again 2 seconds later.
+
+**Ctrl+V of an image** in the prompt (a screenshot: the clipboard holds an
+image and no text) adds it to the next message, as the VS Code extension
+attaches one. cagentmon saves it as a PNG file in
+`%LOCALAPPDATA%\cagentmon\pasted` and, once the session is idle, pastes the
+file's path into its prompt: Claude Code (2.1.334) attaches an image whose
+path is a whole paste, as `[Image #N]`. The queued messages follow 3 seconds
+later, while Claude Code reads the file: an Enter sooner would send the
+message without it. An image pasted while the session is idle goes into its
+prompt at once, so a message sent from the terminal takes it too. A
+thumbnail beside Send shows each image, grayed until its path is pasted,
+larger on hover, until its message goes, from the cell or the terminal; it
+shows what cagentmon pasted, not a check that Claude Code took it. A message
+may be images alone. The file is deleted with its thumbnail.
 
 **Claude's questions** (AskUserQuestion) waiting for their answer show at the
 bottom of the cell, as the VS Code extension lays them out: each question's
@@ -282,7 +301,8 @@ is late or has stopped.
   bring a window forward, start Windows Terminal, VS Code or Explorer, run
   `taskkill`, type into a session's console.
 - `src/transcript.rs` follows the transcripts in the panel at the bottom,
-  reading each one as it grows, with each one's prompt.
+  reading each one as it grows, with each one's prompt and its queue;
+  `src/paste.rs` saves the images pasted into a prompt as PNG files.
 - A panic, or a window that cannot open (no OpenGL), is written to
   `%TEMP%\cagentmon.log`: the release build has no console.
 

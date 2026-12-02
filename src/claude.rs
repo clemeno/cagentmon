@@ -69,12 +69,22 @@ pub struct Session {
 }
 
 impl Session {
+    /// Whether it has a prompt in a terminal to type into, idle or not, or why not.
+    pub fn has_prompt(&self) -> Result<(), &'static str> {
+        // the VS Code extension talks to its claude.exe through pipes: no console to type into
+        if self.entrypoint != "cli" {
+            return Err("only a session started in a terminal takes typed input");
+        }
+        if !matches!(self.kind.as_str(), "interactive" | "") {
+            return Err("a background session has no prompt to type into");
+        }
+        Ok(())
+    }
+
     /// Whether text typed into its terminal now lands at its prompt, or why not.
     pub fn takes_typing(&self) -> Result<(), &'static str> {
+        self.has_prompt()?;
         match self.status.as_str() {
-            // the VS Code extension talks to its claude.exe through pipes: no console to type into
-            _ if self.entrypoint != "cli" => Err("only a session started in a terminal takes typed input"),
-            _ if !matches!(self.kind.as_str(), "interactive" | "") => Err("a background session has no prompt to type into"),
             // the typed Enter would answer its question
             "waiting" => Err("the session waits for an answer in its terminal"),
             _ if self.b_compacting => Err("the session is compacting"),
@@ -609,6 +619,9 @@ mod tests {
         assert!(why(session("cli", "interactive", "waiting", false)).contains("answer"));
         assert!(why(session("cli", "interactive", "busy", true)).contains("compacting"));
         assert!(why(session("cli", "interactive", "busy", false)).contains("busy"));
+        // a busy terminal session still has a prompt to queue for
+        assert_eq!(session("cli", "interactive", "busy", false).has_prompt(), Ok(()));
+        assert!(session("claude-vscode", "interactive", "idle", false).has_prompt().is_err());
     }
 
     #[test]

@@ -100,18 +100,49 @@ pub fn close_tree(pid: u32, start: u64) -> Result<(), String> {
     Err(text.trim().lines().last().unwrap_or("taskkill failed").to_string())
 }
 
-/// Types `text` on one line, then Enter, into a session's terminal, once sure
-/// that `pid` is still the process that started at `start` and that its
-/// session file still says idle: since the sample, it may have started a
-/// turn, or asked a question that the typed Enter would answer.
+/// Types `text` on one line, then Enter, into a session's terminal, under
+/// `when_idle`'s checks.
 pub fn send(pid: u32, start: u64, text: &str) -> Result<(), String> {
+    // Enter on its own: in the same burst, a prompt could read it as part of a paste
+    when_idle(pid, start, &[keys(&one_line(text)), keys("\r")])
+}
+
+/// Pastes each non-empty one of `pastes` into a session's prompt as a
+/// terminal pastes text (bracketed: a line break does not submit), then
+/// types Enter when `b_enter`, under `when_idle`'s checks. Claude Code
+/// 2.1.334 attaches an image when a whole paste is the absolute path of a
+/// PNG, JPEG, GIF or WebP file.
+pub fn paste(pid: u32, start: u64, pastes: &[String], b_enter: bool) -> Result<(), String> {
+    let mut batches: Vec<_> = pastes.iter().filter(|t| !t.is_empty()).map(|t| keys(&bracketed(t))).collect();
+    if b_enter {
+        batches.push(keys("\r"));
+    }
+    when_idle(pid, start, &batches)
+}
+
+/// `text` between the markers of a bracketed paste: CRLF and LF as `\n`,
+/// other control characters (a lone CR, Esc) as spaces, since an Esc could
+/// end the paste or be read as a key. A space follows a final `\`: Claude
+/// Code reads `\` then Enter as a line break, not a send.
+fn bracketed(text: &str) -> String {
+    let mut body: String = text.replace("\r\n", "\n").chars().map(|c| if c.is_control() && c != '\n' { ' ' } else { c }).collect();
+    if body.ends_with('\\') {
+        body.push(' ');
+    }
+    format!("\x1b[200~{body}\x1b[201~")
+}
+
+/// Types `batches` into a session's terminal if `pid` is still the process
+/// that started at `start` and its session file still says idle, else says
+/// why it typed nothing: since the sample, the session may have started a
+/// turn, or opened a dialog the keys would answer.
+fn when_idle(pid: u32, start: u64, batches: &[Vec<INPUT_RECORD>]) -> Result<(), String> {
     if !is_same_process(pid, start)? {
         return Err("it has already ended".into());
     }
     match claude::state_now(pid).map(|s| s.0).as_deref() {
-        // Enter on its own: in the same burst, a prompt could read it as part of a paste
-        Some("idle") => type_into(pid, &[keys(&one_line(text)), keys("\r")]),
-        Some(status) => Err(format!("the session is {status} now: try again once it is idle")),
+        Some("idle") => type_into(pid, batches),
+        Some(status) => Err(format!("the session is {status} now")),
         None => Err("its session file could not be read".into()),
     }
 }
@@ -386,6 +417,9 @@ mod tests {
         // SAFETY: a key event
         let down: Vec<_> = arrow(VK_DOWN).iter().map(|r| unsafe { (r.Event.KeyEvent.wVirtualKeyCode, r.Event.KeyEvent.uChar.UnicodeChar) }).collect();
         assert_eq!(down, [(VK_DOWN, 0), (VK_DOWN, 0)]);
+        // a line break stays in the paste; an Esc, which would end it, does not
+        assert_eq!(bracketed("a\r\nb\x1bc\r"), "\x1b[200~a\nb c \x1b[201~");
+        assert_eq!(bracketed(r"look in C:\tools\"), "\x1b[200~look in C:\\tools\\ \x1b[201~");
     }
 
     #[test]

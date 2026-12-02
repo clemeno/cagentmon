@@ -8,14 +8,18 @@ written in the release commit itself, the one the tag points at.
 
 ### Added
 
-- A prompt at the bottom of each followed transcript: Enter or Send types it into the
-  session's terminal, under Send /compact's rules (an interactive session started in a
-  terminal, while it is idle).
+- A prompt at the bottom of each followed transcript of an interactive session started in a
+  terminal: Enter or Send queues its text, and every queued message goes into the session's
+  terminal as one message, one per line, whenever it is idle.
 - Claude's questions (AskUserQuestion) show at the bottom of a followed transcript, with their
   options (one answer or several) and a free answer. Submit answers types them into a terminal
   session's question dialog, on Claude Code 2.1.332 and 2.1.334, whose dialog keys cagentmon
   follows. A terminal session's question comes from `cagentmon.exe --asked`, a `PreToolUse` hook
   to add to `~/.claude/settings.json` (see the README).
+- Ctrl+V of an image (a screenshot) in a transcript's prompt adds it to the next message, with
+  a thumbnail beside Send. It is saved as a PNG file, whose path cagentmon pastes into the
+  session's prompt as soon as it is idle, before the queued messages; Claude Code 2.1.334
+  attaches it.
 
 ### Changed
 
