@@ -9,6 +9,7 @@ mod claude;
 mod graph;
 mod panel;
 mod sample;
+mod transcript;
 mod tree;
 
 use std::path::PathBuf;
@@ -57,6 +58,14 @@ impl eframe::App for App {
             // without a floor, the panel keeps the width of its first frame's "Reading…"
             .min_size(320.0)
             .show(ui, |ui| panel::show(ui, snap.as_deref(), self.sampler.is_finished()));
+        // under the graph only: the side panel keeps its full height
+        if !self.view.follow.is_empty() {
+            egui::Panel::bottom("transcripts")
+                .resizable(true)
+                .default_size(320.0)
+                .min_size(120.0)
+                .show(ui, |ui| transcript::show(ui, &mut self.view.follow));
+        }
         egui::CentralPanel::default_margins()
             .show(ui, |ui| graph::show(ui, snap.as_ref(), self.prev.as_deref(), t, &mut self.view));
         // repaints on its own too, so a stopped sampler shows up
@@ -86,7 +95,14 @@ fn main() -> eframe::Result {
             let (shared, sampler) = sample::spawn(cc.egui_ctx.clone(), compact.clone());
             // opens on the first trees at full size; Fit shows them all
             let scene = egui::Rect::from_min_size(egui::pos2(-10.0, -10.0), egui::vec2(1150.0, 820.0));
-            let view = graph::View { scene, b_auto_fit: false, fitted: egui::Rect::NOTHING, compact, menu: None };
+            let view = graph::View {
+                scene,
+                b_auto_fit: false,
+                fitted: egui::Rect::NOTHING,
+                compact,
+                menu: None,
+                follow: Vec::new(),
+            };
             Ok(Box::new(App { shared, sampler, view, shown: None, prev: None, shown_at: 0.0, b_glide: false }))
         }),
     );

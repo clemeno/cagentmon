@@ -15,6 +15,9 @@ written in the release commit itself, the one the tag points at.
   program's folder), Copy title, Copy name, Copy pid, and Close (the process and all it
   started, after a confirming click). Its box stays in place while it is open; once what it
   stands for ends, the box turns black and "ended", and a session's Open becomes Resume.
+- Follow transcript, in the same menu for sessions and subagents: their live transcripts in a
+  panel under the graph, in a balanced grid of equal cells from the top-left, each closed by
+  its ✕.
 
 ### Changed
 

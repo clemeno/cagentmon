@@ -1,0 +1,317 @@
+//! Live transcripts in the panel at the bottom: each followed transcript in a
+//! cell of a balanced grid filled from the top-left, read as it grows.
+
+use std::collections::VecDeque;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use eframe::egui::{Align, Color32, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, Ui, UiBuilder, vec2};
+use serde_json::Value;
+
+/// Bytes read from the end of a transcript when it starts being followed.
+/// shortcut: a single line longer than this at the end (an API request
+/// blob) leaves the cell empty until the next turn is written.
+const START: u64 = 1 << 20;
+/// Entries kept per transcript: the oldest go first.
+const KEEP: usize = 400;
+/// Characters kept of a message, and of a tool call or result.
+const TEXT_MAX: usize = 2000;
+const LINE_MAX: usize = 200;
+/// Seconds between two checks of a followed transcript for growth.
+const POLL: f64 = 0.5;
+const TOOL: Color32 = Color32::from_rgb(120, 170, 230);
+const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
+
+/// What one entry of a transcript is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    User,
+    Assistant,
+    Tool,
+    Result,
+}
+
+/// One transcript followed in the panel.
+pub struct Watch {
+    /// Unique to this following: one closed then followed again scrolls anew.
+    id: u64,
+    title: String,
+    pub path: PathBuf,
+    /// Bytes read so far; none before the first read.
+    offset: Option<u64>,
+    /// The start of a line not yet written in full.
+    rest: Vec<u8>,
+    /// The first line read is cut by the start of the read: skip it.
+    b_skip_first: bool,
+    entries: VecDeque<(Kind, String)>,
+    /// When it was last checked, in egui time.
+    checked: f64,
+    error: Option<String>,
+}
+
+impl Watch {
+    pub fn new(title: String, path: PathBuf) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        Watch {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
+            title,
+            path,
+            offset: None,
+            rest: Vec::new(),
+            b_skip_first: false,
+            entries: VecDeque::new(),
+            checked: f64::NEG_INFINITY,
+            error: None,
+        }
+    }
+
+    /// Reads what the transcript gained, at most every `POLL` seconds.
+    fn poll(&mut self, now: f64) {
+        if now - self.checked < POLL {
+            return;
+        }
+        self.checked = now;
+        self.error = self.read().err().map(|e| format!("cannot read the transcript: {e}"));
+    }
+
+    fn read(&mut self) -> std::io::Result<()> {
+        let mut file = File::open(&self.path)?;
+        let len = file.metadata()?.len();
+        let from = match self.offset {
+            Some(at) if at <= len && len - at <= START => at,
+            // the first read, a file rewritten shorter, or one that grew by more than
+            // START while the window was not drawn (minimized): from its tail again,
+            // rather than parse it all in one frame
+            _ => {
+                self.rest.clear();
+                self.entries.clear();
+                let at = len.saturating_sub(START);
+                self.b_skip_first = at > 0;
+                at
+            }
+        };
+        file.seek(SeekFrom::Start(from))?;
+        let mut added = Vec::new();
+        file.take(len - from).read_to_end(&mut added)?;
+        self.offset = Some(from + added.len() as u64);
+        self.rest.extend_from_slice(&added);
+        let Some(end) = self.rest.iter().rposition(|&b| b == b'\n') else {
+            return Ok(());
+        };
+        let done: Vec<u8> = self.rest.drain(..=end).collect();
+        let text = String::from_utf8_lossy(&done);
+        let mut lines = text.lines();
+        if std::mem::take(&mut self.b_skip_first) {
+            lines.next();
+        }
+        self.entries.extend(lines.flat_map(entries));
+        let extra = self.entries.len().saturating_sub(KEEP);
+        self.entries.drain(..extra);
+        Ok(())
+    }
+}
+
+/// The entries of one transcript line worth reading: the messages of the
+/// user and of the assistant, the tool calls and the first line of their
+/// results. Bookkeeping lines (API requests, modes, snapshots) give none.
+fn entries(line: &str) -> Vec<(Kind, String)> {
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return Vec::new();
+    };
+    let b_user = match v["type"].as_str() {
+        Some("user") => true,
+        Some("assistant") => false,
+        _ => return Vec::new(),
+    };
+    // text Claude Code injects, never shown in its own window either
+    if v["isMeta"].as_bool() == Some(true) {
+        return Vec::new();
+    }
+    let said = if b_user { Kind::User } else { Kind::Assistant };
+    let content = &v["message"]["content"];
+    if let Some(s) = content.as_str() {
+        return (!s.trim().is_empty()).then(|| (said, clip(s.trim(), TEXT_MAX))).into_iter().collect();
+    }
+    content
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|b| match b["type"].as_str()? {
+            "text" => {
+                let s = b["text"].as_str()?.trim();
+                (!s.is_empty()).then(|| (said, clip(s, TEXT_MAX)))
+            }
+            "tool_use" => {
+                let name = b["name"].as_str()?;
+                Some((Kind::Tool, format!("[{name}] {}", first_line(summary(&b["input"])))))
+            }
+            "tool_result" => Some((Kind::Result, format!("  -> {}", first_line(&result(&b["content"]))))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The input field that says what a tool call does.
+fn summary(input: &Value) -> &str {
+    ["description", "command", "file_path", "pattern", "url", "query", "skill", "prompt"]
+        .iter()
+        .find_map(|k| input[k].as_str())
+        .unwrap_or("")
+}
+
+/// A tool result's text: a string, or the text blocks of a list.
+fn result(content: &Value) -> String {
+    match content {
+        Value::String(s) => s.clone(),
+        Value::Array(blocks) => blocks.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    }
+}
+
+fn first_line(s: &str) -> String {
+    clip(s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(""), LINE_MAX)
+}
+
+/// `s` cut to `max` characters, with an ellipsis when cut.
+fn clip(s: &str, max: usize) -> String {
+    match s.char_indices().nth(max) {
+        Some((at, _)) => format!("{}…", &s[..at]),
+        None => s.to_string(),
+    }
+}
+
+/// Columns and rows of the balanced grid for `n` cells: as many columns as
+/// rows, or one more.
+fn grid(n: usize) -> (usize, usize) {
+    let cols = (n as f64).sqrt().ceil().max(1.0) as usize;
+    (cols, n.div_ceil(cols).max(1))
+}
+
+/// Cell `i` of a grid of `cols` by `rows` equal cells over `area`, row by
+/// row from the top-left.
+fn cell(area: Rect, i: usize, cols: usize, rows: usize) -> Rect {
+    let size = vec2(area.width() / cols as f32, area.height() / rows as f32);
+    Rect::from_min_size(area.min + vec2((i % cols) as f32 * size.x, (i / cols) as f32 * size.y), size)
+}
+
+/// The followed transcripts, each in its cell, newest entries at the bottom
+/// and followed while scrolled to the bottom; ✕ stops following one.
+pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>) {
+    let now = ui.input(|i| i.time);
+    let area = ui.available_rect_before_wrap();
+    let (cols, rows) = grid(watches.len());
+    let mut closed = None;
+    for (i, w) in watches.iter_mut().enumerate() {
+        w.poll(now);
+        let r = cell(area, i, cols, rows).shrink(2.0);
+        ui.painter().rect_stroke(r, 4.0, ui.visuals().widgets.noninteractive.bg_stroke, StrokeKind::Inside);
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(r.shrink(6.0)).layout(Layout::top_down(Align::Min)));
+        // nothing drawn past the cell, into the next one
+        ui.shrink_clip_rect(r);
+        ui.horizontal(|ui| {
+            if ui.small_button("✕").on_hover_text("Stop following this transcript").clicked() {
+                closed = Some(i);
+            }
+            ui.add(Label::new(RichText::new(&w.title).strong()).truncate())
+                .on_hover_text(format!("{}\n{}", w.title, w.path.display()));
+        });
+        if let Some(e) = &w.error {
+            ui.colored_label(ALERT, e);
+        }
+        ScrollArea::vertical()
+            .id_salt(w.id)
+            .stick_to_bottom(true)
+            .auto_shrink([false, false])
+            .show(&mut ui, |ui| {
+                for (kind, text) in &w.entries {
+                    let text = match kind {
+                        Kind::User => RichText::new(format!("> {text}")).color(ui.visuals().strong_text_color()),
+                        Kind::Assistant => RichText::new(text),
+                        Kind::Tool => RichText::new(text).monospace().color(TOOL),
+                        Kind::Result => RichText::new(text).monospace().color(ui.visuals().weak_text_color()),
+                    };
+                    ui.label(text);
+                }
+            });
+    }
+    if let Some(i) = closed {
+        watches.remove(i);
+    }
+    // the panel keeps its size, whatever its cells hold
+    ui.expand_to_include_rect(area);
+    // a transcript grows between samples: check again soon
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(POLL));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn grid_is_balanced_and_fills_from_the_top_left() {
+        let sizes: Vec<_> = (1..=10).map(grid).collect();
+        assert_eq!(sizes, [(1, 1), (2, 1), (2, 2), (2, 2), (3, 2), (3, 2), (3, 3), (3, 3), (3, 3), (4, 3)]);
+        let area = Rect::from_min_size(eframe::egui::pos2(0.0, 0.0), vec2(300.0, 200.0));
+        // the third of 3 cells: second row, first column
+        assert_eq!(cell(area, 2, 2, 2), Rect::from_min_size(eframe::egui::pos2(0.0, 100.0), vec2(150.0, 100.0)));
+    }
+
+    #[test]
+    fn entries_keep_messages_tool_calls_and_results() {
+        let user = r#"{"type":"user","message":{"role":"user","content":"  run the tests  "}}"#;
+        assert_eq!(entries(user), [(Kind::User, "run the tests".to_string())]);
+        let assistant = r#"{"type":"assistant","message":{"content":[
+            {"type":"thinking","thinking":""},
+            {"type":"text","text":"Running them."},
+            {"type":"tool_use","name":"Bash","input":{"command":"cargo test\nmore","description":"Run the tests"}}]}}"#;
+        assert_eq!(
+            entries(&assistant.replace('\n', "")),
+            [(Kind::Assistant, "Running them.".to_string()), (Kind::Tool, "[Bash] Run the tests".to_string())]
+        );
+        let result = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"\nok. 17 passed\nmore"}]}]}}"#;
+        assert_eq!(entries(result), [(Kind::Result, "  -> ok. 17 passed".to_string())]);
+        assert!(entries(r#"{"type":"user","isMeta":true,"message":{"content":"injected"}}"#).is_empty());
+        assert!(entries(r#"{"type":"api-request","message":null}"#).is_empty());
+        assert!(entries("not json").is_empty());
+        assert_eq!(clip("abcdef", 3), "abc…");
+    }
+
+    #[test]
+    fn watch_reads_complete_lines_as_they_come() {
+        let path = std::env::temp_dir().join(format!("cagentmon-watch-{}.jsonl", std::process::id()));
+        let line = |s: &str| format!(r#"{{"type":"user","message":{{"content":"{s}"}}}}"#);
+        std::fs::write(&path, format!("{}\n{}", line("one"), &line("two")[..10])).unwrap();
+        let mut w = Watch::new("t".into(), path.clone());
+        w.read().unwrap();
+        assert_eq!(w.entries.len(), 1);
+        // the rest of the second line, then a third
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        write!(f, "{}\n{}\n", &line("two")[10..], line("three")).unwrap();
+        w.read().unwrap();
+        let said: Vec<_> = w.entries.iter().map(|e| e.1.as_str()).collect();
+        assert_eq!(said, ["one", "two", "three"]);
+        // rewritten shorter: read again from the start
+        std::fs::write(&path, format!("{}\n", line("new"))).unwrap();
+        w.read().unwrap();
+        assert_eq!(w.entries.iter().map(|e| e.1.as_str()).collect::<Vec<_>>(), ["new"]);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn watch_starts_a_long_transcript_at_its_last_whole_line() {
+        let path = std::env::temp_dir().join(format!("cagentmon-long-{}.jsonl", std::process::id()));
+        let line = |s: &str| format!(r#"{{"type":"user","message":{{"content":"{s}"}}}}"#);
+        // the read starts START bytes from the end, inside the "cut" line
+        let tail = format!("{}\n", line("last"));
+        let cut = line(&"x".repeat(START as usize));
+        std::fs::write(&path, format!("{}\n{cut}\n{tail}", line("first"))).unwrap();
+        let mut w = Watch::new("t".into(), path.clone());
+        w.read().unwrap();
+        let said: Vec<_> = w.entries.iter().map(|e| e.1.as_str()).collect();
+        assert_eq!(said, ["last"]);
+        std::fs::remove_file(&path).unwrap();
+    }
+}

@@ -107,6 +107,7 @@ Two toggles beside **Fit**, off at each start:
 | Item | Claude session | Subagent | Other process |
 |---|---|---|---|
 | Open | brings its window forward: VS Code's window of its folder when VS Code runs it, else its terminal's window | Open transcript: its `.jsonl` in the default program | Open file location: Explorer on its program, selected |
+| Follow transcript | follows its transcript in the panel at the bottom | same | grayed out: no transcript |
 | Copy title | the box's first line | same | same |
 | Copy name | the session name (`main-a5`) | the agent type | the program (`node.exe`) |
 | Copy pid | its PID | grayed out: it runs inside its session's `claude.exe` | its PID |
@@ -117,6 +118,16 @@ what it stands for ends meanwhile, the box turns to a black border and
 "ended" at the next refresh. Copy pid and Close gray out, and a session's Open
 becomes **Resume**: `claude --resume <id>` in a new Windows Terminal tab, in
 its folder. An action that fails says why at the bottom of the menu.
+
+**Followed transcripts** open in a panel under the graph, which appears with
+the first one and goes with the last; drag its top edge to resize it. It
+splits in equal cells of a balanced grid (1, 2 side by side, then 2 by 2,
+3 by 2, 3 by 3…), filled row by row from the top-left. Each cell shows the
+user's and the assistant's messages, each tool call (`[Bash] Run the tests`)
+and the first line of its result, from the last megabyte of the transcript
+when it started being followed, then each new turn within a second while
+scrolled to the bottom. Its ✕ stops following it; a session or subagent
+that ends stays followed until then.
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as
@@ -170,8 +181,12 @@ is late or has stopped.
   subtree's height is remembered from one sample to the next, by PID and
   start time, or by a subagent's transcript name, which holds the space
   described in The graph.
-- `src/graph.rs` draws the boxes in an `egui::Scene`, `src/panel.rs` the side
-  panel.
+- `src/graph.rs` draws the boxes in an `egui::Scene`, with their right-click
+  menu, `src/panel.rs` the side panel.
+- `src/act.rs` does what the menu asks outside the window: bring a window
+  forward, start Windows Terminal, VS Code or Explorer, run `taskkill`.
+- `src/transcript.rs` follows the transcripts in the panel at the bottom,
+  reading each one as it grows.
 - A panic, or a window that cannot open (no OpenGL), is written to
   `%TEMP%\cagentmon.log`: the release build has no console.
 

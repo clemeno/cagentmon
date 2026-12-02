@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use std::f32::consts::{FRAC_PI_2, TAU};
+use std::path::Path;
 
 use eframe::egui::{
     self, Align2, Button, Color32, FontId, Id, Painter, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Shape,
@@ -14,6 +15,7 @@ use eframe::egui::{
 
 use crate::claude::Context;
 use crate::sample::Snapshot;
+use crate::transcript::Watch;
 use crate::tree::{self, Item, Node, Stats};
 use crate::{act, age, since, size, started};
 
@@ -106,6 +108,8 @@ pub struct View {
     pub compact: Arc<AtomicBool>,
     /// The box whose right-click menu is open.
     pub menu: Option<Menu>,
+    /// The transcripts followed in the panel at the bottom.
+    pub follow: Vec<Watch>,
 }
 
 /// The box whose right-click menu is open. It stays where it was, and once
@@ -243,7 +247,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             .collect(),
         _ => Vec::new(),
     };
-    let View { scene, menu, .. } = view;
+    let View { scene, menu, follow, .. } = view;
     egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
         let edge = |ui: &Ui, from: Rect, to: Rect, alpha: f32| {
             let (a, b) = (from.right_center(), to.left_center());
@@ -286,14 +290,14 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
                     error: None,
                 });
             }
-            context_menu(&resp, s, i, true, menu);
+            context_menu(&resp, s, i, true, menu, follow);
         }
         // the box of an open menu that has ended: where it was, as it last was
         if let Some(m) = menu.as_ref().filter(|m| !m.b_alive) {
             let (last, i, rect) = (m.last.clone(), m.at, m.rect);
             let hover = node(ui, &last, i, rect, 1.0, true);
             let resp = ui.interact(rect, node_id(&last.keys[i]), Sense::click()).on_hover_text(hover);
-            context_menu(&resp, &last, i, false, menu);
+            context_menu(&resp, &last, i, false, menu, follow);
         }
     });
 }
@@ -310,7 +314,14 @@ fn menu_id(key: &str) -> Id {
 
 /// The right-click menu of box `i` of `s`, while open. `b_alive`: what it
 /// stands for still runs; once ended, what no longer applies is grayed out.
-fn context_menu(resp: &Response, s: &Snapshot, i: usize, b_alive: bool, menu: &mut Option<Menu>) {
+fn context_menu(
+    resp: &Response,
+    s: &Snapshot,
+    i: usize,
+    b_alive: bool,
+    menu: &mut Option<Menu>,
+    follow: &mut Vec<Watch>,
+) {
     let key = &s.keys[i];
     let popup = Popup::context_menu(resp).id(menu_id(key)).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
     popup.show(|ui| {
@@ -327,6 +338,14 @@ fn context_menu(resp: &Response, s: &Snapshot, i: usize, b_alive: bool, menu: &m
                 Ok(()) => ui.close(),
                 Err(e) => m.error = Some(e),
             }
+        }
+        let b_followed = t.follow.as_ref().is_some_and(|(path, _)| follow.iter().any(|w| &w.path == path));
+        let label = if b_followed { "Following its transcript" } else { "Follow transcript" };
+        if ui.add_enabled(t.follow.is_some() && !b_followed, Button::new(label)).clicked()
+            && let Some((path, name)) = t.follow
+        {
+            follow.push(Watch::new(name, path.to_path_buf()));
+            ui.close();
         }
         ui.separator();
         for (label, text) in [("Copy title", Some(title)), ("Copy name", Some(t.name)), ("Copy pid", t.pid.map(|p| p.to_string()))] {
@@ -376,6 +395,8 @@ struct Target<'a> {
     /// a subagent or the Docker VM.
     close: Option<(u32, u64)>,
     procs: u32,
+    /// The transcript to follow, and the title of its cell; none for a process.
+    follow: Option<(&'a Path, String)>,
 }
 
 fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
@@ -390,6 +411,7 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
                 pid: None,
                 close: None,
                 procs,
+                follow: Some((&a.path, format!("agent {}  {}", a.kind, a.description))),
             }
         }
         Item::Proc(p) => {
@@ -408,6 +430,9 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
                 // `wsl --shutdown` ends the Docker VM, not a kill
                 close: (!b_vm).then_some((p.pid, p.start)),
                 procs,
+                follow: s.sessions.get(&p.pid).and_then(|ss| {
+                    Some((ss.transcript.as_deref()?, format!("claude {}  {}", project(&ss.cwd), ss.name)))
+                }),
             }
         }
     }

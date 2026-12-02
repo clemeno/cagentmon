@@ -26,6 +26,8 @@ pub struct Session {
     pub cwd: String,
     pub status: String,
     pub entrypoint: String,
+    /// Its transcript, `projects/<project>/<id>.jsonl`, once its project folder is found.
+    pub transcript: Option<PathBuf>,
     /// When `status` last changed.
     pub since: SystemTime,
     pub ctx: Option<Context>,
@@ -140,13 +142,15 @@ impl Claude {
             .into_iter()
             .map(|(pid, v)| {
                 let id = text(&v, "sessionId");
-                let ctx = self.project(&id).and_then(|p| self.context(&p.join(format!("{id}.jsonl")), Some(&id)));
+                let transcript = self.project(&id).map(|p| p.join(format!("{id}.jsonl")));
+                let ctx = transcript.as_ref().and_then(|t| self.context(t, Some(&id)));
                 let ms = ["statusUpdatedAt", "updatedAt", "startedAt"].iter().find_map(|k| v[k].as_u64());
                 let session = Session {
                     name: text(&v, "name"),
                     cwd: text(&v, "cwd"),
                     status: text(&v, "status"),
                     entrypoint: text(&v, "entrypoint"),
+                    transcript,
                     since: ms.and_then(|ms| epoch(Duration::from_millis(ms))).unwrap_or(UNIX_EPOCH),
                     ctx,
                     id,
