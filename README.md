@@ -99,7 +99,9 @@ with children), full width being the whole machine, inside the border. Hover a
 box for its full command line, or a session's id, entry point and working
 directory.
 
-Drag to move, wheel to zoom, **Fit** to see the whole graph again. At each
+Drag or wheel to move, Ctrl+wheel to zoom (10% to 200%; the text stays sharp
+past 100%),
+**Fit** to see the whole graph again. At each
 refresh, boxes glide to their new place in 0.3 s, new ones fade in, and ended
 ones fade out where they were.
 

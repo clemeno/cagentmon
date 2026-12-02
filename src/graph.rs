@@ -11,7 +11,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use eframe::egui::{
     self, Align2, Button, Color32, FontId, Id, Painter, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Shape,
-    Stroke, StrokeKind, Ui, pos2, vec2,
+    Stroke, StrokeKind, Ui, emath::TSTransform, epaint::TextShape, pos2, vec2,
 };
 
 use crate::claude::{Context, INTERRUPTED_KEEP};
@@ -632,10 +632,11 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     painter.rect_stroke(rect, RADIUS, Stroke::new(BORDER, card.border), StrokeKind::Inside);
 
     let at = |row: f32| rect.min + vec2(8.0, 5.0 + row * 16.0);
+    let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
     let mut title_end = rect.right();
     let mut hover = card.hover;
     if let Some(c) = card.ctx {
-        let (text, color) = match c.percent() {
+        let (fill, color) = match c.percent() {
             // colored by the figure shown: 24.6% reads 25%, so yellow
             Some(p) => (format!("ctx {:.0}%", p.round()), ctx_color(p.round())),
             None => (format!("ctx {}k", c.tokens / 1000), ui.visuals().weak_text_color()),
@@ -646,23 +647,40 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
             donut(&painter, pos2(right - DONUT, rect.top() + 13.0), p / 100.0, color, ui.visuals().weak_text_color());
             right -= 2.0 * DONUT + 5.0;
         }
-        let drawn = painter.text(pos2(right, rect.top() + 6.0), Align2::RIGHT_TOP, text, FontId::monospace(12.0), color);
+        let ctx_at = pos2(right, rect.top() + 6.0);
+        let drawn = sharp_text(&painter, zoom, ctx_at, Align2::RIGHT_TOP, &fill, FontId::monospace(12.0), color);
         title_end = drawn.left() - 6.0;
         let window = c.window.map_or("an unknown window (no status line seen for this model yet)".into(), |w| w.to_string());
         hover += &format!("\nContext: {} tokens of {window}, {}", c.tokens, c.model);
     }
     let title_clip = Rect::from_min_max(rect.min, pos2(title_end, rect.bottom()));
-    painter.with_clip_rect(title_clip).text(
-        at(0.0),
-        Align2::LEFT_TOP,
-        &card.title,
-        FontId::proportional(14.0),
-        ui.visuals().strong_text_color(),
-    );
-    painter.text(at(1.0), Align2::LEFT_TOP, &card.line2, FontId::monospace(11.0), ui.visuals().text_color());
-    painter.text(at(2.0), Align2::LEFT_TOP, &card.line3, FontId::monospace(11.0), ui.visuals().weak_text_color());
-    painter.text(at(3.0), Align2::LEFT_TOP, &card.line4, FontId::monospace(11.0), ui.visuals().weak_text_color());
+    let title_font = FontId::proportional(14.0);
+    let strong = ui.visuals().strong_text_color();
+    sharp_text(&painter.with_clip_rect(title_clip), zoom, at(0.0), Align2::LEFT_TOP, &card.title, title_font, strong);
+    let (normal, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
+    for (row, line, color) in [(1.0, &card.line2, normal), (2.0, &card.line3, weak), (3.0, &card.line4, weak)] {
+        sharp_text(&painter, zoom, at(row), Align2::LEFT_TOP, line, FontId::monospace(11.0), color);
+    }
     hover
+}
+
+/// `Painter::text` in the scene, laid out at its size on screen when `zoom`
+/// is past 100%: the scene zooms by scaling finished meshes, which would
+/// stretch glyphs drawn for 100% into a blur (egui #4813).
+fn sharp_text(painter: &Painter, zoom: f32, pos: Pos2, anchor: Align2, text: &str, font: FontId, color: Color32) -> Rect {
+    if zoom <= 1.0 {
+        return painter.text(pos, anchor, text, font, color);
+    }
+    // in quarter steps, never below the size shown: each size fills the font atlas with glyphs of its own
+    let z = (zoom * 4.0).ceil() / 4.0;
+    let galley = painter.layout_no_wrap(text.to_owned(), FontId::new(font.size * z, font.family), color);
+    let rect = anchor.anchor_size(pos, galley.size() / z);
+    let mut shape = TextShape::new(Pos2::ZERO, galley, color);
+    // back to scene size here; the scene's own scaling brings it to z times that, as laid out
+    shape.transform(TSTransform::from_scaling(1.0 / z));
+    shape.pos = rect.min;
+    painter.add(shape);
+    rect
 }
 
 /// `COMPACTING`, fading in and out once per `BREATH` seconds; it repaints
@@ -828,6 +846,40 @@ mod tests {
         // one row more: larger
         assert_ne!(bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 2.0]), old);
         assert_eq!(bounds(&[], &[]), Rect::ZERO);
+    }
+
+    #[test]
+    fn sharp_text_takes_the_same_place_in_the_scene_at_any_zoom() {
+        let ctx = egui::Context::default();
+        let mut rects = Vec::new();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let painter = ui.painter();
+            for zoom in [1.0, 1.3, 2.0] {
+                let font = FontId::monospace(11.0);
+                rects.push(sharp_text(painter, zoom, pos2(100.0, 10.0), Align2::RIGHT_TOP, "ctx 42%", font, Color32::WHITE));
+            }
+        });
+        // no renderer takes the font atlas it drew: dropping it unhandled panics
+        out.textures_delta.clear();
+        let near = |a: Rect, b: Rect| (a.min - b.min).length() < 1.0 && (a.max - b.max).length() < 1.0;
+        // laid out at 1.5 and 2 times the size, then scaled back: within a pixel of 100%
+        for r in &rects[1..] {
+            assert!(near(*r, rects[0]), "{r:?}");
+        }
+        assert_eq!(rects[0].max.x, 100.0);
+        // and drawn there: the glyphs land where those of 100% do (no layer transform in this test)
+        let drawn: Vec<Rect> = out
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                Shape::Text(t) => Some(t.visual_bounding_rect()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(drawn.len(), 3);
+        for d in &drawn[1..] {
+            assert!(near(*d, drawn[0]), "drawn {d:?}, at 100% {:?}", drawn[0]);
+        }
     }
 
     #[test]

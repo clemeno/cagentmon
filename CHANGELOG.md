@@ -12,6 +12,11 @@ written in the release commit itself, the one the tag points at.
   session's terminal, under Send /compact's rules (an interactive session started in a
   terminal, while it is idle).
 
+### Fixed
+
+- The boxes' text stays sharp when the graph is zoomed in past 100%: it was drawn at 100%,
+  then stretched.
+
 ## 0.3.0 — 2026-12-02
 
 ### Added
