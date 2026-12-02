@@ -65,6 +65,7 @@ height for its own minute.
 |---|---|---|
 | Claude session | green when busy, gray when idle | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
 | Subagent | purple | agent type and context fill; its task description; when its transcript last grew |
+| Subagent interrupted | dim purple | as a subagent, with "interrupted" and when instead of the last write; it leaves the graph 2 minutes after |
 | Docker VM | blue | its own figures |
 | claude.exe with no session file | gray | "no session file" and its own figures |
 | Other process | gray | name and what it runs (the first line of `bash -c` or `cmd /c`, or the script of `node`); its own CPU, private memory, I/O and GPU when busy; its subtree's totals when it has children |
@@ -127,7 +128,13 @@ user's and the assistant's messages, each tool call (`[Bash] Run the tests`)
 and the first line of its result, from the last megabyte of the transcript
 when it started being followed, then each new turn within a second while
 scrolled to the bottom. Its ✕ stops following it; a session or subagent
-that ends stays followed until then.
+that ends stays followed until then. Its title starts with the state of what
+it follows: a session's status (busy, idle), running or interrupted for a
+subagent, then interrupted, finished or ended once it has left the graph.
+An interruption shows as an orange "— interrupted —": Claude Code writes
+`[Request interrupted by user]` into the transcript when a turn is cut short,
+by Esc or by the parent agent stopping a subagent, so it is not something you
+typed.
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as
@@ -172,7 +179,9 @@ is late or has stopped.
   - the running subagents, `projects/<project>/<session>/subagents/agent-*`: a
     subagent runs inside its session's `claude.exe`, so it has no process of
     its own. It counts as running while its `.meta.json` is not marked
-    `"finished": true` and its `.jsonl` transcript grew within the last 2 hours;
+    `"finished": true` and its `.jsonl` transcript grew within the last 2 hours,
+    or the last 2 minutes when its last line is an interruption: a subagent
+    stopped mid-turn is never marked finished;
   - claude-hud's copy of the last status line's input,
     `plugins/claude-hud/heartbeat.json`, for the quotas and the context window
     size of its model.

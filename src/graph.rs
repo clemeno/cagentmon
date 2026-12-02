@@ -7,17 +7,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::path::Path;
+use std::time::UNIX_EPOCH;
 
 use eframe::egui::{
     self, Align2, Button, Color32, FontId, Id, Painter, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Shape,
     Stroke, StrokeKind, Ui, pos2, vec2,
 };
 
-use crate::claude::Context;
+use crate::claude::{Context, INTERRUPTED_KEEP};
 use crate::sample::Snapshot;
 use crate::transcript::Watch;
 use crate::tree::{self, Item, Node, Stats};
-use crate::{act, age, since, size, started};
+use crate::{act, age, at, since, size, started};
 
 const NODE: egui::Vec2 = vec2(300.0, 74.0);
 /// The box's corner radius and border width.
@@ -28,6 +29,8 @@ const ROW: f32 = NODE.y + 12.0;
 const BUSY: Color32 = Color32::from_rgb(80, 200, 120);
 const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
 const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
+/// A subagent interrupted mid-turn: AGENT at half strength.
+const DIMMED_AGENT: Color32 = Color32::from_rgb(95, 70, 125);
 const DOCKER: Color32 = Color32::from_rgb(80, 150, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 /// The context fill's color from each step up, in percent of the window;
@@ -51,6 +54,7 @@ pub fn legend(ui: &mut Ui) {
         (BUSY, "Claude session, busy"),
         (IDLE, "Claude session idle, or a top-level claude.exe with no session file"),
         (AGENT, "subagent (runs inside its session's claude.exe)"),
+        (DIMMED_AGENT, "subagent interrupted mid-turn, about to leave the graph"),
         (DOCKER, "Docker / WSL VM"),
         (weak, "any other process"),
     ] {
@@ -551,13 +555,20 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
         Item::Agent(a) => {
             let a = &s.agents[a];
             let quiet = age(since(a.last_write));
+            let (border, line3, state) = if a.b_interrupted {
+                let secs = a.last_write.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let keep = age(INTERRUPTED_KEEP);
+                (DIMMED_AGENT, at("interrupted", secs), format!("Interrupted mid-turn: it leaves the graph {keep} after."))
+            } else {
+                (AGENT, format!("last write {quiet} ago, runs inside claude.exe"), format!("Transcript last written {quiet} ago"))
+            };
             return Card {
-                border: AGENT,
+                border,
                 title: format!("agent  {}", a.kind),
                 line2: a.description.clone(),
-                line3: format!("last write {quiet} ago, runs inside claude.exe"),
+                line3,
                 line4: started(a.started),
-                hover: format!("{}\n{}\nTranscript last written {quiet} ago", a.kind, a.description),
+                hover: format!("{}\n{}\n{state}", a.kind, a.description),
                 cpu: 0.0,
                 ctx: a.ctx.as_ref(),
             };

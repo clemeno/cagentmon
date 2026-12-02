@@ -64,7 +64,7 @@ impl eframe::App for App {
                 .resizable(true)
                 .default_size(320.0)
                 .min_size(120.0)
-                .show(ui, |ui| transcript::show(ui, &mut self.view.follow));
+                .show(ui, |ui| transcript::show(ui, &mut self.view.follow, snap.as_deref()));
         }
         egui::CentralPanel::default_margins()
             .show(ui, |ui| graph::show(ui, snap.as_ref(), self.prev.as_deref(), t, &mut self.view));
@@ -153,12 +153,17 @@ pub fn since(t: SystemTime) -> Duration {
 /// When a process or subagent started, `unix` seconds: its date and time on
 /// the PC's clock, then how long ago, `started 2026-12-02 09:14 (12 min)`.
 pub fn started(unix: u64) -> String {
+    at("started", unix)
+}
+
+/// `what` happened at `unix` seconds: `<what> 2026-12-02 09:14 (12 min)`.
+pub fn at(what: &str, unix: u64) -> String {
     match local(unix) {
         Some(t) if unix > 0 => {
-            format!("started {} ({})", stamp(&t), age(since(UNIX_EPOCH + Duration::from_secs(unix))))
+            format!("{what} {} ({})", stamp(&t), age(since(UNIX_EPOCH + Duration::from_secs(unix))))
         }
         // sysinfo gives 0 for a start time it could not read
-        _ => "started at an unknown time".into(),
+        _ => format!("{what} at an unknown time"),
     }
 }
 

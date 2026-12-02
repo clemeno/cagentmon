@@ -17,7 +17,12 @@ written in the release commit itself, the one the tag points at.
   stands for ends, the box turns black and "ended", and a session's Open becomes Resume.
 - Follow transcript, in the same menu for sessions and subagents: their live transcripts in a
   panel under the graph, in a balanced grid of equal cells from the top-left, each closed by
-  its ✕.
+  its ✕. Each cell's title starts with the state of what it follows: busy or idle, running or
+  interrupted, finished or ended.
+- Interrupted subagents: one whose transcript ends on Claude Code's `[Request interrupted by
+  user]` gets a dim border and "interrupted" with its time, and leaves the graph 2 minutes
+  later instead of after 2 hours of silence (stopping a subagent never marks it finished).
+  The transcript panel shows the line as an orange "— interrupted —", not as a user message.
 
 ### Changed
 

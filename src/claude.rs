@@ -14,6 +14,13 @@ use serde_json::Value;
 /// is the only end signal for them; a subagent blocked longer on one command
 /// (a transcript gets no writes during a tool call) drops out.
 const AGENT_QUIET: Duration = Duration::from_secs(2 * 3600);
+/// How long an interrupted subagent stays in the graph after its interruption.
+pub const INTERRUPTED_KEEP: Duration = Duration::from_secs(120);
+/// How Claude Code's own line starts when a turn is cut short: by Esc, or by the
+/// parent agent stopping a subagent. It leaves the subagent unmarked finished.
+pub const INTERRUPT: &str = "[Request interrupted by user";
+/// Bytes read from the end of a subagent's transcript for its last line.
+const LAST_LINE: u64 = 4096;
 /// Bytes read from the end of a transcript to find its last assistant turn.
 const TAIL: u64 = 1 << 20;
 /// The window of a model requested with the `[1m]` suffix.
@@ -44,6 +51,8 @@ pub struct Agent {
     pub kind: String,
     pub description: String,
     pub last_write: SystemTime,
+    /// Its transcript ends on an interruption: it stopped mid-turn, at `last_write`.
+    pub b_interrupted: bool,
     pub ctx: Option<Context>,
 }
 
@@ -161,7 +170,8 @@ impl Claude {
     }
 
     /// Subagents of a session not marked finished, whose transcript grew
-    /// within `AGENT_QUIET`: `projects/<project>/<session>/subagents/`.
+    /// within `AGENT_QUIET`, or within `INTERRUPTED_KEEP` for one that ends
+    /// on an interruption: `projects/<project>/<session>/subagents/`.
     pub fn agents(&mut self, session: &str) -> Vec<Agent> {
         let Some(dir) = self.project(session).map(|p| p.join(session).join("subagents")) else {
             return Vec::new();
@@ -185,13 +195,21 @@ impl Claude {
         logs.into_iter()
             .filter_map(|(log, last_write, created)| {
                 let meta = read_json(&log.with_extension("meta.json"))?;
-                (meta["finished"] != Value::Bool(true)).then(|| Agent {
+                if meta["finished"] == Value::Bool(true) {
+                    return None;
+                }
+                let b_interrupted = last_line(&log).is_some_and(|l| is_interrupt(&l));
+                if b_interrupted && now.duration_since(last_write).unwrap_or_default() > INTERRUPTED_KEEP {
+                    return None;
+                }
+                Some(Agent {
                     id: log.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
                     path: log.clone(),
                     started: created.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
                     kind: meta["agentType"].as_str().unwrap_or("agent").to_string(),
                     description: meta["description"].as_str().unwrap_or("").to_string(),
                     last_write,
+                    b_interrupted,
                     ctx: self.context(&log, None),
                 })
             })
@@ -236,6 +254,43 @@ impl Claude {
             .or_else(|| self.model_windows.get(&model).copied());
         Some(Context { model, tokens, window })
     }
+}
+
+/// Whether a subagent's transcript says it finished: its `.meta.json` beside it.
+pub fn is_finished(log: &Path) -> bool {
+    read_json(&log.with_extension("meta.json")).is_some_and(|m| m["finished"] == Value::Bool(true))
+}
+
+/// The last whole line of a transcript, when it fits in its last `LAST_LINE`
+/// bytes: an interruption line always does.
+fn last_line(log: &Path) -> Option<String> {
+    let mut f = File::open(log).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(LAST_LINE))).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(&buf);
+    let body = text.trim_end_matches(['\n', '\r']);
+    match body.rfind('\n') {
+        Some(at) => Some(body[at + 1..].to_string()),
+        // no line break: the whole file, or a line cut by the read's start
+        None => (len <= LAST_LINE).then(|| body.to_string()),
+    }
+}
+
+/// Whether a transcript line is Claude Code's mark of a turn cut short.
+pub fn is_interrupt(line: &str) -> bool {
+    if !line.contains(INTERRUPT) {
+        return false;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return false;
+    };
+    let is_mark = |s: &str| s.starts_with(INTERRUPT);
+    let content = &v["message"]["content"];
+    v["type"] == "user"
+        && (content.as_str().is_some_and(is_mark)
+            || content.as_array().is_some_and(|a| a.iter().any(|b| b["text"].as_str().is_some_and(is_mark))))
 }
 
 /// The last assistant turn within the transcript's final `TAIL` bytes; after
@@ -328,6 +383,29 @@ mod tests {
     use super::*;
 
     const TURN: &str = r#"{"type":"assistant","isSidechain":true,"message":{"model":"m","usage":{"input_tokens":2,"cache_creation_input_tokens":40,"cache_read_input_tokens":900,"output_tokens":7}}}"#;
+
+    #[test]
+    fn an_interruption_is_claude_codes_own_user_line() {
+        let list = r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
+        assert!(is_interrupt(list));
+        assert!(is_interrupt(r#"{"type":"user","message":{"content":"[Request interrupted by user for tool use]"}}"#));
+        // the words quoted inside a message, or said by the assistant, are no interruption
+        assert!(!is_interrupt(r#"{"type":"user","message":{"content":"what does [Request interrupted by user] mean?"}}"#));
+        assert!(!is_interrupt(&list.replace("\"user\"", "\"assistant\"")));
+    }
+
+    #[test]
+    fn last_line_is_the_last_whole_line() {
+        let path = std::env::temp_dir().join(format!("cagentmon-last-{}.jsonl", std::process::id()));
+        fs::write(&path, "one\ntwo\n").unwrap();
+        assert_eq!(last_line(&path).as_deref(), Some("two"));
+        // one line longer than the read: cut, so none
+        fs::write(&path, format!("{}\n", "x".repeat(LAST_LINE as usize + 10))).unwrap();
+        assert_eq!(last_line(&path), None);
+        fs::write(&path, format!("{}\nend\n", "x".repeat(LAST_LINE as usize + 10))).unwrap();
+        assert_eq!(last_line(&path).as_deref(), Some("end"));
+        fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn a_turn_counts_input_and_both_cache_figures() {

@@ -10,6 +10,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use eframe::egui::{Align, Color32, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, Ui, UiBuilder, vec2};
 use serde_json::Value;
 
+use crate::claude::{self, INTERRUPT};
+use crate::sample::Snapshot;
+
 /// Bytes read from the end of a transcript when it starts being followed.
 /// shortcut: a single line longer than this at the end (an API request
 /// blob) leaves the cell empty until the next turn is written.
@@ -23,6 +26,10 @@ const LINE_MAX: usize = 200;
 const POLL: f64 = 0.5;
 const TOOL: Color32 = Color32::from_rgb(120, 170, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
+/// An interruption, and the state of a cell whose subject was interrupted.
+const MARK: Color32 = Color32::from_rgb(235, 130, 45);
+const RUNNING: Color32 = Color32::from_rgb(80, 200, 120);
+const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
 
 /// What one entry of a transcript is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,6 +38,8 @@ enum Kind {
     Assistant,
     Tool,
     Result,
+    /// A turn cut short: Claude Code's own line, not the user's words.
+    Interrupted,
 }
 
 /// One transcript followed in the panel.
@@ -49,6 +58,8 @@ pub struct Watch {
     /// When it was last checked, in egui time.
     checked: f64,
     error: Option<String>,
+    /// How its session or subagent ended, once it left the graph.
+    gone: Option<&'static str>,
 }
 
 impl Watch {
@@ -64,7 +75,37 @@ impl Watch {
             entries: VecDeque::new(),
             checked: f64::NEG_INFINITY,
             error: None,
+            gone: None,
         }
+    }
+
+    /// What its session or subagent is doing, for its cell's title, and in
+    /// which color: as the graph has it, or how it ended once it left.
+    fn state(&mut self, snap: Option<&Snapshot>) -> (String, Color32) {
+        let live = snap.and_then(|s| {
+            let agent = s.agents.iter().find(|a| a.path == self.path).map(|a| {
+                if a.b_interrupted { ("interrupted".to_string(), MARK) } else { ("running".to_string(), RUNNING) }
+            });
+            agent.or_else(|| {
+                let ss = s.sessions.values().find(|ss| ss.transcript.as_ref() == Some(&self.path))?;
+                Some((ss.status.clone(), if ss.status == "idle" { IDLE } else { RUNNING }))
+            })
+        });
+        if let Some(found) = live {
+            // a resumed subagent comes back
+            self.gone = None;
+            return found;
+        }
+        let gone = *self.gone.get_or_insert_with(|| {
+            if self.entries.back().is_some_and(|e| e.0 == Kind::Interrupted) {
+                "interrupted"
+            } else if claude::is_finished(&self.path) {
+                "finished"
+            } else {
+                "ended"
+            }
+        });
+        (gone.to_string(), if gone == "interrupted" { MARK } else { IDLE })
     }
 
     /// Reads what the transcript gained, at most every `POLL` seconds.
@@ -129,20 +170,22 @@ fn entries(line: &str) -> Vec<(Kind, String)> {
     if v["isMeta"].as_bool() == Some(true) {
         return Vec::new();
     }
-    let said = if b_user { Kind::User } else { Kind::Assistant };
+    let said = |s: &str| match s.trim() {
+        "" => None,
+        s if b_user && s.starts_with(INTERRUPT) => Some((Kind::Interrupted, "— interrupted —".to_string())),
+        s if b_user => Some((Kind::User, clip(s, TEXT_MAX))),
+        s => Some((Kind::Assistant, clip(s, TEXT_MAX))),
+    };
     let content = &v["message"]["content"];
     if let Some(s) = content.as_str() {
-        return (!s.trim().is_empty()).then(|| (said, clip(s.trim(), TEXT_MAX))).into_iter().collect();
+        return said(s).into_iter().collect();
     }
     content
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|b| match b["type"].as_str()? {
-            "text" => {
-                let s = b["text"].as_str()?.trim();
-                (!s.is_empty()).then(|| (said, clip(s, TEXT_MAX)))
-            }
+            "text" => said(b["text"].as_str()?),
             "tool_use" => {
                 let name = b["name"].as_str()?;
                 Some((Kind::Tool, format!("[{name}] {}", first_line(summary(&b["input"])))))
@@ -197,8 +240,9 @@ fn cell(area: Rect, i: usize, cols: usize, rows: usize) -> Rect {
 }
 
 /// The followed transcripts, each in its cell, newest entries at the bottom
-/// and followed while scrolled to the bottom; ✕ stops following one.
-pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>) {
+/// and followed while scrolled to the bottom; ✕ stops following one. `snap`
+/// gives the state of each one's session or subagent.
+pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
     let now = ui.input(|i| i.time);
     let area = ui.available_rect_before_wrap();
     let (cols, rows) = grid(watches.len());
@@ -210,10 +254,12 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>) {
         let mut ui = ui.new_child(UiBuilder::new().max_rect(r.shrink(6.0)).layout(Layout::top_down(Align::Min)));
         // nothing drawn past the cell, into the next one
         ui.shrink_clip_rect(r);
+        let (state, color) = w.state(snap);
         ui.horizontal(|ui| {
             if ui.small_button("✕").on_hover_text("Stop following this transcript").clicked() {
                 closed = Some(i);
             }
+            ui.label(RichText::new(state).color(color));
             ui.add(Label::new(RichText::new(&w.title).strong()).truncate())
                 .on_hover_text(format!("{}\n{}", w.title, w.path.display()));
         });
@@ -231,6 +277,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>) {
                         Kind::Assistant => RichText::new(text),
                         Kind::Tool => RichText::new(text).monospace().color(TOOL),
                         Kind::Result => RichText::new(text).monospace().color(ui.visuals().weak_text_color()),
+                        Kind::Interrupted => RichText::new(text).color(MARK),
                     };
                     ui.label(text);
                 }
@@ -273,6 +320,8 @@ mod tests {
         );
         let result = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"\nok. 17 passed\nmore"}]}]}}"#;
         assert_eq!(entries(result), [(Kind::Result, "  -> ok. 17 passed".to_string())]);
+        let stop = r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
+        assert_eq!(entries(stop), [(Kind::Interrupted, "— interrupted —".to_string())]);
         assert!(entries(r#"{"type":"user","isMeta":true,"message":{"content":"injected"}}"#).is_empty());
         assert!(entries(r#"{"type":"api-request","message":null}"#).is_empty());
         assert!(entries("not json").is_empty());
