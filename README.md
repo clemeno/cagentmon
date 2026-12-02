@@ -146,9 +146,9 @@ Send /compact types into the session's console as if from its keyboard, the
 only way in: Claude Code runs a slash command only from its own prompt. A
 VS Code extension session talks to its `claude.exe` through pipes, with no
 console, so it cannot take it. Text typed at that prompt and not sent yet
-stays in front of `/compact`, or of a transcript's prompt: clear it first. A
-dialog left open there (`/model`, the `/resume` list) gets the typed keys
-instead: close it first.
+stays in front of `/compact`, or of a transcript's prompt: clear it first.
+While a dialog is open there (`/model`, the `/resume` list), its session file
+says it is waiting, so nothing is typed.
 
 **Followed transcripts** open in a panel under the graph, which appears with
 the first one and goes with the last; drag its top edge to resize it. It
@@ -174,6 +174,52 @@ other control character becomes a space, and a final `\` gets a space after
 it, which Claude Code would otherwise read as a line break. An empty field
 says why its session takes no prompt now, as does Send on hover; a failed
 send says why under the title and keeps the text.
+
+**Claude's questions** (AskUserQuestion) waiting for their answer show at the
+bottom of the cell, as the VS Code extension lays them out: each question's
+header and text, its options with their descriptions, as radio buttons for
+one answer or checkboxes for several, and a free answer ("Type something"),
+which typing picks. A VS Code session writes the question into its
+transcript at once, and is answered in its window. A terminal session writes
+it there only once its dialog has closed, so cagentmon reads it from the
+copy its hook saves (below).
+
+**Submit answers** types the keys of Claude Code's question dialog into the
+session's terminal, one every 350 ms; the transcript then shows the answer.
+It answers a session started in a terminal, while its session file says it
+waits on the question (`waitingFor` "input needed", not a permission
+prompt) and the hook saved that question as the wait began (other dialogs,
+an MCP server's form, say "input needed" too), and only on Claude Code
+2.1.332, whose dialog cagentmon follows key
+by key: on another version, or for a question whose options have previews
+(another dialog), the cell shows the question and says to answer it in the
+terminal. The keys start from the dialog as it opened: once you have moved
+in it in the terminal, answer there. Before each key it reads the session
+file again, and stops once the dialog has closed. From an untouched dialog,
+it never types Esc, nor reaches Cancel or "Chat about this", which would
+drop the answers. A failure before the first key leaves Submit on, to try
+again.
+
+The hook goes in `~/.claude/settings.json`, beside any other `PreToolUse`
+hooks. It saves the question as
+`%LOCALAPPDATA%\cagentmon\asked\<session id>.json` and returns no decision,
+so the dialog opens as before; a failure shows in the session and the
+question goes on. cagentmon deletes a copy once a followed transcript shows
+its answer; the copies of questions answered while their transcript was not
+followed stay there. The entry:
+
+```json
+"hooks": {
+  "PreToolUse": [
+    {
+      "matcher": "AskUserQuestion",
+      "hooks": [
+        { "type": "command", "command": "\"C:/tools/cagentmon/cagentmon.exe\" --asked", "timeout": 5 }
+      ]
+    }
+  ]
+}
+```
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as

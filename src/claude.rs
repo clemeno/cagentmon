@@ -33,6 +33,9 @@ const LOCAL_OUTPUT: &str = "<local-command-stdout>";
 /// How long a session stays busy with no turn started before it counts as
 /// compacting: a prompt writes its line at once, a `/compact` only once done.
 const COMPACT_AFTER: Duration = Duration::from_secs(3);
+/// A session file's `waitingFor` while Claude's question dialog is up; other
+/// dialogs say it too: an MCP server's form, a choice before a cloud session.
+pub const WAITING_QUESTION: &str = "input needed";
 /// The window of a model requested with the `[1m]` suffix.
 const ONE_MILLION: u64 = 1_000_000;
 
@@ -46,6 +49,11 @@ pub struct Session {
     /// "interactive" for a session at its prompt; "bg", "daemon" or
     /// "daemon-worker" for one nobody types into; empty in older versions.
     pub kind: String,
+    /// The Claude Code version it runs.
+    pub version: String,
+    /// While `status` is "waiting", what for: `WAITING_QUESTION`, "permission
+    /// prompt", "dialog open"…
+    pub waiting_for: String,
     /// Its transcript, `projects/<project>/<id>.jsonl`, once its project folder is found.
     pub transcript: Option<PathBuf>,
     /// When `status` last changed.
@@ -213,6 +221,8 @@ impl Claude {
                     status,
                     entrypoint: text(&v, "entrypoint"),
                     kind: text(&v, "kind"),
+                    version: text(&v, "version"),
+                    waiting_for: text(&v, "waitingFor"),
                     transcript,
                     since,
                     b_compacting,
@@ -314,11 +324,12 @@ impl Claude {
     }
 }
 
-/// The status a session file says now, read again rather than from the last
-/// sample: `~/.claude/sessions/<pid>.json`.
-pub fn status_now(pid: u32) -> Option<String> {
+/// What a session file says now, read again rather than from the last
+/// sample, `~/.claude/sessions/<pid>.json`: its status, and what it waits for.
+pub fn state_now(pid: u32) -> Option<(String, String)> {
     let file = std::env::home_dir()?.join(".claude").join("sessions").join(format!("{pid}.json"));
-    read_json(&file)?["status"].as_str().map(str::to_string)
+    let v = read_json(&file)?;
+    Some((v["status"].as_str()?.to_string(), v["waitingFor"].as_str().unwrap_or("").to_string()))
 }
 
 /// Whether a subagent's transcript says it finished: its `.meta.json` beside it.
@@ -583,6 +594,8 @@ mod tests {
             status: status.into(),
             entrypoint: entrypoint.into(),
             kind: kind.into(),
+            version: String::new(),
+            waiting_for: String::new(),
             transcript: None,
             since: SystemTime::UNIX_EPOCH,
             b_compacting,

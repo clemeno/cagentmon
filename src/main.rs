@@ -5,6 +5,7 @@
 //! GPU load.
 
 mod act;
+mod ask;
 mod claude;
 mod graph;
 mod panel;
@@ -83,6 +84,15 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result {
+    // Claude Code's PreToolUse hook for AskUserQuestion: no window
+    if std::env::args().nth(1).as_deref() == Some("--asked") {
+        if let Err(e) = ask::save(std::io::stdin().lock()) {
+            // Claude Code shows a hook's failure and goes on; exit code 2 would block the question
+            eprintln!("cagentmon --asked: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     // with no console in a release build, a panic or a failed start would leave no trace
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

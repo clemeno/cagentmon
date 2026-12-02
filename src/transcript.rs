@@ -6,14 +6,15 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use eframe::egui::{
     Align, Button, Color32, Key, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, TextEdit, Ui, UiBuilder, vec2,
 };
 use serde_json::Value;
 
-use crate::act;
-use crate::claude::{self, INTERRUPT};
+use crate::claude::{self, INTERRUPT, Session, WAITING_QUESTION};
+use crate::{act, ask};
 use crate::sample::Snapshot;
 
 /// Bytes read from the end of a transcript when it starts being followed.
@@ -27,6 +28,9 @@ const TEXT_MAX: usize = 2000;
 const LINE_MAX: usize = 200;
 /// Seconds between two checks of a followed transcript for growth.
 const POLL: f64 = 0.5;
+/// How long before a session started waiting its question may have been
+/// saved by the hook, which runs just before the dialog opens.
+const SAVED_SLACK: Duration = Duration::from_secs(60);
 const TOOL: Color32 = Color32::from_rgb(120, 170, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 /// An interruption, and the state of a cell whose subject was interrupted.
@@ -67,6 +71,14 @@ pub struct Watch {
     prompt: String,
     /// Why the last send failed.
     send_error: Option<String>,
+    /// A question Claude asks that the transcript has not answered yet.
+    asked: Option<ask::Asked>,
+    /// The id of the last question the transcript answered: the hook's copy
+    /// of it may stay on disk.
+    done: Option<String>,
+    /// The id of the question the hook saved as the session's current wait
+    /// began: the one its terminal shows.
+    fresh: Option<String>,
 }
 
 impl Watch {
@@ -85,19 +97,45 @@ impl Watch {
             gone: None,
             prompt: String::new(),
             send_error: None,
+            asked: None,
+            done: None,
+            fresh: None,
         }
     }
 
-    /// The PID and start of the session its prompt types into, or why it takes none now.
-    fn target(&self, snap: Option<&Snapshot>) -> Result<(u32, u64), &'static str> {
+    /// The question the hook saved for `ss`, while it waits on one: a
+    /// terminal session writes it into its transcript only once answered.
+    fn check_saved(&mut self, ss: &Session) {
+        if ss.status != "waiting" || ss.waiting_for != WAITING_QUESTION {
+            return;
+        }
+        // saved as this wait began, not left by an earlier question
+        let fresh = ask::saved(&ss.id).filter(|(at, a)| *at + SAVED_SLACK >= ss.since && self.done.as_ref() != Some(&a.id));
+        if let Some((_, a)) = fresh {
+            self.fresh = Some(a.id.clone());
+            if self.asked.as_ref().is_none_or(|q| q.id != a.id) {
+                self.asked = Some(a);
+            }
+        }
+    }
+
+    /// The session writing this transcript: its PID, its process's start and
+    /// its session file; or why there is none.
+    fn session<'s>(&self, snap: Option<&'s Snapshot>) -> Result<(u32, u64, &'s Session), &'static str> {
         let s = snap.ok_or("reading the sessions…")?;
         if s.agents.iter().any(|a| a.path == self.path) {
             return Err("a subagent takes no prompt: write to its session");
         }
         let gone = "no running session writes this transcript";
         let (&pid, ss) = s.sessions.iter().find(|(_, ss)| ss.transcript.as_ref() == Some(&self.path)).ok_or(gone)?;
-        ss.takes_typing()?;
-        s.procs.iter().find(|p| p.pid == pid).map(|p| (pid, p.start)).ok_or(gone)
+        let p = s.procs.iter().find(|p| p.pid == pid).ok_or(gone)?;
+        Ok((pid, p.start, ss))
+    }
+
+    /// The PID and start of the session its prompt types into, or why it takes none now.
+    fn target(&self, snap: Option<&Snapshot>) -> Result<(u32, u64), &'static str> {
+        let (pid, start, ss) = self.session(snap)?;
+        ss.takes_typing().map(|()| (pid, start))
     }
 
     /// What its session or subagent is doing, for its cell's title, and in
@@ -133,12 +171,17 @@ impl Watch {
         (gone.to_string(), if gone == "interrupted" { MARK } else { IDLE })
     }
 
-    /// Reads what the transcript gained, at most every `POLL` seconds.
-    fn poll(&mut self, now: f64) {
+    /// Reads what the transcript gained, at most every `POLL` seconds, after
+    /// the question the hook saved for `session`.
+    fn poll(&mut self, now: f64, session: Option<&Session>) {
         if now - self.checked < POLL {
             return;
         }
         self.checked = now;
+        self.fresh = None;
+        if let Some(ss) = session {
+            self.check_saved(ss);
+        }
         self.error = self.read().err().map(|e| format!("cannot read the transcript: {e}"));
     }
 
@@ -172,7 +215,21 @@ impl Watch {
         if std::mem::take(&mut self.b_skip_first) {
             lines.next();
         }
-        self.entries.extend(lines.flat_map(entries));
+        for v in lines.filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+            self.entries.extend(entries_of(&v));
+            if let Some(a) = ask::asked(&v) {
+                // the call already shown, from the hook or read again, keeps what is picked
+                if self.asked.as_ref().is_none_or(|q| q.id != a.id) && self.done.as_ref() != Some(&a.id) {
+                    self.asked = Some(a);
+                }
+            } else if let Some(a) = self.asked.take_if(|a| ask::answers(&v, &a.id)) {
+                // a session's transcript is <session id>.jsonl
+                if let Some(session) = self.path.file_stem().and_then(|s| s.to_str()) {
+                    ask::forget(session, &a.id);
+                }
+                self.done = Some(a.id);
+            }
+        }
         let extra = self.entries.len().saturating_sub(KEEP);
         self.entries.drain(..extra);
         Ok(())
@@ -182,10 +239,13 @@ impl Watch {
 /// The entries of one transcript line worth reading: the messages of the
 /// user and of the assistant, the tool calls and the first line of their
 /// results. Bookkeeping lines (API requests, modes, snapshots) give none.
+#[cfg(test)]
 fn entries(line: &str) -> Vec<(Kind, String)> {
-    let Ok(v) = serde_json::from_str::<Value>(line) else {
-        return Vec::new();
-    };
+    serde_json::from_str::<Value>(line).map_or_else(|_| Vec::new(), |v| entries_of(&v))
+}
+
+/// The entries of one transcript line, parsed.
+fn entries_of(v: &Value) -> Vec<(Kind, String)> {
     let b_user = match v["type"].as_str() {
         Some("user") => true,
         Some("assistant") => false,
@@ -312,7 +372,8 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
     let (cols, rows) = grid(watches.len());
     let mut closed = None;
     for (i, w) in watches.iter_mut().enumerate() {
-        w.poll(now);
+        let session = w.session(snap).map_err(String::from);
+        w.poll(now, session.as_ref().ok().map(|s| s.2));
         let r = cell(area, i, cols, rows).shrink(2.0);
         ui.painter().rect_stroke(r, 4.0, ui.visuals().widgets.noninteractive.bg_stroke, StrokeKind::Inside);
         let mut ui = ui.new_child(UiBuilder::new().max_rect(r.shrink(6.0)).layout(Layout::top_down(Align::Min)));
@@ -349,6 +410,13 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     };
                     ui.label(text);
                 }
+                // after the call that asks it, at the bottom while it waits for its answer
+                if let Some(a) = &mut w.asked {
+                    let b_fresh = w.fresh.as_deref() == Some(a.id.as_str());
+                    let target =
+                        session.clone().and_then(|(pid, start, ss)| ask::answerable(a, ss, b_fresh).map(|()| (pid, start)));
+                    ask::show(ui, a, target);
+                }
             });
         prompt(&mut ui, w, snap);
     }
@@ -358,7 +426,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
     // the panel keeps its size, whatever its cells hold
     ui.expand_to_include_rect(area);
     // a transcript grows between samples: check again soon
-    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(POLL));
+    ui.ctx().request_repaint_after(Duration::from_secs_f64(POLL));
 }
 
 #[cfg(test)]
@@ -415,6 +483,23 @@ mod tests {
         std::fs::write(&path, format!("{}\n", line("new"))).unwrap();
         w.read().unwrap();
         assert_eq!(w.entries.iter().map(|e| e.1.as_str()).collect::<Vec<_>>(), ["new"]);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn watch_holds_a_question_until_its_result_comes() {
+        let path = std::env::temp_dir().join(format!("cagentmon-asked-{}.jsonl", std::process::id()));
+        // as Claude Code 2.1.332 writes it, usage and all
+        let call = r#"{"parentUuid":"p","isSidechain":false,"message":{"model":"claude-opus-5-5","id":"msg_1","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"AskUserQuestion","input":{"questions":[{"question":"Which?","header":"Pick","multiSelect":false,"options":[{"label":"A","description":"a"},{"label":"B","description":"b"}]}]},"caller":{"type":"direct"}}],"stop_reason":"tool_use","usage":{"input_tokens":4}},"type":"assistant","timestamp":"2026-12-02T15:50:28.579Z"}"#;
+        std::fs::write(&path, format!("{call}\n")).unwrap();
+        let mut w = Watch::new("t".into(), path.clone());
+        w.read().unwrap();
+        assert_eq!(w.asked.as_ref().map(|a| a.id.as_str()), Some("toolu_1"));
+        let result = r#"{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":"answered"}]}}"#;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        writeln!(f, "{result}").unwrap();
+        w.read().unwrap();
+        assert!(w.asked.is_none());
         std::fs::remove_file(&path).unwrap();
     }
 

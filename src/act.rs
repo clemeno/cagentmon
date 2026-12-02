@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
@@ -30,6 +31,8 @@ use crate::tree::Proc;
 
 /// Keeps a console program started from the windowless release build from flashing a console.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// The Down arrow's virtual-key code.
+const VK_DOWN: u16 = 0x28;
 
 /// Brings forward the window a live session runs in: VS Code's window of its
 /// folder when VS Code started it, else the first window of the session or of
@@ -105,11 +108,69 @@ pub fn send(pid: u32, start: u64, text: &str) -> Result<(), String> {
     if !is_same_process(pid, start)? {
         return Err("it has already ended".into());
     }
-    match claude::status_now(pid).as_deref() {
-        Some("idle") => type_into(pid, &one_line(text)),
+    match claude::state_now(pid).map(|s| s.0).as_deref() {
+        // Enter on its own: in the same burst, a prompt could read it as part of a paste
+        Some("idle") => type_into(pid, &[keys(&one_line(text)), keys("\r")]),
         Some(status) => Err(format!("the session is {status} now: try again once it is idle")),
         None => Err("its session file could not be read".into()),
     }
+}
+
+/// One step of typing into Claude's question dialog.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Key {
+    /// Characters, on one line as `send` types them.
+    Text(String),
+    Down,
+    Enter,
+}
+
+/// Time between two keys of an answer: the dialog drops a pick that comes
+/// too soon after the last one (about 250 ms in 2.1.332's sibling dialogs).
+const STEP: Duration = Duration::from_millis(350);
+
+/// Types `plan` into the question dialog of session `pid`, once sure it is
+/// still the process that started at `start`; each key only while its
+/// session file still says it waits on a question, so that no key lands in
+/// the prompt once the dialog has closed. On a failure: how many keys it
+/// typed first, and why.
+pub fn answer(pid: u32, start: u64, plan: &[Key]) -> Result<(), (usize, String)> {
+    /// The sessions being answered: two plans at once would mix their keys.
+    static ANSWERING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    struct Answering(u32);
+    impl Drop for Answering {
+        fn drop(&mut self) {
+            ANSWERING.lock().unwrap_or_else(|e| e.into_inner()).retain(|&p| p != self.0);
+        }
+    }
+    {
+        let mut busy = ANSWERING.lock().unwrap_or_else(|e| e.into_inner());
+        if busy.contains(&pid) {
+            return Err((0, "its answers are still being typed".into()));
+        }
+        busy.push(pid);
+    }
+    let _answering = Answering(pid);
+    if !is_same_process(pid, start).map_err(|e| (0, e))? {
+        return Err((0, "it has already ended".into()));
+    }
+    for (i, key) in plan.iter().enumerate() {
+        let state = claude::state_now(pid);
+        if !state.is_some_and(|(status, waiting)| status == "waiting" && waiting == claude::WAITING_QUESTION) {
+            return Err(match i {
+                0 => (0, "the session no longer waits on its question".into()),
+                _ => (i, format!("its question closed after {i} of {} keys: check its terminal", plan.len())),
+            });
+        }
+        let records = match key {
+            Key::Text(text) => keys(&one_line(text)),
+            Key::Down => arrow(VK_DOWN),
+            Key::Enter => keys("\r"),
+        };
+        type_into(pid, &[records]).map_err(|e| (i, e))?;
+        std::thread::sleep(STEP);
+    }
+    Ok(())
 }
 
 /// Whether `pid` is still the process that started at `start`: the sample is
@@ -121,10 +182,13 @@ fn is_same_process(pid: u32, start: u64) -> Result<bool, String> {
     Ok(sys.process(id).is_some_and(|p| p.start_time() == start))
 }
 
-/// Types `text`, then Enter, into the console of `pid`, as if typed there: a
-/// session started in a terminal reads it as its next prompt. Text already
-/// typed at that prompt and not sent stays in front of it.
-fn type_into(pid: u32, text: &str) -> Result<(), String> {
+/// Writes each batch of key events into the console of `pid`, as if typed
+/// there, 150 ms apart: a session started in a terminal reads them as typed
+/// at its prompt, after any text already there.
+fn type_into(pid: u32, batches: &[Vec<INPUT_RECORD>]) -> Result<(), String> {
+    // a process has one console at a time: one typing at a time, the prompt's or an answer's
+    static CONSOLE: Mutex<()> = Mutex::new(());
+    let _one = CONSOLE.lock().unwrap_or_else(|e| e.into_inner());
     let std = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
     // SAFETY: plain console calls; the input handle is closed before the console is left
     unsafe {
@@ -132,7 +196,7 @@ fn type_into(pid: u32, text: &str) -> Result<(), String> {
         // a process has one console at a time: leave ours (the release build has none)
         _ = FreeConsole();
         let result = AttachConsole(pid).map_err(|e| format!("cannot reach its terminal: {e}")).and_then(|()| {
-            let typed = write_keys(text);
+            let typed = write_keys(batches);
             _ = FreeConsole();
             typed.map_err(|e| format!("cannot type into its terminal: {e}"))
         });
@@ -146,8 +210,8 @@ fn type_into(pid: u32, text: &str) -> Result<(), String> {
     }
 }
 
-/// Writes the keys of `text`, then Enter, into the attached console's input.
-unsafe fn write_keys(text: &str) -> windows::core::Result<()> {
+/// Writes each batch into the attached console's input, 150 ms apart.
+unsafe fn write_keys(batches: &[Vec<INPUT_RECORD>]) -> windows::core::Result<()> {
     // SAFETY: the caller attached a console; the handle is closed on every path
     unsafe {
         let input = CreateFileW(
@@ -160,13 +224,43 @@ unsafe fn write_keys(text: &str) -> windows::core::Result<()> {
             None,
         )?;
         let mut n = 0;
-        let typed = WriteConsoleInputW(input, &keys(text), &mut n).and_then(|()| {
-            // Enter on its own: in the same burst, a prompt could read it as part of a paste
-            std::thread::sleep(Duration::from_millis(150));
-            WriteConsoleInputW(input, &keys("\r"), &mut n)
-        });
+        let mut typed = Ok(());
+        for (i, batch) in batches.iter().enumerate() {
+            if i > 0 {
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            typed = WriteConsoleInputW(input, batch, &mut n);
+            if typed.is_err() {
+                break;
+            }
+        }
         _ = CloseHandle(input);
         typed
+    }
+}
+
+/// A press and release of an arrow key, which types no character: libuv
+/// turns it into the escape sequence a terminal program reads.
+fn arrow(vk: u16) -> Vec<INPUT_RECORD> {
+    // as a keyboard's own arrow keys send it
+    const ENHANCED_KEY: u32 = 0x0100;
+    [true, false].map(|b_down| record(b_down, vk, 0, ENHANCED_KEY)).to_vec()
+}
+
+/// One key event: `c` is the character it types, 0 for none.
+fn record(b_down: bool, vk: u16, c: u16, state: u32) -> INPUT_RECORD {
+    INPUT_RECORD {
+        EventType: KEY_EVENT as u16,
+        Event: INPUT_RECORD_0 {
+            KeyEvent: KEY_EVENT_RECORD {
+                bKeyDown: b_down.into(),
+                wRepeatCount: 1,
+                wVirtualKeyCode: vk,
+                wVirtualScanCode: 0,
+                uChar: KEY_EVENT_RECORD_0 { UnicodeChar: c },
+                dwControlKeyState: state,
+            },
+        },
     }
 }
 
@@ -185,22 +279,8 @@ fn one_line(text: &str) -> String {
 fn keys(text: &str) -> Vec<INPUT_RECORD> {
     const VK_RETURN: u16 = 0x0D;
     text.encode_utf16()
-        .flat_map(|c| {
-            [true, false].map(|b_down| INPUT_RECORD {
-                EventType: KEY_EVENT as u16,
-                Event: INPUT_RECORD_0 {
-                    KeyEvent: KEY_EVENT_RECORD {
-                        bKeyDown: b_down.into(),
-                        wRepeatCount: 1,
-                        // the character is what a terminal program reads; only Enter needs its key
-                        wVirtualKeyCode: if c == u16::from(b'\r') { VK_RETURN } else { 0 },
-                        wVirtualScanCode: 0,
-                        uChar: KEY_EVENT_RECORD_0 { UnicodeChar: c },
-                        dwControlKeyState: 0,
-                    },
-                },
-            })
-        })
+        // the character is what a terminal program reads; only Enter needs its key
+        .flat_map(|c| [true, false].map(|b_down| record(b_down, if c == u16::from(b'\r') { VK_RETURN } else { 0 }, c, 0)))
         .collect()
 }
 
@@ -303,6 +383,9 @@ mod tests {
         assert!(k.iter().all(|r| u32::from(r.EventType) == KEY_EVENT));
         assert_eq!(one_line("a\r\nb\x1b\x03 é"), "a  b   é");
         assert_eq!(one_line(r"in C:\tools\"), r"in C:\tools\ ");
+        // SAFETY: a key event
+        let down: Vec<_> = arrow(VK_DOWN).iter().map(|r| unsafe { (r.Event.KeyEvent.wVirtualKeyCode, r.Event.KeyEvent.uChar.UnicodeChar) }).collect();
+        assert_eq!(down, [(VK_DOWN, 0), (VK_DOWN, 0)]);
     }
 
     #[test]
@@ -332,8 +415,9 @@ mod tests {
             for k in std {
                 _ = SetStdHandle(k, HANDLE::default());
             }
-            let typed = type_into(pi.dwProcessId, &format!("echo typed> \"{}\"", out.display()))
-                .and_then(|()| type_into(pi.dwProcessId, "exit"));
+            let line = |text: &str| [keys(text), keys("\r")];
+            let typed = type_into(pi.dwProcessId, &line(&format!("echo typed> \"{}\"", out.display())))
+                .and_then(|()| type_into(pi.dwProcessId, &line("exit")));
             let handles_after = std.map(|k| GetStdHandle(k).unwrap_or_default());
             for (k, h) in std.into_iter().zip(real) {
                 _ = SetStdHandle(k, h);
