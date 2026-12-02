@@ -27,11 +27,15 @@ const BUSY: Color32 = Color32::from_rgb(80, 200, 120);
 const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
 const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
 const DOCKER: Color32 = Color32::from_rgb(80, 150, 230);
-const WARN: Color32 = Color32::from_rgb(230, 160, 60);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
-/// Context fill, in percent of the window, that turns orange, then red.
-const CTX_WARN: f32 = 50.0;
-const CTX_ALERT: f32 = 80.0;
+/// The context fill's color from each step up, in percent of the window;
+/// white below the first.
+const CTX_STEPS: [(f32, &str, Color32); 4] = [
+    (25.0, "yellow", Color32::from_rgb(240, 230, 90)),
+    (35.0, "gold", Color32::from_rgb(230, 185, 40)),
+    (50.0, "orange", Color32::from_rgb(235, 130, 45)),
+    (70.0, "red", ALERT),
+];
 /// CPU, in percent of the machine, at which the bottom bar is fully red.
 const HEAT_FULL: f32 = 25.0;
 /// The radius and ring width of the context fill's donut.
@@ -55,20 +59,25 @@ pub fn legend(ui: &mut Ui) {
             ui.label(text);
         });
     }
-    ui.horizontal(|ui| {
-        let normal = ui.visuals().text_color();
-        for (color, text, pct) in
-            [(normal, "ctx 30%", Some(30.0)), (WARN, "ctx 50%", Some(50.0)), (ALERT, "ctx 80%", Some(80.0)), (weak, "ctx 199k", None)]
-        {
-            ui.label(egui::RichText::new(text).monospace().color(color));
-            if let Some(p) = pct {
+    // two fixed rows: a wrapped one would part a figure from its donut in the narrow panel
+    for row in [&[10.0, 30.0, 40.0][..], &[60.0, 85.0]] {
+        ui.horizontal(|ui| {
+            for &p in row {
+                let color = ctx_color(p);
+                ui.label(egui::RichText::new(format!("ctx {p:.0}%")).monospace().color(color));
                 let (r, _) = ui.allocate_exact_size(vec2(2.0 * DONUT + RING, 2.0 * DONUT + RING), Sense::hover());
                 donut(ui.painter(), r.center(), p / 100.0, color, weak);
             }
-        }
-    });
+            if row.len() == 2 {
+                ui.label(egui::RichText::new("ctx 199k").monospace().color(weak));
+            }
+        });
+    }
+    let steps: Vec<String> = CTX_STEPS.iter().map(|(p, name, _)| format!("{name} from {p:.0}%")).collect();
     ui.label(format!(
-        "Context fill, in figures and as a donut: orange from {CTX_WARN:.0}%, red from {CTX_ALERT:.0}%; tokens alone while the model's window is unknown."
+        "Context fill, in figures and as a donut: white below {:.0}%, {}; tokens alone while the model's window is unknown.",
+        CTX_STEPS[0].0,
+        steps.join(", ")
     ));
     ui.horizontal_wrapped(|ui| {
         for cpu in [0.0, HEAT_FULL / 2.0, HEAT_FULL] {
@@ -458,9 +467,8 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     let mut hover = card.hover;
     if let Some(c) = card.ctx {
         let (text, color) = match c.percent() {
-            Some(p) if p >= CTX_ALERT => (format!("ctx {p:.0}%"), ALERT),
-            Some(p) if p >= CTX_WARN => (format!("ctx {p:.0}%"), WARN),
-            Some(p) => (format!("ctx {p:.0}%"), ui.visuals().text_color()),
+            // colored by the figure shown: 24.6% reads 25%, so yellow
+            Some(p) => (format!("ctx {:.0}%", p.round()), ctx_color(p.round())),
             None => (format!("ctx {}k", c.tokens / 1000), ui.visuals().weak_text_color()),
         };
         let mut right = rect.right() - 8.0;
@@ -486,6 +494,11 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     painter.text(at(2.0), Align2::LEFT_TOP, &card.line3, FontId::monospace(11.0), ui.visuals().weak_text_color());
     painter.text(at(3.0), Align2::LEFT_TOP, &card.line4, FontId::monospace(11.0), ui.visuals().weak_text_color());
     hover
+}
+
+/// The color of a context fill of `percent`, by `CTX_STEPS`.
+fn ctx_color(percent: f32) -> Color32 {
+    CTX_STEPS.iter().rev().find(|s| percent >= s.0).map_or(Color32::WHITE, |s| s.2)
 }
 
 /// A ring at `center`, filled clockwise from the top by `frac` in `color`
@@ -591,6 +604,16 @@ mod tests {
 
     fn nodes(depths: &[usize]) -> Vec<Node> {
         depths.iter().map(|&depth| Node { item: Item::Proc(0), parent: None, depth, children: vec![] }).collect()
+    }
+
+    #[test]
+    fn ctx_color_steps_start_at_each_bound() {
+        let [yellow, gold, orange, red] = CTX_STEPS.map(|s| s.2);
+        let cases = [(0.0, Color32::WHITE), (24.0, Color32::WHITE), (25.0, yellow), (34.0, yellow), (35.0, gold)];
+        let more = [(49.0, gold), (50.0, orange), (69.0, orange), (70.0, red), (100.0, red)];
+        for (p, color) in cases.into_iter().chain(more) {
+            assert_eq!(ctx_color(p), color, "at {p}%");
+        }
     }
 
     #[test]

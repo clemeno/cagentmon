@@ -16,6 +16,13 @@ written in the release commit itself, the one the tag points at.
   started, after a confirming click). Its box stays in place while it is open; once what it
   stands for ends, the box turns black and "ended", and a session's Open becomes Resume.
 
+### Changed
+
+- The context fill's colors come in five steps: white below 25%, yellow from 25%, gold from
+  35%, orange from 50%, red from 70%, by the rounded figure shown (before: the text color below
+  50%, orange from 50%, red from 80%).
+- The window keeps its dark theme when Windows is in light mode.
+
 ### Fixed
 
 - The CPU bar sits inside the box's border, clear of its rounded corners.

@@ -79,6 +79,8 @@ fn main() -> eframe::Result {
         "cagentmon",
         options,
         Box::new(|cc| {
+            // the colors are chosen for a dark background: white figures vanish on a light one
+            cc.egui_ctx.set_theme(egui::Theme::Dark);
             // off at start, as auto-fit
             let compact = Arc::new(AtomicBool::new(false));
             let (shared, sampler) = sample::spawn(cc.egui_ctx.clone(), compact.clone());

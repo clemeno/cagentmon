@@ -71,8 +71,9 @@ height for its own minute.
 
 **Context fill** (`ctx 20%`, top right, then a donut filled by the same
 ratio) is the tokens sent with the last assistant turn (input, cache writes
-and cache reads) over the model's context window: orange from 50%, red from
-80%. After a `/compact`, it is the tokens the
+and cache reads) over the model's context window: white below 25%, yellow
+from 25%, gold from 35%, orange from 50%, red from 70%, by the rounded figure
+shown. After a `/compact`, it is the tokens the
 compaction left, until the next turn. The window size comes from, in order:
 the last status line of that session; `[1m]` at the end of the requested model
 (1M tokens); the last status line of any session on the same model. Until one
