@@ -150,13 +150,8 @@ fn main() -> eframe::Result {
         Box::new(|cc| {
             // the colors are chosen for a dark background: white figures vanish on a light one
             cc.egui_ctx.set_theme(egui::Theme::Dark);
-            // Windows' symbol font, after egui's own, for the symbols of Claude's messages they
-            // lack; without it, an empty box
-            let windows = std::env::var_os("WINDIR").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-            if let Ok(font) = std::fs::read(windows.join(r"Fonts\seguisym.ttf")) {
-                let families = [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
-                    .map(|family| egui::InsertFontFamily { family, priority: egui::FontPriority::Lowest });
-                cc.egui_ctx.add_font(egui::FontInsert::new("Segoe UI Symbol", egui::FontData::from_owned(font), families.into()));
+            for font in windows_fonts() {
+                cc.egui_ctx.add_font(font);
             }
             // before any font: a font's 🗐 blurs at the size of a code block's copy button
             let copy = |r: &egui::GlyphRasterizerRequest<'_>| (r.cluster == COPY).then(|| copy_icon(r.font_size_px));
@@ -194,6 +189,22 @@ fn main() -> eframe::Result {
         _ = std::fs::write(log_path(), e.to_string());
     }
     result
+}
+
+/// Windows' fonts, after egui's own, for what Claude's messages hold and they lack
+/// (an empty box without them): Segoe UI Emoji's color emoji, then Segoe UI
+/// Symbol's symbols; none for a missing file.
+fn windows_fonts() -> Vec<egui::FontInsert> {
+    let windows = std::env::var_os("WINDIR").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    [("Segoe UI Emoji", "seguiemj.ttf"), ("Segoe UI Symbol", "seguisym.ttf")]
+        .into_iter()
+        .filter_map(|(name, file)| {
+            let font = std::fs::read(windows.join("Fonts").join(file)).ok()?;
+            let families = [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
+                .map(|family| egui::InsertFontFamily { family, priority: egui::FontPriority::Lowest });
+            Some(egui::FontInsert::new(name, egui::FontData::from_owned(font), families.into()))
+        })
+        .collect()
 }
 
 /// Where a panic or a failed start is written: `%TEMP%\cagentmon.log`.
@@ -305,6 +316,27 @@ fn stamp(t: &SYSTEMTIME) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_emoji_is_drawn_in_color() {
+        let mut fonts = egui::FontDefinitions::default();
+        for font in windows_fonts() {
+            for f in &font.families {
+                fonts.families.entry(f.family.clone()).or_default().push(font.name.clone());
+            }
+            fonts.font_data.insert(font.name, Arc::new(font.data));
+        }
+        let mut fonts = egui::epaint::text::Fonts::new(Default::default(), fonts);
+        let mut view = fonts.with_pixels_per_point(1.0);
+        let mut width = |s: &str| {
+            view.layout_no_wrap(s.into(), egui::FontId::proportional(32.0), egui::Color32::WHITE).rect.width()
+        };
+        // a skin tone and a ZWJ sequence make one emoji, as wide as one
+        let one = width("😀");
+        assert_eq!([width("👍🏽"), width("🧑‍💻")], [one, one]);
+        // a one-color glyph is white in the atlas
+        assert!(view.image().pixels.iter().any(|p| p.r() != p.g() || p.g() != p.b()));
+    }
 
     #[test]
     fn copy_icon_is_two_squares_on_whole_pixels() {

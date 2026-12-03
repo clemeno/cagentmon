@@ -454,6 +454,7 @@ version = "0.3.0"
 dependencies = [
  "eframe",
  "egui_commonmark",
+ "epaint",
  "png",
  "serde_json",
  "sysinfo",
@@ -1162,6 +1163,7 @@ dependencies = [
  "hashbrown",
  "log",
  "peniko",
+ "png",
  "skrifa",
  "smallvec",
  "vello_common",
@@ -2766,6 +2768,7 @@ dependencies = [
  "guillotiere",
  "log",
  "peniko",
+ "png",
  "smallvec",
  "thiserror 2.0.21",
 ]
@@ -2779,6 +2782,7 @@ dependencies = [
  "bytemuck",
  "glifo",
  "hashbrown",
+ "png",
  "vello_common",
 ]
 

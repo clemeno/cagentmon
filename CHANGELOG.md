@@ -38,8 +38,8 @@ written in the release commit itself, the one the tag points at.
 
 ### Fixed
 
-- A symbol egui's fonts lack shows from Windows' Segoe UI Symbol, not as an empty box; a code
-  block's copy button is drawn on whole pixels.
+- An emoji shows in color from Windows' Segoe UI Emoji, and a symbol egui's fonts lack from
+  Segoe UI Symbol, not as an empty box; a code block's copy button is drawn on whole pixels.
 - A message typed during a turn shows in the followed transcript when Claude Code takes it at
   the turn's next step: Claude Code 2.1.334 writes it as an attachment, which cagentmon skipped.
 - The boxes' text stays sharp when the graph is zoomed in past 100%: it was drawn at 100%,

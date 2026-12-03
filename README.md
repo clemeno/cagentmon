@@ -185,8 +185,10 @@ writes in tags like a tool call and its result:
 The outputs show without the terminal's color codes. Off, they show as
 Claude Code wrote them: the raw Markdown, the tags. Formatted, a message's
 links do not open and its images do not load: showing it reads no file and
-fetches no URL. A symbol egui's fonts lack comes from Windows' Segoe UI
-Symbol, read once at start, and emoji show in one color. The cell's title
+fetches no URL. What egui's fonts lack comes from Windows' fonts, read once
+at start (15 MB of memory): an emoji from Segoe UI Emoji, in color, skin
+tones and joined emoji (🧑‍💻) included, a flag as its two letters, which is
+all that font has for one; then a symbol from Segoe UI Symbol. The cell's title
 starts with the
 state of what it follows: a session's status (busy, idle, compacting),
 running or interrupted for a subagent, then interrupted, finished or ended
