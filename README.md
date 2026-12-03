@@ -168,7 +168,10 @@ writes in tags like a tool call and its result:
   stopped or killed, then the first line of an agent's result;
 - a `!` command: `! git status`, then its output, with what it wrote to
   stderr in red;
-- a slash command: `/compact` and its arguments, then its output.
+- a slash command: `/compact` and its arguments, then its output;
+- a system reminder Claude Code adds to a message (the tools used before a
+  compaction's summary): `[reminder]` and its text, dimmed, on its own line,
+  its inner tags read as labels.
 
 The outputs show without the terminal's color codes. Off, they show as
 Claude Code wrote them: the raw Markdown, the tags. Formatted, a message's

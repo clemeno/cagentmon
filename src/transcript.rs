@@ -470,6 +470,46 @@ fn summary(input: &Value) -> &str {
         .unwrap_or("")
 }
 
+/// A user message split around the `<system-reminder>` blocks Claude Code adds
+/// to it (the tools used before a compaction's summary): each part with
+/// whether it is a reminder, shown as `[reminder]` and its text; none without a
+/// whole block.
+fn reminders(text: &str) -> Option<Vec<(String, bool)>> {
+    const OPEN: &str = "<system-reminder>";
+    const CLOSE: &str = "</system-reminder>";
+    let mut parts = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(OPEN)
+        && let Some(end) = rest[start..].find(CLOSE).map(|e| start + e)
+    {
+        parts.push((rest[..start].trim().to_string(), false));
+        parts.push((format!("[reminder] {}", labeled(rest[start + OPEN.len()..end].trim())), true));
+        rest = &rest[end + CLOSE.len()..];
+    }
+    parts.push((rest.trim().to_string(), false));
+    (parts.len() > 1).then(|| parts.into_iter().filter(|p| !p.0.is_empty()).collect())
+}
+
+/// `s` with its tags as labels: `<a>x</a>` reads `a: x`; a `<` that starts no
+/// tag stays.
+fn labeled(s: &str) -> String {
+    /// A tag's name and the text after its `>`, at the start of `p`.
+    fn tag(p: &str) -> Option<(&str, &str)> {
+        p.split_once('>')
+            .filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c)))
+    }
+    let mut pieces = s.split('<');
+    let mut out = pieces.next().unwrap_or_default().to_string();
+    for piece in pieces {
+        match (piece.strip_prefix('/').and_then(tag), tag(piece)) {
+            (Some((_, after)), _) => out.push_str(after),
+            (None, Some((name, after))) => out.push_str(&format!("{name}: {after}")),
+            (None, None) => out.push_str(&format!("<{piece}")),
+        }
+    }
+    out
+}
+
 /// The text of a message's or a tool result's content: a string, or the
 /// text blocks of a list.
 fn result(content: &Value) -> String {
@@ -735,6 +775,18 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                         }
                         continue;
                     }
+                    if w.b_markdown
+                        && *kind == Kind::User
+                        && let Some(parts) = reminders(text)
+                    {
+                        for (part, b_reminder) in parts {
+                            ui.label(match b_reminder {
+                                true => RichText::new(part).monospace().weak(),
+                                false => RichText::new(format!("> {part}")).color(ui.visuals().strong_text_color()),
+                            });
+                        }
+                        continue;
+                    }
                     let text = match kind {
                         Kind::Assistant if w.b_markdown => {
                             // egui_commonmark names a message's tables after its Ui's scope id,
@@ -851,6 +903,20 @@ mod tests {
         let long = "x".repeat(5000);
         assert_eq!(entries(&format!(r#"{{"type":"assistant","message":{{"content":"{long}"}}}}"#)), [(Kind::Assistant, long)]);
         assert_eq!(clip("abcdef", 3), "abc…");
+    }
+
+    #[test]
+    fn a_reminder_shows_apart_from_its_message() {
+        let summary = "Continued.\n\n<system-reminder>\n<tools-used-before-summary>Bash, Read</tools-used-before-summary>\n\
+                       <n>1 < 2</n>\n</system-reminder>\nSummary: a <b> c";
+        let parts = [
+            ("Continued.", false),
+            ("[reminder] tools-used-before-summary: Bash, Read\nn: 1 < 2", true),
+            ("Summary: a <b> c", false),
+        ];
+        assert_eq!(reminders(summary), Some(parts.map(|(s, b)| (s.to_string(), b)).to_vec()));
+        // a message that names the tag holds no reminder
+        assert_eq!(reminders("also style the <system-reminder> in markdown mode"), None);
     }
 
     #[test]
