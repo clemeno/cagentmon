@@ -35,8 +35,8 @@ written in the release commit itself, the one the tag points at.
 - An **Auto-scroll** toggle beside **Markdown**, on by default: the view follows the
   transcript's end; a scroll that leaves the end turns it off, one that comes back to it turns
   it on again.
-- `cagentmon.json`, beside the exe, keeps the window's size and the Auto-fit and Auto-compact
-  toggles from one run to the next.
+- `cagentmon.json`, beside the exe, keeps the window's size, the followed transcripts panel's
+  height and the Auto-fit and Auto-compact toggles from one run to the next.
 
 ### Changed
 

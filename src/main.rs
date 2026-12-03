@@ -105,11 +105,18 @@ impl eframe::App for App {
             .width();
         // under the graph and Trees only: the side panel keeps its full height
         if !self.view.follow.is_empty() {
-            egui::Panel::bottom("transcripts")
+            // the saved height is at zoom 1, as the window's size; egui keeps the panel's own after its first frame
+            let zoom = ui.ctx().zoom_factor();
+            let height = egui::Panel::bottom("transcripts")
                 .resizable(true)
-                .default_size(320.0)
-                .min_size(120.0)
-                .show(ui, |ui| transcript::show(ui, &mut self.view.follow, snap.as_deref()));
+                .default_size(self.config.transcripts / zoom)
+                .min_size(config::TRANSCRIPTS_MIN)
+                .show(ui, |ui| transcript::show(ui, &mut self.view.follow, snap.as_deref()))
+                .response
+                .rect
+                .height();
+            // zoomed out, the 120-point floor saves below it, and the file would not read it back
+            self.config.transcripts = (height * zoom).round().max(config::TRANSCRIPTS_MIN);
         }
         // between the graph and the side panel, above the transcripts; as wide as the side panel at start
         egui::Panel::right("roots")

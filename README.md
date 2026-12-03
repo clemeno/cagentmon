@@ -43,11 +43,12 @@ credentials, no network. It costs about 0.5% of the machine's CPU (3% of one
 core) and 100 MB of private memory.
 
 Beside its exe, `cagentmon.json` keeps the window's width and height (in
-points at 100% zoom, not while it is minimized or maximized), and whether **Auto-fit** and
+points at 100% zoom, not while it is minimized or maximized), the followed
+transcripts panel's height (also at 100% zoom), and whether **Auto-fit** and
 **Auto-compact** are on. cagentmon reads it at start, and writes it a second
 after one of them changes and when it closes, so a copied folder takes them
 along. A field it lacks or cannot read takes its default: a 1500 × 900
-window, both toggles off. When the folder is read-only, the reason the file
+window, a 320-point transcripts panel, both toggles off. When the folder is read-only, the reason the file
 was not written goes to `%TEMP%\cagentmon.log`.
 
 ## The graph
@@ -422,7 +423,7 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 | Path | What it is |
 |---|---|
 | `cagentmon.exe` | the built tool, copied from `target/release/` |
-| `cagentmon.json` | the window's size and the toggles, written by the tool (see Usage); not in git |
+| `cagentmon.json` | the window's size, the transcripts panel's height and the toggles, written by the tool (see Usage); not in git |
 | `src/` | Rust source |
 | `CHANGELOG.md` | what changed in each release |
 | `.github/workflows/release.yml` | builds and drafts a release on a version tag |
