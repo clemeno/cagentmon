@@ -74,15 +74,32 @@ pub fn open_session(procs: &[Proc], pid: u32, cwd: &str) -> Result<(), String> {
 
 /// Resumes an ended session in a new Windows Terminal tab, in its folder.
 pub fn resume(id: &str, cwd: &str) -> Result<(), String> {
-    spawn(Command::new("wt").args(["-d", cwd, "claude", "--resume", id]))
+    spawn(standalone(Command::new("wt").args(["-d", cwd, "claude", "--resume", id])))
 }
 
-/// Starts a new session in a new Windows Terminal tab, in `cwd`, under a new
-/// session id, returned: its session file and transcript will carry it.
+/// Starts a new session in a new Windows Terminal window running PowerShell,
+/// in `cwd`, under a new session id, returned: its session file and
+/// transcript will carry it. Through Windows Terminal, not pwsh directly: its
+/// window is then the session's ancestor's, for Open, and pwsh gets that
+/// window's console, not the handles cagentmon was started with.
 pub fn start(cwd: &Path) -> Result<String, String> {
     let id = uuid(&GUID::new().map_err(|e| format!("no session id: {e}"))?);
-    spawn(Command::new("wt").arg("-d").arg(cwd).args(["claude", "--session-id", &id]))?;
+    let mut wt = Command::new("wt");
+    wt.args(["-w", "new", "-d"]).arg(cwd).args(["pwsh", "-NoExit", "-Command", "claude", "--session-id", &id]);
+    spawn(standalone(&mut wt))?;
     Ok(id)
+}
+
+/// `cmd` without the variables Claude Code gives the commands it runs, which
+/// cagentmon has when started from a session: with them, a `claude` takes
+/// itself for that session's child, and saves no transcript.
+/// shortcut: drops every CLAUDE* variable, a user's own included; read the
+/// user's environment from the registry if one is ever set there.
+fn standalone(cmd: &mut Command) -> &mut Command {
+    for (name, _) in std::env::vars_os().filter(|(n, _)| n.to_string_lossy().to_ascii_uppercase().starts_with("CLAUDE")) {
+        cmd.env_remove(name);
+    }
+    cmd
 }
 
 /// `g` as Claude Code takes a session id: lower case, without braces.

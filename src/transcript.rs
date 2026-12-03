@@ -373,7 +373,7 @@ impl Watch {
             }
             return found;
         }
-        // Windows Terminal, then Claude Code, then the next sample
+        // Windows Terminal, PowerShell, then Claude Code, then the next sample
         if self.launched.as_ref().is_some_and(|(_, at)| now - at < STARTING) {
             return ("starting".to_string(), IDLE);
         }
@@ -887,7 +887,7 @@ fn launcher(ui: &mut Ui, w: &mut Watch, now: f64) -> bool {
     });
     let b_typed = !folder.as_os_str().is_empty();
     let start = ui.add_enabled(b_typed && l.picking.is_none(), Button::new("Start Claude here"));
-    let start = start.on_hover_text("In a new Windows Terminal tab; this cell then follows the session");
+    let start = start.on_hover_text("In a new Windows Terminal window running PowerShell; this cell then follows the session");
     let start = start.on_disabled_hover_text("Type or pick its folder first");
     let mut started = None;
     // checked at the click only: each frame, a network path could hold the window for seconds

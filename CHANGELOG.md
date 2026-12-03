@@ -10,10 +10,17 @@ written in the release commit itself, the one the tag points at.
 
 - A right-click on the graph's empty space opens a menu with **New Claude session**: a new cell
   of the transcripts panel takes a folder, typed or picked in Windows' folder dialog, starts
-  `claude` there in a new Windows Terminal tab, then follows that session, its prompt included.
+  `claude` there in a new Windows Terminal window running PowerShell, then follows that session,
+  its prompt included.
 - A click on a session's or a subagent's box gives its cell's prompt the keyboard focus,
   following its transcript first when no cell does; while a cell's prompt has the focus, the
   graph outlines the whole tree of its session or subagent.
+
+### Fixed
+
+- Resume, and a session started from cagentmon, save their transcript when cagentmon itself was
+  started from a Claude session: they no longer inherit its `CLAUDE*` variables, which made them
+  that session's children, with transcript saving off.
 
 ## 0.4.0 — 2026-12-03
 
