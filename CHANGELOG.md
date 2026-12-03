@@ -27,6 +27,9 @@ written in the release commit itself, the one the tag points at.
   assistant's messages formatted, and what Claude Code writes in tags (the end of a background
   task, a `!` command, a slash command, and their outputs) like a tool call and its result, and
   a system reminder in a message on its own dimmed line; off, all as Claude Code wrote them.
+- An **Auto-scroll** toggle beside **Markdown**, on by default: the view follows the
+  transcript's end; a scroll that leaves the end turns it off, one that comes back to it turns
+  it on again.
 - `cagentmon.json`, beside the exe, keeps the window's size and the Auto-fit and Auto-compact
   toggles from one run to the next.
 
@@ -35,6 +38,8 @@ written in the release commit itself, the one the tag points at.
 - The side panel's bars and history curves take the context fill's colors, white to red by
   the share used; a quota turns red from 70%, not 90%, and RAM or the commit charge past its
   heavy-run limit gets a white outline, not a red fill.
+- **Auto-fit** and **Auto-compact** are toggle buttons, as the transcripts' toggles, not
+  checkboxes.
 - A followed transcript shows each message whole: it was cut at 2,000 characters.
 - A busy session's border breathes, as a compacting one's does, and so does a subagent's; a
   session waiting on you (a permission, a question) stays steady.

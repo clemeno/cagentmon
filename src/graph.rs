@@ -230,7 +230,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             view.scene = f;
         }
         let fit_hint = "Fit the whole graph in view after each refresh that makes it larger or smaller";
-        if ui.checkbox(&mut view.b_auto_fit, "Auto-fit").on_hover_text(fit_hint).changed()
+        if ui.toggle_value(&mut view.b_auto_fit, "Auto-fit").on_hover_text(fit_hint).changed()
             && view.b_auto_fit
             && let Some(f) = fit
         {
@@ -239,7 +239,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         }
         let mut b_compact = view.compact.load(Ordering::Relaxed);
         let compact_hint = "At each refresh, pack the boxes tight: no spare rows, no space kept for boxes that ended";
-        if ui.checkbox(&mut b_compact, "Auto-compact").on_hover_text(compact_hint).changed() {
+        if ui.toggle_value(&mut b_compact, "Auto-compact").on_hover_text(compact_hint).changed() {
             view.compact.store(b_compact, Ordering::Relaxed);
         }
     });

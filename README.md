@@ -166,8 +166,11 @@ splits in equal cells of a balanced grid (1, 2 side by side, then 2 by 2,
 user's and the assistant's messages in full, each tool call
 (`[Bash] Run the tests`) and the first line of its result, from the last
 megabyte of the transcript when it started being followed, then each new
-turn within a second while scrolled to the bottom. Its × stops following it;
-a session or subagent that ends stays followed until then. The cell's
+turn within a second. Its × stops following it; a session or subagent that
+ends stays followed until then. Its **Auto-scroll** toggle, on at first,
+keeps the view on the transcript's end: a scroll that leaves the end turns
+it off, one that comes back to the end turns it on again, and turning it on
+goes to the end. The cell's
 **Markdown** toggle, at the top right and on at first, shows the assistant's
 messages formatted (headings, lists, code blocks), and what Claude Code
 writes in tags like a tool call and its result:

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use eframe::egui::{
     Align, Button, Color32, Event, Id, Image, Key, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, TextEdit, Ui,
-    UiBuilder, ViewportCommand, vec2,
+    UiBuilder, ViewportCommand, style::ScrollAnimation, vec2,
 };
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 use serde_json::Value;
@@ -85,6 +85,14 @@ pub struct Watch {
     /// Claude Code wrote in tags (task notifications, commands) like tool
     /// calls, rather than raw.
     b_markdown: bool,
+    /// Whether the view follows the transcript's end: a scroll that leaves
+    /// the end turns it off, one that reaches it turns it on.
+    b_autoscroll: bool,
+    /// Whether the view was at the end at the last frame.
+    b_at_end: bool,
+    /// Go to the end exactly at the next frame: egui sticks to the end only
+    /// from there, not from a scroll that stopped a fraction short of it.
+    b_jump: bool,
     /// egui_commonmark's cache, shared by the cell's messages; their tables
     /// and code blocks keep their state in egui's memory, under each
     /// message's scope.
@@ -141,6 +149,9 @@ impl Watch {
             entries: VecDeque::new(),
             dropped: 0,
             b_markdown: true,
+            b_autoscroll: true,
+            b_at_end: true,
+            b_jump: false,
             markdown: CommonMarkCache::default(),
             checked: f64::NEG_INFINITY,
             error: None,
@@ -713,7 +724,7 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
 }
 
 /// The followed transcripts, each in its cell, newest entries at the bottom
-/// and followed while scrolled to the bottom; × stops following one. `snap`
+/// and in view while Auto-scroll is on; × stops following one. `snap`
 /// gives the state of each one's session or subagent.
 pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
     let now = ui.input(|i| i.time);
@@ -736,13 +747,17 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         }
         let (state, color) = w.state(snap);
         let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
-        // the toggle at the right, the title truncated before it
+        // the toggles at the right, the title truncated before them
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
             ui.toggle_value(&mut w.b_markdown, "Markdown")
                 .on_hover_text(
                     "On: the assistant's messages formatted, and task notifications and commands \
                      shown like tool calls. Off: the raw Markdown Claude wrote, and Claude Code's tags",
                 );
+            ui.toggle_value(&mut w.b_autoscroll, "Auto-scroll").on_hover_text(
+                "On: the view follows the transcript's end. Scrolling up turns it off; \
+                 scrolling back to the end turns it on again",
+            );
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 // ×, not ✕: egui's built-in fonts have no ✕ and draw an empty box
                 if ui.small_button("×").on_hover_text("Stop following this transcript").clicked() {
@@ -759,10 +774,11 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         // room for the prompt under the entries, and the queue's line above it
         let rows = if w.b_waiting() { 2.0 } else { 1.0 };
         let below = rows * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y);
-        ScrollArea::vertical()
+        let b_jump = std::mem::take(&mut w.b_jump);
+        let out = ScrollArea::vertical()
             .id_salt(w.id)
             .max_height((ui.available_height() - below).max(0.0))
-            .stick_to_bottom(true)
+            .stick_to_bottom(w.b_autoscroll)
             .auto_shrink([false, false])
             .show(&mut ui, |ui| {
                 for (i, (kind, text)) in w.entries.iter().enumerate() {
@@ -821,7 +837,22 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                         session.clone().and_then(|(pid, start, ss)| ask::answerable(a, ss, b_fresh).map(|()| (pid, start)));
                     ask::show(ui, a, target);
                 }
+                if b_jump {
+                    ui.scroll_to_cursor_animation(Some(Align::BOTTOM), ScrollAnimation::none());
+                }
             });
+        // switched as the view reaches or leaves the end, not while it stays there: turned
+        // off at the end, it stays off until a scroll comes back to the end
+        let b_end = out.state.clamped_offset().y >= out.content_size.y - out.inner_rect.height() - 1.0;
+        let b_reached = b_end && !w.b_at_end;
+        if b_end != w.b_at_end {
+            w.b_autoscroll = b_end;
+            w.b_at_end = b_end;
+        }
+        // on away from the end (just turned on), or the end just reached (maybe a fraction
+        // short, within the 1 point above): to the end exactly at the next frame, from where
+        // egui sticks again
+        w.b_jump = w.b_autoscroll && (!b_end || b_reached);
         prompt(&mut ui, w, snap);
     }
     if let Some(i) = closed {
