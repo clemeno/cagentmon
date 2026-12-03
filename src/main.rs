@@ -110,6 +110,19 @@ fn main() -> eframe::Result {
         Box::new(|cc| {
             // the colors are chosen for a dark background: white figures vanish on a light one
             cc.egui_ctx.set_theme(egui::Theme::Dark);
+            // Windows' symbol font, after egui's own, for the symbols of Claude's messages they
+            // lack; without it, an empty box
+            let windows = std::env::var_os("WINDIR").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+            if let Ok(font) = std::fs::read(windows.join(r"Fonts\seguisym.ttf")) {
+                let families = [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
+                    .map(|family| egui::InsertFontFamily { family, priority: egui::FontPriority::Lowest });
+                cc.egui_ctx.add_font(egui::FontInsert::new("Segoe UI Symbol", egui::FontData::from_owned(font), families.into()));
+            }
+            // before any font: a font's 🗐 blurs at the size of a code block's copy button
+            let copy = |r: &egui::GlyphRasterizerRequest<'_>| (r.cluster == COPY).then(|| copy_icon(r.font_size_px));
+            cc.egui_ctx.add_glyph_rasterizer(
+                egui::GlyphRasterizer::new("cagentmon::copy_icon", copy).with_priority(egui::FontPriority::Highest),
+            );
             // off at start, as auto-fit
             let compact = Arc::new(AtomicBool::new(false));
             let (shared, sampler) = sample::spawn(cc.egui_ctx.clone(), compact.clone());
@@ -203,6 +216,37 @@ fn local(unix: u64) -> Option<SYSTEMTIME> {
     Some(loc)
 }
 
+/// The symbol of a Markdown code block's copy button, in egui_commonmark.
+const COPY: &str = "🗐";
+
+/// `COPY` drawn on whole pixels: two squares, the front one over the back one's
+/// corner, standing on the baseline as epaint's own placeholder box does.
+fn copy_icon(font_size_px: f32) -> egui::RasterizedGlyph {
+    let side = (0.75 * font_size_px).round().max(7.0) as usize;
+    let square = (0.7 * side as f32).round() as usize;
+    let shift = side - square;
+    let stroke = (font_size_px / 14.0).round().max(1.0) as usize;
+    let bearing = (0.1 * font_size_px).round();
+    // on the edge of the square whose top-left corner is (at, at)
+    let edge = |x: usize, y: usize, at: usize| {
+        let inside = (at..at + square).contains(&x) && (at..at + square).contains(&y);
+        inside && (x < at + stroke || at + square - stroke <= x || y < at + stroke || at + square - stroke <= y)
+    };
+    let mut image = egui::ColorImage::filled([side, side], egui::Color32::TRANSPARENT);
+    for y in 0..side {
+        for x in 0..side {
+            let b_behind = x >= shift && y >= shift;
+            if edge(x, y, shift) || (edge(x, y, 0) && !b_behind) {
+                image[(x, y)] = egui::Color32::WHITE;
+            }
+        }
+    }
+    egui::RasterizedGlyph {
+        bitmap: egui::GlyphBitmap { image, offset_px: egui::vec2(bearing, -(side as f32)), is_color: false },
+        advance_px: side as f32 + 2.0 * bearing,
+    }
+}
+
 /// A wall clock date and time, `2026-12-02 09:14`.
 fn stamp(t: &SYSTEMTIME) -> String {
     format!("{}-{:02}-{:02} {:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute)
@@ -211,6 +255,25 @@ fn stamp(t: &SYSTEMTIME) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copy_icon_is_two_squares_on_whole_pixels() {
+        let icon = copy_icon(13.0);
+        let image = &icon.bitmap.image;
+        // 10 pixels: a 7-pixel back square, the front one 3 pixels down and right
+        assert_eq!(image.size, [10, 10]);
+        let on = |x, y| image[(x, y)] == egui::Color32::WHITE;
+        let rows: Vec<String> = (0..10).map(|y| (0..10).map(|x| if on(x, y) { '#' } else { '.' }).collect()).collect();
+        assert_eq!(
+            rows,
+            [
+                "#######...", "#.....#...", "#.....#...", "#..#######", "#..#.....#",
+                "#..#.....#", "####.....#", "...#.....#", "...#.....#", "...#######",
+            ]
+        );
+        // standing on the baseline, a pixel from the previous glyph
+        assert_eq!(icon.bitmap.offset_px, egui::vec2(1.0, -10.0));
+    }
 
     #[test]
     fn stamp_writes_the_date_and_time() {

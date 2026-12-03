@@ -23,14 +23,21 @@ written in the release commit itself, the one the tag points at.
   a thumbnail beside Send. It is saved as a PNG file, whose path cagentmon pastes into the
   session's prompt at once, or once its dialog closes, before the queued messages; Claude Code
   2.1.334 attaches it.
+- A **Markdown** toggle at the top right of each followed transcript, on by default: the
+  assistant's messages formatted, and what Claude Code writes in tags (the end of a background
+  task, a `!` command, a slash command, and their outputs) like a tool call and its result; off,
+  both as Claude Code wrote them.
 
 ### Changed
 
+- A followed transcript shows each message whole: it was cut at 2,000 characters.
 - A busy session's border breathes, as a compacting one's does, and so does a subagent's; a
   session waiting on you (a permission, a question) stays steady.
 
 ### Fixed
 
+- A symbol egui's fonts lack shows from Windows' Segoe UI Symbol, not as an empty box; a code
+  block's copy button is drawn on whole pixels.
 - A message typed during a turn shows in the followed transcript when Claude Code takes it at
   the turn's next step: Claude Code 2.1.334 writes it as an attachment, which cagentmon skipped.
 - The boxes' text stays sharp when the graph is zoomed in past 100%: it was drawn at 100%,

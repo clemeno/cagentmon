@@ -6,8 +6,14 @@ description = "Live graph of the Claude sessions, their processes and subagents 
 
 [dependencies]
 # glow (OpenGL) rather than the default wgpu: the same window for a fraction of the build;
-# clipboard, or the menu's Copy items and Ctrl+C copy nothing
+# clipboard, or the menu's Copy items and Ctrl+C copy nothing; no links, so a link in a
+# followed transcript's message opens no browser
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow"] }
+# the assistant's messages as Markdown in a followed transcript; the version for egui 0.37,
+# without its default features (the file and image loaders, and search); fetch is off by
+# default too. egui_commonmark installs whatever loaders egui_extras is built with, so it
+# reads and downloads nothing as long as no crate turns on egui_extras's file or http feature
+egui_commonmark = { version = "0.26.0", default-features = false, features = ["pulldown_cmark"] }
 # the version eframe's clipboard already builds: a pasted screenshot saved for Claude Code
 png = "0.18.1"
 serde_json = "1.0.154"

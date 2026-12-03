@@ -154,13 +154,31 @@ says it is waiting, so nothing is typed.
 the first one and goes with the last; drag its top edge to resize it. It
 splits in equal cells of a balanced grid (1, 2 side by side, then 2 by 2,
 3 by 2, 3 by 3…), filled row by row from the top-left. Each cell shows the
-user's and the assistant's messages, each tool call (`[Bash] Run the tests`)
-and the first line of its result, from the last megabyte of the transcript
-when it started being followed, then each new turn within a second while
-scrolled to the bottom. Its × stops following it; a session or subagent
-that ends stays followed until then. Its title starts with the state of what
-it follows: a session's status (busy, idle, compacting), running or interrupted for a
-subagent, then interrupted, finished or ended once it has left the graph.
+user's and the assistant's messages in full, each tool call
+(`[Bash] Run the tests`) and the first line of its result, from the last
+megabyte of the transcript when it started being followed, then each new
+turn within a second while scrolled to the bottom. Its × stops following it;
+a session or subagent that ends stays followed until then. The cell's
+**Markdown** toggle, at the top right and on at first, shows the assistant's
+messages formatted (headings, lists, code blocks), and what Claude Code
+writes in tags like a tool call and its result:
+
+- the end of a background task (`<task-notification>`): `[task]` and its
+  summary, blue when it completed, red when it failed, orange when it was
+  stopped or killed, then the first line of an agent's result;
+- a `!` command: `! git status`, then its output, with what it wrote to
+  stderr in red;
+- a slash command: `/compact` and its arguments, then its output.
+
+The outputs show without the terminal's color codes. Off, they show as
+Claude Code wrote them: the raw Markdown, the tags. Formatted, a message's
+links do not open and its images do not load: showing it reads no file and
+fetches no URL. A symbol egui's fonts lack comes from Windows' Segoe UI
+Symbol, read once at start, and emoji show in one color. The cell's title
+starts with the
+state of what it follows: a session's status (busy, idle, compacting),
+running or interrupted for a subagent, then interrupted, finished or ended
+once it has left the graph.
 An interruption shows as an orange "— interrupted —": Claude Code writes
 `[Request interrupted by user]` into the transcript when a turn is cut short,
 by Esc or by the parent agent stopping a subagent, so it is not something you

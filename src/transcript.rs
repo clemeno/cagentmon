@@ -9,9 +9,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use eframe::egui::{
-    Align, Button, Color32, Event, Image, Key, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, TextEdit, Ui,
+    Align, Button, Color32, Event, Id, Image, Key, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, TextEdit, Ui,
     UiBuilder, ViewportCommand, vec2,
 };
+use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 use serde_json::Value;
 
 use crate::claude::{self, INTERRUPT, Session, WAITING_QUESTION};
@@ -25,8 +26,7 @@ use crate::sample::Snapshot;
 const START: u64 = 1 << 20;
 /// Entries kept per transcript: the oldest go first.
 const KEEP: usize = 400;
-/// Characters kept of a message, and of a tool call or result.
-const TEXT_MAX: usize = 2000;
+/// Characters kept of a tool call's or result's line; a message stays whole.
 const LINE_MAX: usize = 200;
 /// Seconds between two checks of a followed transcript for growth.
 const POLL: f64 = 0.5;
@@ -47,7 +47,8 @@ const RETRY: f64 = 2.0;
 const SETTLE: f64 = 10.0;
 const TOOL: Color32 = Color32::from_rgb(120, 170, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
-/// An interruption, and the state of a cell whose subject was interrupted.
+/// An interruption, the state of a cell whose subject was interrupted or is
+/// compacting, and a task stopped or killed.
 const MARK: Color32 = Color32::from_rgb(235, 130, 45);
 const RUNNING: Color32 = Color32::from_rgb(80, 200, 120);
 const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
@@ -76,6 +77,18 @@ pub struct Watch {
     /// The first line read is cut by the start of the read: skip it.
     b_skip_first: bool,
     entries: VecDeque<(Kind, String)>,
+    /// How many entries have left the front of `entries` (past `KEEP`, or
+    /// cleared by a read from the tail): plus an entry's index, a number that
+    /// stays the same while it is kept.
+    dropped: u64,
+    /// Whether the assistant's messages show as formatted Markdown, and what
+    /// Claude Code wrote in tags (task notifications, commands) like tool
+    /// calls, rather than raw.
+    b_markdown: bool,
+    /// egui_commonmark's cache, shared by the cell's messages; their tables
+    /// and code blocks keep their state in egui's memory, under each
+    /// message's scope.
+    markdown: CommonMarkCache,
     /// When it was last checked, in egui time.
     checked: f64,
     error: Option<String>,
@@ -126,6 +139,9 @@ impl Watch {
             rest: Vec::new(),
             b_skip_first: false,
             entries: VecDeque::new(),
+            dropped: 0,
+            b_markdown: true,
+            markdown: CommonMarkCache::default(),
             checked: f64::NEG_INFINITY,
             error: None,
             gone: None,
@@ -315,6 +331,7 @@ impl Watch {
             // rather than parse it all in one frame
             _ => {
                 self.rest.clear();
+                self.dropped += self.entries.len() as u64;
                 self.entries.clear();
                 let at = len.saturating_sub(START);
                 self.b_skip_first = at > 0;
@@ -373,6 +390,7 @@ impl Watch {
             }
         }
         let extra = self.entries.len().saturating_sub(KEEP);
+        self.dropped += extra as u64;
         self.entries.drain(..extra);
         Ok(())
     }
@@ -422,8 +440,8 @@ fn entries_of(v: &Value) -> Vec<(Kind, String)> {
     let said = |s: &str| match s.trim() {
         "" => None,
         s if b_user && s.starts_with(INTERRUPT) => Some((Kind::Interrupted, "— interrupted —".to_string())),
-        s if b_user => Some((Kind::User, clip(s, TEXT_MAX))),
-        s => Some((Kind::Assistant, clip(s, TEXT_MAX))),
+        s if b_user => Some((Kind::User, s.to_string())),
+        s => Some((Kind::Assistant, s.to_string())),
     };
     if let Some(s) = content.as_str() {
         return said(s).into_iter().collect();
@@ -460,6 +478,83 @@ fn result(content: &Value) -> String {
         Value::Array(blocks) => blocks.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
         _ => String::new(),
     }
+}
+
+/// What Claude Code wrote in tags as a user message, as lines to show like a
+/// tool call and its result, each with its color (`weak` for an output); none
+/// for another message, or one without the tag it needs:
+/// - a background task's end: `[task]` and its `<summary>`, in a tool call's
+///   color when completed, red when failed, orange otherwise (stopped,
+///   killed), then the first line of an agent's `<result>`;
+/// - a `!` command: `! <bash-input>`, then, in the next message, its output,
+///   what it wrote to stderr in red; an empty output gives no line;
+/// - a slash command: its `<command-name>` and `<command-args>`, then, in the
+///   next message, its output.
+fn tagged(text: &str, weak: Color32) -> Option<Vec<(String, Color32)>> {
+    // the first one: an agent's result and a `!` command's output have their < and >
+    // escaped (&lt;), so a tag they quote is no tag, and the <bash-stderr> after the
+    // output is the real one
+    let tag = |name: &str| {
+        let start = text.find(&format!("<{name}>"))? + name.len() + 2;
+        let end = start + text[start..].find(&format!("</{name}>"))?;
+        Some(&text[start..end])
+    };
+    // Claude Code escapes <, > and & in a `!` command's output and a task's
+    // summary and result, not in a command's input or a slash command's output
+    let unescape = |s: &str| s.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+    let output = |name: &str| tag(name).map(|s| plain(s.trim_matches(['\r', '\n'])));
+    let lines = if text.starts_with("<task-notification>") {
+        let color = match tag("status").map(str::trim) {
+            Some("completed") => TOOL,
+            Some("failed") => ALERT,
+            _ => MARK,
+        };
+        let mut lines = vec![(format!("[task] {}", unescape(tag("summary")?.trim())), color)];
+        lines.extend(tag("result").map(|r| (format!("  -> {}", first_line(&unescape(r))), weak)));
+        lines
+    } else if text.starts_with("<bash-input>") {
+        vec![(format!("! {}", tag("bash-input")?.trim()), TOOL)]
+    } else if text.starts_with("<bash-stdout>") {
+        let stdout = unescape(&output("bash-stdout")?);
+        let stderr = output("bash-stderr").map(|s| unescape(&s)).unwrap_or_default();
+        [(stdout, weak), (stderr, ALERT)].into_iter().filter(|o| !o.0.is_empty()).collect()
+    } else if text.starts_with("<command-") {
+        // its name first or its message first, by Claude Code's version
+        let line = format!("{} {}", tag("command-name")?.trim(), tag("command-args").unwrap_or("").trim());
+        vec![(line.trim_end().to_string(), TOOL)]
+    } else if text.starts_with("<local-command-stdout>") {
+        vec![(output("local-command-stdout")?, weak)]
+    } else {
+        return None;
+    };
+    Some(lines)
+}
+
+/// `s` without the terminal codes a command's output keeps in the transcript:
+/// its colors (`\x1b[2m`) and its character sets (`\x1b(B`, from `tput sgr0`);
+/// another escape loses its ESC and the character after it.
+fn plain(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            // a CSI sequence ends on a character from @ to ~
+            Some('[') => {
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            Some('(' | ')') => _ = chars.next(),
+            _ => {}
+        }
+    }
+    out
 }
 
 fn first_line(s: &str) -> String {
@@ -600,14 +695,23 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
             w.sent.retain(|s| now - s.1 < SETTLE);
         }
         let (state, color) = w.state(snap);
-        ui.horizontal(|ui| {
-            // ×, not ✕: egui's built-in fonts have no ✕ and draw an empty box
-            if ui.small_button("×").on_hover_text("Stop following this transcript").clicked() {
-                closed = Some(i);
-            }
-            ui.label(RichText::new(state).color(color));
-            ui.add(Label::new(RichText::new(&w.title).strong()).truncate())
-                .on_hover_text(format!("{}\n{}", w.title, w.path.display()));
+        let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
+        // the toggle at the right, the title truncated before it
+        ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
+            ui.toggle_value(&mut w.b_markdown, "Markdown")
+                .on_hover_text(
+                    "On: the assistant's messages formatted, and task notifications and commands \
+                     shown like tool calls. Off: the raw Markdown Claude wrote, and Claude Code's tags",
+                );
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                // ×, not ✕: egui's built-in fonts have no ✕ and draw an empty box
+                if ui.small_button("×").on_hover_text("Stop following this transcript").clicked() {
+                    closed = Some(i);
+                }
+                ui.label(RichText::new(state).color(color));
+                ui.add(Label::new(RichText::new(&w.title).strong()).truncate())
+                    .on_hover_text(format!("{}\n{}", w.title, w.path.display()));
+            });
         });
         for e in [&w.error, &w.send_error].into_iter().flatten() {
             ui.colored_label(ALERT, e);
@@ -621,8 +725,30 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
             .stick_to_bottom(true)
             .auto_shrink([false, false])
             .show(&mut ui, |ui| {
-                for (kind, text) in &w.entries {
+                for (i, (kind, text)) in w.entries.iter().enumerate() {
+                    if w.b_markdown
+                        && *kind == Kind::User
+                        && let Some(lines) = tagged(text, ui.visuals().weak_text_color())
+                    {
+                        for (line, color) in lines {
+                            ui.label(RichText::new(line).monospace().color(color));
+                        }
+                        continue;
+                    }
                     let text = match kind {
+                        Kind::Assistant if w.b_markdown => {
+                            // egui_commonmark names a message's tables after its Ui's scope id,
+                            // which every message in this ScrollArea shares without a scope of
+                            // its own: their first tables would share one id. Keyed by the
+                            // entry's number, so a table keeps its state (column widths, scroll)
+                            // as older entries go.
+                            // shortcut: egui keeps the state of a gone message's code blocks and
+                            // tables, a few hundred bytes each, plus a copy of a code block's text
+                            // once it was clicked; clear it if a long run grows.
+                            let scope = UiBuilder::new().scope_id(Id::unique(("markdown", w.id, w.dropped + i as u64)));
+                            ui.scope_builder(scope, |ui| CommonMarkViewer::new().show(ui, &mut w.markdown, text));
+                            continue;
+                        }
                         Kind::User => RichText::new(format!("> {text}")).color(ui.visuals().strong_text_color()),
                         Kind::Assistant => RichText::new(text),
                         Kind::Tool => RichText::new(text).monospace().color(TOOL),
@@ -633,7 +759,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                 }
                 for (text, _) in &w.sent {
                     let text = if text.is_empty() { "(images)" } else { text };
-                    ui.label(RichText::new(format!("> {}", clip(text, TEXT_MAX))).italics().weak())
+                    ui.label(RichText::new(format!("> {text}")).italics().weak())
                         .on_hover_text("Sent: not in the transcript yet");
                 }
                 // after the call that asks it, at the bottom while it waits for its answer
@@ -693,6 +819,37 @@ mod tests {
         assert!(entries(notified).is_empty());
         assert!(entries(r#"{"type":"api-request","message":null}"#).is_empty());
         assert!(entries("not json").is_empty());
+        // what Claude Code 2.1.334 writes in tags, shown like tool calls
+        let weak = Color32::GRAY;
+        let lines = |pairs: &[(&str, Color32)]| Some(pairs.iter().map(|(s, c)| (s.to_string(), *c)).collect::<Vec<_>>());
+        let done = "<task-notification>\n<task-id>b1</task-id>\n<status>failed</status>\n\
+                    <summary>Background command \"Check\" failed with exit code 101</summary>\n</task-notification>";
+        assert_eq!(tagged(done, weak), lines(&[(r#"[task] Background command "Check" failed with exit code 101"#, ALERT)]));
+        let agent = "<task-notification>\n<status>completed</status>\n<summary>Agent \"Review\" finished</summary>\n\
+                     <result>\nFixed `a &amp;&amp; b` in Vec&lt;String&gt;.\n&lt;summary&gt;quoted&lt;/summary&gt;\n</result>\n</task-notification>";
+        assert_eq!(
+            tagged(agent, weak),
+            lines(&[(r#"[task] Agent "Review" finished"#, TOOL), ("  -> Fixed `a && b` in Vec<String>.", weak)])
+        );
+        assert_eq!(tagged("<bash-input> git status</bash-input>", weak), lines(&[("! git status", TOOL)]));
+        let ran = "<bash-stdout> M a.rs\n M b.rs\n</bash-stdout><bash-stderr>warning: CRLF</bash-stderr>";
+        assert_eq!(tagged(ran, weak), lines(&[(" M a.rs\n M b.rs", weak), ("warning: CRLF", ALERT)]));
+        // an output's <, > and & come escaped, and a literal &gt; as &amp;gt;
+        let pushed = "<bash-stdout></bash-stdout><bash-stderr>   a..b  main -&gt; main &amp;&amp; &amp;gt;\x1b(B\x1b[m</bash-stderr>";
+        assert_eq!(tagged(pushed, weak), lines(&[("   a..b  main -> main && &gt;", ALERT)]));
+        let summary = "<task-notification><status>completed</status><summary>cd a &amp;&amp; b &gt; c</summary></task-notification>";
+        assert_eq!(tagged(summary, weak), lines(&[("[task] cd a && b > c", TOOL)]));
+        let compact = "<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>";
+        assert_eq!(tagged(compact, weak), lines(&[("/compact", TOOL)]));
+        let model = "<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>";
+        assert_eq!(tagged(model, weak), lines(&[("/model opus", TOOL)]));
+        let compacted = "<local-command-stdout>\x1b[2mCompacted \x1b[22m</local-command-stdout>";
+        assert_eq!(tagged(compacted, weak), lines(&[("Compacted ", weak)]));
+        assert_eq!(tagged("see <summary>x</summary>", weak), None);
+        assert_eq!(tagged("<task-notification><status>killed</status></task-notification>", weak), None);
+        // a message stays whole
+        let long = "x".repeat(5000);
+        assert_eq!(entries(&format!(r#"{{"type":"assistant","message":{{"content":"{long}"}}}}"#)), [(Kind::Assistant, long)]);
         assert_eq!(clip("abcdef", 3), "abc…");
     }
 
@@ -710,10 +867,17 @@ mod tests {
         w.read().unwrap();
         let said: Vec<_> = w.entries.iter().map(|e| e.1.as_str()).collect();
         assert_eq!(said, ["one", "two", "three"]);
-        // rewritten shorter: read again from the start
+        // rewritten shorter: read again from the start, past the numbers of the entries gone
         std::fs::write(&path, format!("{}\n", line("new"))).unwrap();
         w.read().unwrap();
         assert_eq!(w.entries.iter().map(|e| e.1.as_str()).collect::<Vec<_>>(), ["new"]);
+        assert_eq!(w.dropped, 3);
+        // past KEEP, the oldest go and their numbers with them
+        let many: String = (0..KEEP).map(|i| format!("{}\n", line(&i.to_string()))).collect();
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        write!(f, "{many}").unwrap();
+        w.read().unwrap();
+        assert_eq!((w.entries.len(), w.dropped, w.entries[0].1.as_str()), (KEEP, 4, "0"));
         std::fs::remove_file(&path).unwrap();
     }
 
