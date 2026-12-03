@@ -164,7 +164,9 @@ subagent, then interrupted, finished or ended once it has left the graph.
 An interruption shows as an orange "— interrupted —": Claude Code writes
 `[Request interrupted by user]` into the transcript when a turn is cut short,
 by Esc or by the parent agent stopping a subagent, so it is not something you
-typed.
+typed. A message typed during a turn shows where Claude Code takes it: at the
+turn's next step (Claude Code 2.1.334 writes it there as an attachment, not a
+user line), or as the next turn.
 
 Each cell ends on a prompt, which takes text for an interactive session
 started in a terminal. Enter or **Send** queues its text: whenever the
@@ -179,7 +181,12 @@ text stays in the terminal's prompt and the next try types only what came
 since, then the Enter. The line's × drops what is not typed into the terminal
 yet; once only that Enter is left, a second × drops it too, and the text stays
 in the terminal's prompt, to send or clear there. A minimized cagentmon keeps
-drawing until its queues have gone. cagentmon types them as a terminal pastes
+drawing until its queues have gone. Once its Enter is typed, a message stays
+under the transcript's last entry, dimmed, until the transcript has it, word
+for word, or, once 10 seconds have passed since it was sent, until its session
+is idle or gone: a message the transcript holds otherwise (a slash command
+with arguments, text edited in the terminal's prompt) goes then. cagentmon
+types the queued messages as a terminal pastes
 text (bracketed), so a line break stays one and nothing is sent before the
 Enter; control characters other than line breaks become spaces, and a final
 `\` gets a space after it, which Claude Code would otherwise read with the

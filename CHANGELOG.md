@@ -12,7 +12,8 @@ written in the release commit itself, the one the tag points at.
   terminal: Enter or Send queues its text, and every queued message goes into the session's
   terminal as one message, one per line, whenever it is idle or busy (Claude Code holds a
   message typed during a turn or a compaction until it can take it), never while a dialog waits
-  on you.
+  on you. From its Enter, a message stays under the transcript, dimmed, until the transcript
+  has it.
 - Claude's questions (AskUserQuestion) show at the bottom of a followed transcript, with their
   options (one answer or several) and a free answer. Submit answers types them into a terminal
   session's question dialog, on Claude Code 2.1.332 and 2.1.334, whose dialog keys cagentmon
@@ -30,6 +31,8 @@ written in the release commit itself, the one the tag points at.
 
 ### Fixed
 
+- A message typed during a turn shows in the followed transcript when Claude Code takes it at
+  the turn's next step: Claude Code 2.1.334 writes it as an attachment, which cagentmon skipped.
 - The boxes' text stays sharp when the graph is zoomed in past 100%: it was drawn at 100%,
   then stretched.
 

@@ -40,6 +40,11 @@ const SAVED_SLACK: Duration = Duration::from_secs(60);
 const ATTACHING: f64 = 3.0;
 /// Seconds between two tries of a queue that failed to go; in the README too.
 const RETRY: f64 = 2.0;
+/// Seconds from its send after which a sent message its transcript does not
+/// have goes, once its session is idle or gone; in the README too. Longer
+/// than the 2 s between two readings of the session's status
+/// (`sample::INTERVAL`), which says busy once the session takes the message.
+const SETTLE: f64 = 10.0;
 const TOOL: Color32 = Color32::from_rgb(120, 170, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 /// An interruption, and the state of a cell whose subject was interrupted.
@@ -78,13 +83,18 @@ pub struct Watch {
     gone: Option<&'static str>,
     /// The text of its prompt, not queued yet.
     prompt: String,
-    /// Messages sent from its prompt, not submitted to the session yet
+    /// Messages queued from its prompt, not submitted to the session yet
     /// (`in_prompt` of them may sit in its prompt): they go together, one per
     /// line, once no dialog is open.
     queued: Vec<String>,
     /// How many of `queued` are in the session's prompt already, their Enter
     /// not typed: a dialog opened in between, most likely.
     in_prompt: usize,
+    /// What each delivery typed into the session with its Enter (its queued
+    /// messages, one per line), and when, in egui time: shown under its
+    /// entries until its transcript has it, or until `SETTLE` has passed and
+    /// its session is idle or gone.
+    sent: Vec<(String, f64)>,
     /// The images pasted into its prompt (Ctrl+V of a screenshot), shown
     /// beside Send until their message goes.
     images: Vec<Pasted>,
@@ -122,6 +132,7 @@ impl Watch {
             prompt: String::new(),
             queued: Vec::new(),
             in_prompt: 0,
+            sent: Vec::new(),
             images: Vec::new(),
             pasted_at: f64::NEG_INFINITY,
             failed_at: f64::NEG_INFINITY,
@@ -228,6 +239,7 @@ impl Watch {
             let result = paste(pid, start, std::slice::from_ref(&text), true);
             match &result {
                 Ok(()) => {
+                    self.sent.push((self.queued.join("\n"), now));
                     self.queued.clear();
                     self.images.clear();
                     self.in_prompt = 0;
@@ -324,7 +336,24 @@ impl Watch {
             lines.next();
         }
         for v in lines.filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
-            self.entries.extend(entries_of(&v));
+            let added = entries_of(&v);
+            if added.iter().any(|e| e.0 == Kind::User)
+                && let Some((_, content)) = message(&v)
+            {
+                // whole words: a short message ("ok") is not one inside another word
+                let said = format!(" {} ", words(&result(content)));
+                let held = |s: &(String, f64)| match words(&s.0) {
+                    // a message of images alone
+                    w if w.is_empty() => said.contains("[Image #"),
+                    w => said.contains(&format!(" {w} ")),
+                };
+                // Claude Code joins the messages queued during a turn into one:
+                // the newest sent message the line holds goes, and the older ones, taken before it
+                if let Some(i) = self.sent.iter().rposition(held) {
+                    self.sent.drain(..=i);
+                }
+            }
+            self.entries.extend(added);
             // a message went with images pasted into the prompt, from here or its terminal
             // shortcut: a re-read from the tail replays old lines, and drops thumbnails still in the prompt
             if v["imagePasteIds"].as_array().is_some_and(|ids| !ids.is_empty()) {
@@ -357,12 +386,34 @@ fn entries(line: &str) -> Vec<(Kind, String)> {
     serde_json::from_str::<Value>(line).map_or_else(|_| Vec::new(), |v| entries_of(&v))
 }
 
+/// Whether a transcript line's message is the user's or the assistant's,
+/// and its content; none for bookkeeping lines.
+fn message(v: &Value) -> Option<(bool, &Value)> {
+    match v["type"].as_str()? {
+        "user" => Some((true, &v["message"]["content"])),
+        "assistant" => Some((false, &v["message"]["content"])),
+        // a message typed during a turn that Claude Code hands over at the turn's
+        // next step: no user line follows (2.1.334); a task notification queues
+        // the same way, with another origin
+        "attachment"
+            if v["attachment"]["type"] == "queued_command" && v["attachment"]["origin"]["kind"] == "human" =>
+        {
+            Some((true, &v["attachment"]["prompt"]))
+        }
+        _ => None,
+    }
+}
+
+/// `s` with each run of white space as one space, ends trimmed: a message's
+/// line breaks may come back as `\r\n`.
+fn words(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// The entries of one transcript line, parsed.
 fn entries_of(v: &Value) -> Vec<(Kind, String)> {
-    let b_user = match v["type"].as_str() {
-        Some("user") => true,
-        Some("assistant") => false,
-        _ => return Vec::new(),
+    let Some((b_user, content)) = message(v) else {
+        return Vec::new();
     };
     // text Claude Code injects, never shown in its own window either
     if v["isMeta"].as_bool() == Some(true) {
@@ -374,7 +425,6 @@ fn entries_of(v: &Value) -> Vec<(Kind, String)> {
         s if b_user => Some((Kind::User, clip(s, TEXT_MAX))),
         s => Some((Kind::Assistant, clip(s, TEXT_MAX))),
     };
-    let content = &v["message"]["content"];
     if let Some(s) = content.as_str() {
         return said(s).into_iter().collect();
     }
@@ -402,7 +452,8 @@ fn summary(input: &Value) -> &str {
         .unwrap_or("")
 }
 
-/// A tool result's text: a string, or the text blocks of a list.
+/// The text of a message's or a tool result's content: a string, or the
+/// text blocks of a list.
 fn result(content: &Value) -> String {
     match content {
         Value::String(s) => s.clone(),
@@ -542,6 +593,12 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         let mut ui = ui.new_child(UiBuilder::new().max_rect(r.shrink(6.0)).layout(Layout::top_down(Align::Min)));
         // nothing drawn past the cell, into the next one
         ui.shrink_clip_rect(r);
+        // a sent message the transcript will not show word for word (a slash command
+        // with arguments, written as tags; text edited in the terminal's prompt before
+        // its Enter) goes SETTLE seconds after its send, once its session is idle or gone
+        if !session.as_ref().is_ok_and(|s| matches!(s.2.status.as_str(), "busy" | "waiting")) {
+            w.sent.retain(|s| now - s.1 < SETTLE);
+        }
         let (state, color) = w.state(snap);
         ui.horizontal(|ui| {
             // ×, not ✕: egui's built-in fonts have no ✕ and draw an empty box
@@ -573,6 +630,11 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                         Kind::Interrupted => RichText::new(text).color(MARK),
                     };
                     ui.label(text);
+                }
+                for (text, _) in &w.sent {
+                    let text = if text.is_empty() { "(images)" } else { text };
+                    ui.label(RichText::new(format!("> {}", clip(text, TEXT_MAX))).italics().weak())
+                        .on_hover_text("Sent: not in the transcript yet");
                 }
                 // after the call that asks it, at the bottom while it waits for its answer
                 if let Some(a) = &mut w.asked {
@@ -624,6 +686,11 @@ mod tests {
         let stop = r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
         assert_eq!(entries(stop), [(Kind::Interrupted, "— interrupted —".to_string())]);
         assert!(entries(r#"{"type":"user","isMeta":true,"message":{"content":"injected"}}"#).is_empty());
+        // typed during a turn and handed over at its next step, as 2.1.334 writes it
+        let absorbed = r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"also this","commandMode":"prompt","origin":{"kind":"human"},"humanTurn":true}}"#;
+        assert_eq!(entries(absorbed), [(Kind::User, "also this".to_string())]);
+        let notified = r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"<task-notification>","commandMode":"task-notification","origin":{"kind":"task-notification"}}}"#;
+        assert!(entries(notified).is_empty());
         assert!(entries(r#"{"type":"api-request","message":null}"#).is_empty());
         assert!(entries("not json").is_empty());
         assert_eq!(clip("abcdef", 3), "abc…");
@@ -752,6 +819,49 @@ mod tests {
         assert!(w.queued.is_empty() && w.in_prompt == 0);
         let s = |t: &str| vec![t.to_string()];
         assert_eq!(typed.into_inner(), [(s("one"), true), (s(""), true), (s("two"), true), (s("\nthree"), true)]);
+    }
+
+    #[test]
+    fn a_sent_message_shows_until_the_transcript_has_it() {
+        let path = std::env::temp_dir().join(format!("cagentmon-sent-{}.jsonl", std::process::id()));
+        std::fs::write(&path, "").unwrap();
+        let mut w = Watch::new("t".into(), path.clone());
+        w.read().unwrap();
+        w.queued = vec!["one".into(), "two".into()];
+        w.deliver(10.0, Ok((1, 2)), |_, _, _, _| Ok(()));
+        w.queued = vec!["three".into()];
+        w.deliver(20.0, Ok((1, 2)), |_, _, _, _| Ok(()));
+        assert_eq!(w.sent, [("one\ntwo".to_string(), 10.0), ("three".to_string(), 20.0)]);
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        // a tool's result, then a message typed in the terminal
+        writeln!(f, r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","content":"one two"}}]}}}}"#).unwrap();
+        writeln!(f, r#"{{"type":"user","message":{{"content":"other"}}}}"#).unwrap();
+        w.read().unwrap();
+        assert_eq!(w.sent.len(), 2);
+        // taken mid-turn, its line break as \r\n, after an image's placeholder
+        writeln!(f, r#"{{"type":"attachment","attachment":{{"type":"queued_command","prompt":"[Image #1] one\r\ntwo","origin":{{"kind":"human"}}}}}}"#).unwrap();
+        w.read().unwrap();
+        assert_eq!(w.sent, [("three".to_string(), 20.0)]);
+        // not inside another word
+        writeln!(f, r#"{{"type":"user","message":{{"content":"threefold"}}}}"#).unwrap();
+        w.read().unwrap();
+        assert_eq!(w.sent.len(), 1);
+        // sent apart during a turn, joined by Claude Code into one line
+        w.queued = vec!["four".into()];
+        w.deliver(30.0, Ok((1, 2)), |_, _, _, _| Ok(()));
+        writeln!(f, r#"{{"type":"user","message":{{"content":"three\nfour"}}}}"#).unwrap();
+        w.read().unwrap();
+        assert!(w.sent.is_empty());
+        // a message of images alone waits for its placeholder
+        w.queued = vec![String::new()];
+        w.deliver(40.0, Ok((1, 2)), |_, _, _, _| Ok(()));
+        writeln!(f, r#"{{"type":"user","message":{{"content":"other"}}}}"#).unwrap();
+        w.read().unwrap();
+        assert_eq!(w.sent.len(), 1);
+        writeln!(f, r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"[Image #2]"}}]}}}}"#).unwrap();
+        w.read().unwrap();
+        assert!(w.sent.is_empty());
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
