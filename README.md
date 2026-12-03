@@ -38,9 +38,17 @@ Elsewhere, download `cagentmon-<version>-x86_64-pc-windows-msvc.exe` from the
 against the release's `SHA256SUMS`: the exe is not code-signed, so SmartScreen
 warns about it.
 
-It refreshes every 2 seconds, with user rights, and changes nothing. It reads
-only local files: no credentials, no network. It costs about 0.5% of the
-machine's CPU (3% of one core) and 100 MB of private memory.
+It refreshes every 2 seconds, with user rights. It reads only local files: no
+credentials, no network. It costs about 0.5% of the machine's CPU (3% of one
+core) and 100 MB of private memory.
+
+Beside its exe, `cagentmon.json` keeps the window's width and height (in
+points at 100% zoom, not while it is minimized or maximized), and whether **Auto-fit** and
+**Auto-compact** are on. cagentmon reads it at start, and writes it a second
+after one of them changes and when it closes, so a copied folder takes them
+along. A field it lacks or cannot read takes its default: a 1500 × 900
+window, both toggles off. When the folder is read-only, the reason the file
+was not written goes to `%TEMP%\cagentmon.log`.
 
 ## The graph
 
@@ -105,7 +113,8 @@ past 100%),
 refresh, boxes glide to their new place in 0.3 s, new ones fade in, and ended
 ones fade out where they were.
 
-Two toggles beside **Fit**, off at each start:
+Two toggles beside **Fit**, off at the first start, then as last left (see
+Usage):
 
 - **Auto-compact** packs the boxes tight at each refresh: no spare rows, no
   space kept for boxes that ended, one blank row between trees. The graph
@@ -379,6 +388,7 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 | Path | What it is |
 |---|---|
 | `cagentmon.exe` | the built tool, copied from `target/release/` |
+| `cagentmon.json` | the window's size and the toggles, written by the tool (see Usage); not in git |
 | `src/` | Rust source |
 | `CHANGELOG.md` | what changed in each release |
 | `.github/workflows/release.yml` | builds and drafts a release on a version tag |

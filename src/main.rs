@@ -7,6 +7,7 @@
 mod act;
 mod ask;
 mod claude;
+mod config;
 mod graph;
 mod panel;
 mod paste;
@@ -36,12 +37,50 @@ struct App {
     shown_at: f64,
     /// The shown snapshot moved, added or removed a box.
     b_glide: bool,
+    /// The config as it is now, the one last written, and when they started to differ.
+    config: config::Config,
+    saved: config::Config,
+    changed_at: Option<f64>,
+}
+
+impl App {
+    /// Writes the config; a failure goes to the log, once.
+    fn save(&mut self) {
+        if let Err(e) = config::save(&self.config) {
+            _ = std::fs::write(log_path(), format!("cagentmon.json not written: {e}"));
+        }
+        self.saved = self.config;
+        self.changed_at = None;
+    }
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.config != self.saved {
+            self.save();
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let snap = self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let time = ui.input(|i| i.time);
+        // a minimized or maximized window keeps the size it had before
+        let size = ui.input(|i| {
+            let v = i.viewport();
+            v.inner_rect.filter(|_| v.minimized != Some(true) && v.maximized != Some(true))
+        });
+        // at zoom 1, as the window opens: Ctrl+Plus shrinks inner_rect, not the window
+        if let Some(r) = size.map(|r| r.size() * ui.ctx().zoom_factor()) {
+            self.config.size = [r.x.round(), r.y.round()];
+        }
+        // the toggles as the last frame left them
+        self.config.b_auto_fit = self.view.b_auto_fit;
+        self.config.b_auto_compact = self.view.compact.load(std::sync::atomic::Ordering::Relaxed);
+        if self.config == self.saved {
+            self.changed_at = None;
+        } else if time - *self.changed_at.get_or_insert(time) >= config::SAVE_AFTER {
+            self.save();
+        }
+        let snap = self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Some(s) = &snap
             && !self.shown.as_ref().is_some_and(|c| Arc::ptr_eq(c, s))
         {
@@ -100,8 +139,9 @@ fn main() -> eframe::Result {
         _ = std::fs::write(log_path(), info.to_string());
         default(info);
     }));
+    let config = config::load();
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("cagentmon").with_inner_size([1500.0, 900.0]),
+        viewport: egui::ViewportBuilder::default().with_title("cagentmon").with_inner_size(config.size),
         ..Default::default()
     };
     let result = eframe::run_native(
@@ -123,21 +163,31 @@ fn main() -> eframe::Result {
             cc.egui_ctx.add_glyph_rasterizer(
                 egui::GlyphRasterizer::new("cagentmon::copy_icon", copy).with_priority(egui::FontPriority::Highest),
             );
-            // off at start, as auto-fit
-            let compact = Arc::new(AtomicBool::new(false));
+            let compact = Arc::new(AtomicBool::new(config.b_auto_compact));
             let (shared, sampler) = sample::spawn(cc.egui_ctx.clone(), compact.clone());
             // opens on the first trees at full size; Fit shows them all
             let scene = egui::Rect::from_min_size(egui::pos2(-10.0, -10.0), egui::vec2(1150.0, 820.0));
             let view = graph::View {
                 scene,
-                b_auto_fit: false,
+                b_auto_fit: config.b_auto_fit,
                 fitted: egui::Rect::NOTHING,
                 compact,
                 menu: None,
                 follow: Vec::new(),
                 roots: Vec::new(),
             };
-            Ok(Box::new(App { shared, sampler, view, shown: None, prev: None, shown_at: 0.0, b_glide: false }))
+            Ok(Box::new(App {
+                shared,
+                sampler,
+                view,
+                shown: None,
+                prev: None,
+                shown_at: 0.0,
+                b_glide: false,
+                config,
+                saved: config,
+                changed_at: None,
+            }))
         }),
     );
     if let Err(e) = &result {

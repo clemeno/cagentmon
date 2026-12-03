@@ -25,8 +25,10 @@ written in the release commit itself, the one the tag points at.
   2.1.334 attaches it.
 - A **Markdown** toggle at the top right of each followed transcript, on by default: the
   assistant's messages formatted, and what Claude Code writes in tags (the end of a background
-  task, a `!` command, a slash command, and their outputs) like a tool call and its result; off,
-  both as Claude Code wrote them.
+  task, a `!` command, a slash command, and their outputs) like a tool call and its result, and
+  a system reminder in a message on its own dimmed line; off, all as Claude Code wrote them.
+- `cagentmon.json`, beside the exe, keeps the window's size and the Auto-fit and Auto-compact
+  toggles from one run to the next.
 
 ### Changed
 
