@@ -9,8 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use eframe::egui::{
-    Align, Button, Color32, Event, Id, Image, Key, Label, Layout, Rect, RichText, ScrollArea, StrokeKind, TextEdit, Ui,
-    UiBuilder, ViewportCommand, style::ScrollAnimation, vec2,
+    Align, Button, Color32, Event, Frame, Id, Image, Key, Label, Layout, Margin, Rect, Response, RichText, ScrollArea,
+    StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, ViewportCommand, WidgetText, pos2,
+    style::ScrollAnimation, vec2,
 };
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 use serde_json::Value;
@@ -54,6 +55,12 @@ const RUNNING: Color32 = Color32::from_rgb(80, 200, 120);
 const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
 /// A diff's added line; a removed one is ALERT.
 const ADDED: Color32 = Color32::from_rgb(110, 190, 110);
+/// The fill of the user's chat bubbles in Markdown mode, at the right, and of
+/// the assistant's, at the left.
+const USER_BUBBLE: Color32 = Color32::from_rgb(38, 68, 110);
+const CLAUDE_BUBBLE: Color32 = Color32::from_gray(44);
+/// The widest a bubble grows, as a share of its cell's width.
+const BUBBLE_SHARE: f32 = 0.85;
 
 /// What one entry of a transcript is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -743,6 +750,25 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
     w.deliver(ui.input(|i| i.time), target, act::paste);
 }
 
+/// A chat bubble's frame, filled with `fill`.
+fn bubble(fill: Color32) -> Frame {
+    Frame::new().fill(fill).corner_radius(10).inner_margin(Margin::symmetric(10, 6))
+}
+
+/// `text` in a bubble at the right of `ui`, as wide as its text wrapped to
+/// `BUBBLE_SHARE` of the row, the text at the bubble's left.
+fn user_bubble(ui: &mut Ui, text: RichText, fill: Color32) -> Response {
+    let frame = bubble(fill);
+    let pad = frame.total_margin().sum();
+    let row = ui.available_rect_before_wrap();
+    let wrap = (row.width() * BUBBLE_SHARE - pad.x).max(20.0);
+    let galley = WidgetText::from(text.clone()).into_galley(ui, Some(TextWrapMode::Wrap), wrap, TextStyle::Body);
+    // a point more than the text, so the label inside wraps as it did here
+    let width = galley.size().x + pad.x + 1.0;
+    let rect = Rect::from_min_size(pos2(row.right() - width, row.top()), vec2(width, row.height()));
+    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| frame.show(ui, |ui| ui.label(text)).inner).inner
+}
+
 /// The followed transcripts, each in its cell, newest entries at the bottom
 /// and in view while Auto-scroll is on; × stops following one. `snap`
 /// gives the state of each one's session or subagent.
@@ -771,8 +797,9 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
             ui.toggle_value(&mut w.b_markdown, "Markdown")
                 .on_hover_text(
-                    "On: the assistant's messages formatted, and task notifications and commands \
-                     shown like tool calls. Off: the raw Markdown Claude wrote, and Claude Code's tags",
+                    "On: a chat, your messages and the assistant's in bubbles, the assistant's formatted, \
+                     and task notifications and commands shown like tool calls. Off: the raw Markdown \
+                     Claude wrote, and Claude Code's tags",
                 );
             ui.toggle_value(&mut w.b_autoscroll, "Auto-scroll").on_hover_text(
                 "On: the view follows the transcript's end. Scrolling up turns it off; \
@@ -816,14 +843,19 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                         && let Some(parts) = reminders(text)
                     {
                         for (part, b_reminder) in parts {
-                            ui.label(match b_reminder {
-                                true => RichText::new(part).monospace().weak(),
-                                false => RichText::new(format!("> {part}")).color(ui.visuals().strong_text_color()),
-                            });
+                            if b_reminder {
+                                ui.label(RichText::new(part).monospace().weak());
+                            } else {
+                                user_bubble(ui, RichText::new(part).color(ui.visuals().strong_text_color()), USER_BUBBLE);
+                            }
                         }
                         continue;
                     }
                     let text = match kind {
+                        Kind::User if w.b_markdown => {
+                            user_bubble(ui, RichText::new(text).color(ui.visuals().strong_text_color()), USER_BUBBLE);
+                            continue;
+                        }
                         Kind::Assistant if w.b_markdown => {
                             // egui_commonmark names a message's tables after its Ui's scope id,
                             // which every message in this ScrollArea shares without a scope of
@@ -834,7 +866,12 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                             // tables, a few hundred bytes each, plus a copy of a code block's text
                             // once it was clicked; clear it if a long run grows.
                             let scope = UiBuilder::new().scope_id(Id::unique(("markdown", w.id, w.dropped + i as u64)));
-                            ui.scope_builder(scope, |ui| CommonMarkViewer::new().show(ui, &mut w.markdown, text));
+                            let max = ui.available_width() * BUBBLE_SHARE
+                                - bubble(CLAUDE_BUBBLE).total_margin().sum().x;
+                            bubble(CLAUDE_BUBBLE).show(ui, |ui| {
+                                ui.set_max_width(max);
+                                ui.scope_builder(scope, |ui| CommonMarkViewer::new().show(ui, &mut w.markdown, text));
+                            });
                             continue;
                         }
                         Kind::User => RichText::new(format!("> {text}")).color(ui.visuals().strong_text_color()),
@@ -859,8 +896,13 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                 }
                 for (text, _) in &w.sent {
                     let text = if text.is_empty() { "(images)" } else { text };
-                    ui.label(RichText::new(format!("> {text}")).italics().weak())
-                        .on_hover_text("Sent: not in the transcript yet");
+                    let hint = "Sent: not in the transcript yet";
+                    if w.b_markdown {
+                        // fainter than a message the transcript has
+                        user_bubble(ui, RichText::new(text).italics().weak(), USER_BUBBLE.gamma_multiply(0.5)).on_hover_text(hint);
+                    } else {
+                        ui.label(RichText::new(format!("> {text}")).italics().weak()).on_hover_text(hint);
+                    }
                 }
                 // after the call that asks it, at the bottom while it waits for its answer
                 if let Some(a) = &mut w.asked {

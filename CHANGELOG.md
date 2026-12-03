@@ -27,6 +27,8 @@ written in the release commit itself, the one the tag points at.
   assistant's messages formatted, and what Claude Code writes in tags (the end of a background
   task, a `!` command, a slash command, and their outputs) like a tool call and its result, and
   a system reminder in a message on its own dimmed line; off, all as Claude Code wrote them.
+- In Markdown mode, a chat's bubbles: the user's messages in blue at the right, the
+  assistant's in gray at the left, the tool calls between them.
 - In Markdown mode, the change an edit made, under its result: added lines in green, removed
   ones in red, with what looks like a secret (a key, a password, a token) hidden as
   `[REDACTED]`.

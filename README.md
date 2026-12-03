@@ -171,9 +171,12 @@ ends stays followed until then. Its **Auto-scroll** toggle, on at first,
 keeps the view on the transcript's end: a scroll that leaves the end turns
 it off, one that comes back to the end turns it on again, and turning it on
 goes to the end. The cell's
-**Markdown** toggle, at the top right and on at first, shows the assistant's
-messages formatted (headings, lists, code blocks), and what Claude Code
-writes in tags like a tool call and its result:
+**Markdown** toggle, at the top right and on at first, shows the messages as
+a chat: the user's in blue bubbles at the right (a sent one not in the
+transcript yet fainter), the assistant's in gray bubbles at the left,
+formatted (headings, lists, code blocks), each bubble up to 85% of the
+cell's width, the tool calls and results between them as lines. It shows
+what Claude Code writes in tags like a tool call and its result:
 
 - the end of a background task (`<task-notification>`): `[task]` and its
   summary, blue when it completed, red when it failed, orange when it was
