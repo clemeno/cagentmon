@@ -312,6 +312,16 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
                 node(ui, p, j, rect_of(p, j), 1.0 - k, false);
             }
         }
+        // the tree of the transcript whose prompt has the focus, under its boxes
+        let focused = follow.iter().find(|w| w.b_focused).and_then(|w| (0..s.nodes.len()).find(|&i| w.is_box(s, i)));
+        if let Some(mut root) = focused {
+            while let Some(p) = s.nodes[root].parent {
+                root = p;
+            }
+            let stroke = Stroke::new(2.0, ui.visuals().selection.stroke.color);
+            // inside the margin: a view fitted on the tree clips what lies past it
+            ui.painter().rect_stroke(tree_rect(&s.nodes, &s.rows, root), 8.0, stroke, StrokeKind::Inside);
+        }
         for (i, &(rect, alpha)) in placed.iter().enumerate() {
             let hover = node(ui, s, i, rect, alpha, false);
             // hover and the menu use the box's final place, not the one it glides through
@@ -320,6 +330,18 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             let popup = node_id(&s.keys[i]).with("menu");
             if resp.secondary_clicked() {
                 *menu = Some(Menu::new(popup, arc, i, at));
+            }
+            // its cell's prompt takes the focus, the cell opened first when there is none
+            if resp.clicked() {
+                if let Some(w) = follow.iter_mut().find(|w| w.is_box(s, i)) {
+                    w.b_focus = true;
+                } else if let Some((path, name)) = target(s, i, true).follow {
+                    let mut w = Watch::new(name, path.to_path_buf());
+                    w.b_focus = true;
+                    follow.push(w);
+                }
+                // the prompt is drawn, and focused, at the next frame
+                ui.ctx().request_repaint();
             }
             context_menu(&resp, popup, s, i, true, menu, follow);
         }

@@ -138,6 +138,12 @@ repacks the view. Right-click one for the menu of its box. New roots come
 last, and while a menu is open no root leaves the list: an ended one keeps
 its place, its border turned black.
 
+**Click a session's or a subagent's box** to give its cell's prompt in the
+transcripts panel the keyboard focus, the cell opened first when its
+transcript is not followed yet (only a session started in a terminal takes
+what is typed there; see the prompt below). While a cell's prompt has the focus, the
+graph outlines the whole tree its session or subagent is in.
+
 **Right-click a box** for its menu:
 
 | Item | Claude session | Subagent | Other process |

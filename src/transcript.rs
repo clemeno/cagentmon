@@ -21,6 +21,7 @@ use crate::claude::{self, INTERRUPT, Session, WAITING_QUESTION};
 use crate::paste::Pasted;
 use crate::{act, ask, redact};
 use crate::sample::Snapshot;
+use crate::tree::Item;
 
 /// Bytes read from the end of a transcript when it starts being followed.
 /// shortcut: a single line longer than this at the end (an API request
@@ -154,6 +155,10 @@ pub struct Watch {
     /// A session this cell started: its id, by which it is found until its
     /// transcript is (written once the first message is), and when, in egui time.
     launched: Option<(String, f64)>,
+    /// Its prompt has the keyboard focus: the graph outlines its tree.
+    pub b_focused: bool,
+    /// Give its prompt the focus at the next frame: its box was clicked.
+    pub b_focus: bool,
 }
 
 /// The folder of a new session, picked in its cell before Claude starts there.
@@ -199,6 +204,16 @@ impl Watch {
             fresh: None,
             launch: None,
             launched: None,
+            b_focused: false,
+            b_focus: false,
+        }
+    }
+
+    /// Whether box `i` of `s` stands for it: its session's process, or its subagent.
+    pub fn is_box(&self, s: &Snapshot, i: usize) -> bool {
+        match s.nodes[i].item {
+            Item::Agent(a) => self.has_path() && s.agents[a].path == self.path,
+            Item::Proc(p) => s.sessions.get(&s.procs[p].pid).is_some_and(|ss| self.is_its(ss)),
         }
     }
 
@@ -759,6 +774,10 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
         }
         // its own state, whichever cell it moves to
         let id = ui.make_persistent_id(("prompt", w.id));
+        // its box was clicked: before the field is drawn, so it draws its caret at once
+        if std::mem::take(&mut w.b_focus) {
+            ui.memory_mut(|m| m.request_focus(id));
+        }
         // focused before this frame: lost_focus() stays true a frame after a Tab away
         let b_focus = ui.memory(|m| m.has_focus(id));
         let b_enter = b_focus && ui.input(|i| i.key_pressed(Key::Enter));
@@ -777,10 +796,11 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
         if edit.changed() {
             w.send_error = None;
         }
+        // Enter leaves a single-line field: stay in it for the next prompt
         if b_enter {
-            // Enter leaves a single-line field: stay in it for the next prompt
             edit.request_focus();
         }
+        w.b_focused = edit.has_focus();
         if let Some(image) = image {
             w.send_error = match reach {
                 Err(why) => Some(why.into()),
