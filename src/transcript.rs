@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::claude::{self, INTERRUPT, Session, WAITING_QUESTION};
 use crate::paste::Pasted;
-use crate::{act, ask};
+use crate::{act, ask, redact};
 use crate::sample::Snapshot;
 
 /// Bytes read from the end of a transcript when it starts being followed.
@@ -52,6 +52,8 @@ const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 const MARK: Color32 = Color32::from_rgb(235, 130, 45);
 const RUNNING: Color32 = Color32::from_rgb(80, 200, 120);
 const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
+/// A diff's added line; a removed one is ALERT.
+const ADDED: Color32 = Color32::from_rgb(110, 190, 110);
 
 /// What one entry of a transcript is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,6 +64,8 @@ enum Kind {
     Result,
     /// A turn cut short: Claude Code's own line, not the user's words.
     Interrupted,
+    /// The change an edit made, under its result: in Markdown mode only.
+    Diff,
 }
 
 /// One transcript followed in the panel.
@@ -457,7 +461,7 @@ fn entries_of(v: &Value) -> Vec<(Kind, String)> {
     if let Some(s) = content.as_str() {
         return said(s).into_iter().collect();
     }
-    content
+    let mut entries: Vec<_> = content
         .as_array()
         .into_iter()
         .flatten()
@@ -470,7 +474,23 @@ fn entries_of(v: &Value) -> Vec<(Kind, String)> {
             "tool_result" => Some((Kind::Result, format!("  -> {}", first_line(&result(&b["content"]))))),
             _ => None,
         })
-        .collect()
+        .collect();
+    entries.extend(patch(v).map(|p| (Kind::Diff, p)));
+    entries
+}
+
+/// The change an edit (or a write over a file) made, as Claude Code records it
+/// beside its result (`toolUseResult.structuredPatch`): each hunk's `@@` line,
+/// then its lines marked ` `, `-` or `+`, what looks like a secret hidden; none
+/// for another line.
+fn patch(v: &Value) -> Option<String> {
+    let hunks = v["toolUseResult"]["structuredPatch"].as_array().filter(|h| !h.is_empty())?;
+    let mut lines = Vec::new();
+    for h in hunks {
+        lines.push(format!("@@ -{},{} +{},{} @@", h["oldStart"], h["oldLines"], h["newStart"], h["newLines"]));
+        lines.extend(redact::diff(h["lines"].as_array().into_iter().flatten().filter_map(Value::as_str)));
+    }
+    Some(lines.join("\n"))
 }
 
 /// The input field that says what a tool call does.
@@ -822,6 +842,18 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                         Kind::Tool => RichText::new(text).monospace().color(TOOL),
                         Kind::Result => RichText::new(text).monospace().color(ui.visuals().weak_text_color()),
                         Kind::Interrupted => RichText::new(text).color(MARK),
+                        Kind::Diff if !w.b_markdown => continue,
+                        Kind::Diff => {
+                            for line in text.lines() {
+                                let color = match line.as_bytes().first() {
+                                    Some(b'+') => ADDED,
+                                    Some(b'-') => ALERT,
+                                    _ => ui.visuals().weak_text_color(),
+                                };
+                                ui.label(RichText::new(line).monospace().color(color));
+                            }
+                            continue;
+                        }
                     };
                     ui.label(text);
                 }
@@ -934,6 +966,18 @@ mod tests {
         let long = "x".repeat(5000);
         assert_eq!(entries(&format!(r#"{{"type":"assistant","message":{{"content":"{long}"}}}}"#)), [(Kind::Assistant, long)]);
         assert_eq!(clip("abcdef", 3), "abc…");
+    }
+
+    #[test]
+    fn an_edit_shows_its_diff_under_its_result_secrets_hidden() {
+        let edit = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"The file a.env has been updated."}]},
+            "toolUseResult":{"structuredPatch":[{"oldStart":3,"oldLines":2,"newStart":3,"newLines":2,
+            "lines":[" HOST=db","-API_KEY=old","+API_KEY=new1234"]}]}}"#;
+        let diff = "@@ -3,2 +3,2 @@\n HOST=db\n-API_KEY=[REDACTED]\n+API_KEY=[REDACTED]";
+        assert_eq!(
+            entries(&edit.replace('\n', "")),
+            [(Kind::Result, "  -> The file a.env has been updated.".to_string()), (Kind::Diff, diff.to_string())]
+        );
     }
 
     #[test]

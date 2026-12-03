@@ -11,6 +11,7 @@ mod config;
 mod graph;
 mod panel;
 mod paste;
+mod redact;
 mod sample;
 mod transcript;
 mod tree;

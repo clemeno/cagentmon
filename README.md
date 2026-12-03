@@ -183,10 +183,30 @@ writes in tags like a tool call and its result:
 - a slash command: `/compact` and its arguments, then its output;
 - a system reminder Claude Code adds to a message (the tools used before a
   compaction's summary): `[reminder]` and its text, dimmed, on its own line,
-  its inner tags read as labels.
+  its inner tags read as labels;
+- under the result of an edit (or of a write over a file), the change it
+  made, as Claude Code records it: each hunk's `@@` line, then its lines,
+  added ones in green, removed ones in red, around them dimmed. What looks
+  like a secret is hidden as `[REDACTED]` as the line is read, before it is
+  kept or shown: a URL's password; a GitHub, GitLab, Slack, AWS, Google, npm,
+  PyPI, OpenAI or Anthropic key, or a JWT; a run of 32 letters and digits
+  mixing cases and digits; the value given to a name such as password,
+  secret, token, api_key, authorization, encryptionKey, `DB_PASS` or
+  `ENCRYPTION_KEY`, wherever it stands on the line (`--password=…`,
+  `--password …`, `Password=…;` in a connection string,
+  `<password>…</password>`, `'X-Api-Key: …'`) or on the next line (a
+  Kubernetes `name:` and `value:`), and the string literals after such a
+  name, also inside the string that holds it (SQL in a query, JSON in a
+  shell argument), or after MySQL's `IDENTIFIED BY`, PHP's `mysqli_connect(`,
+  `new mysqli(` and `new PDO(` and JDBC's `getConnection(`; MySQL's and
+  MariaDB's `-p…` and curl's `-u user:…`; the lines of a private key. A
+  heuristic: it hides some harmless text (the attributes after an HTML
+  password field), and can miss a secret of another shape (in escaped JSON,
+  for one).
 
 The outputs show without the terminal's color codes. Off, they show as
-Claude Code wrote them: the raw Markdown, the tags. Formatted, a message's
+Claude Code wrote them: the raw Markdown, the tags; the changes of edits do
+not show, since raw would mean unredacted. Formatted, a message's
 links do not open and its images do not load: showing it reads no file and
 fetches no URL. What egui's fonts lack comes from Windows' fonts, read once
 at start (15 MB of memory): an emoji from Segoe UI Emoji, in color, skin
