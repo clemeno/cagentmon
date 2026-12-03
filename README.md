@@ -295,13 +295,19 @@ its I/O as Windows reports it per process: disk, but also network and pipes.
 
 | Section | Shows |
 |---|---|
-| Claude plan | each quota window of the last status line that carried them: session (5 h), weekly (7 d), and any other the status line carries; used and time to reset; red from 90% used; "out of date" once a window has reset since |
+| Claude plan | each quota window of the last status line that carried them: session (5 h), weekly (7 d), and any other the status line carries; used and time to reset; "out of date" once a window has reset since |
 | CPU | used and idle, two minutes of history |
-| RAM | used / total, free; red above 25 GB used |
-| Commit charge | used / limit (RAM plus the pagefile's current size), free; red below 6 GB free |
+| RAM | used / total, free; outlined above 25 GB used |
+| Commit charge | used / limit (RAM plus the pagefile's current size), free; outlined below 6 GB free |
 | Disk, one per volume | space used / total, free; read and write per second |
 | GPU, one per adapter | use, two minutes of history; dedicated VRAM used / total |
 | Graph legend, last | what the box borders, the context fill colors and the bottom CPU bar mean; click its title to fold it |
+
+Each bar and history curve takes the context fill's colors by its share used:
+white below 25%, yellow from 25%, gold from 35%, orange from 50%, red from
+70%, by the rounded figure shown; a curve, each step by the higher of its
+two ends. A white outline marks RAM and the commit charge past their limits
+above.
 
 The quotas are account-wide, so the status line of any session gives them.
 They are as fresh as the last status line drawn, which the panel states. As

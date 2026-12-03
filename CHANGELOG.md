@@ -32,6 +32,9 @@ written in the release commit itself, the one the tag points at.
 
 ### Changed
 
+- The side panel's bars and history curves take the context fill's colors, white to red by
+  the share used; a quota turns red from 70%, not 90%, and RAM or the commit charge past its
+  heavy-run limit gets a white outline, not a red fill.
 - A followed transcript shows each message whole: it was cut at 2,000 characters.
 - A busy session's border breathes, as a compacting one's does, and so does a subagent's; a
   session waiting on you (a permission, a question) stays steady.

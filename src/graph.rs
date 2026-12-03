@@ -693,8 +693,9 @@ fn breathing(ui: &Ui, color: Color32) -> Color32 {
     color.gamma_multiply(0.6 + 0.4 * phase.sin())
 }
 
-/// The color of a context fill of `percent`, by `CTX_STEPS`.
-fn ctx_color(percent: f32) -> Color32 {
+/// The color of a context fill of `percent`, by `CTX_STEPS`; the side panel's
+/// gauges and curves take it too.
+pub fn ctx_color(percent: f32) -> Color32 {
     CTX_STEPS.iter().rev().find(|s| percent >= s.0).map_or(Color32::WHITE, |s| s.2)
 }
 
