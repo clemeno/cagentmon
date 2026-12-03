@@ -109,7 +109,9 @@ impl eframe::App for App {
         }
         // until then, the saved ones stay in the file
         if self.reopen.is_none() {
-            self.config.follow = self.view.follow.iter().map(|w| (w.title.clone(), w.path.clone())).collect();
+            // a new session's cell, before its first message, has no transcript to reopen
+            let known = self.view.follow.iter().filter(|w| w.has_path());
+            self.config.follow = known.map(|w| (w.title.clone(), w.path.clone())).collect();
         }
         if self.config == self.saved {
             self.changed_at = None;

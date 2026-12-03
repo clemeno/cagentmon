@@ -165,6 +165,17 @@ stays in front of `/compact`, or of a transcript's prompt: clear it first.
 While a dialog is open there (`/model`, the `/resume` list), its session file
 says it is waiting, so nothing is typed.
 
+**Right-click the graph's empty space** for **New Claude session**: a new
+cell in the transcripts panel asks for a folder, typed (a path copied with
+Explorer's Copy as path keeps its quotes and still works) or picked with
+**Browse…** in Windows' folder dialog. **Start Claude here** runs
+`claude --session-id <a new id>` in a new Windows Terminal tab, in that
+folder, and the cell then follows the session by that id: "starting" until it
+shows in a sample (up to 30 seconds, then "ended"), its prompt taking the
+first message once it is idle, its transcript shown once Claude Code writes
+it, at that first message. Until then, `cagentmon.json` does not keep the
+cell.
+
 **Followed transcripts** open in a panel under the graph, which appears with
 the first one and goes with the last; drag its top edge to resize it. It
 splits in equal cells of a balanced grid (1, 2 side by side, then 2 by 2,

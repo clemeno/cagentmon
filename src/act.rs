@@ -1,17 +1,24 @@
 //! What the graph's right-click menu and the transcripts' prompts do outside
-//! the window: bring a session's window forward, resume an ended session, open
-//! a transcript or a program's folder, end a process tree, type into a
-//! session's terminal.
+//! the window: bring a session's window forward, resume an ended session or
+//! start a new one in a picked folder, open a transcript or a program's
+//! folder, end a process tree, type into a session's terminal.
 
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HWND, LPARAM};
+use windows::Win32::Foundation::{CloseHandle, E_FAIL, ERROR_CANCELLED, GENERIC_READ, GENERIC_WRITE, HWND, LPARAM};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
+use windows::Win32::UI::Shell::{
+    FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
+    SIGDN_FILESYSPATH,
+};
 use windows::Win32::Globalization::{CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -21,10 +28,10 @@ use windows::Win32::System::Console::{
     KEY_EVENT_RECORD_0, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle, WriteConsoleInputW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
-    SetForegroundWindow, ShowWindow,
+    EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    SW_RESTORE, SetForegroundWindow, ShowWindow,
 };
-use windows::core::{BOOL, w};
+use windows::core::{BOOL, GUID, HSTRING, w};
 
 use crate::claude;
 use crate::tree::Proc;
@@ -68,6 +75,57 @@ pub fn open_session(procs: &[Proc], pid: u32, cwd: &str) -> Result<(), String> {
 /// Resumes an ended session in a new Windows Terminal tab, in its folder.
 pub fn resume(id: &str, cwd: &str) -> Result<(), String> {
     spawn(Command::new("wt").args(["-d", cwd, "claude", "--resume", id]))
+}
+
+/// Starts a new session in a new Windows Terminal tab, in `cwd`, under a new
+/// session id, returned: its session file and transcript will carry it.
+pub fn start(cwd: &Path) -> Result<String, String> {
+    let id = uuid(&GUID::new().map_err(|e| format!("no session id: {e}"))?);
+    spawn(Command::new("wt").arg("-d").arg(cwd).args(["claude", "--session-id", &id]))?;
+    Ok(id)
+}
+
+/// `g` as Claude Code takes a session id: lower case, without braces.
+fn uuid(g: &GUID) -> String {
+    let tail: String = g.data4[2..].iter().map(|b| format!("{b:02x}")).collect();
+    format!("{:08x}-{:04x}-{:04x}-{:02x}{:02x}-{tail}", g.data1, g.data2, g.data3, g.data4[0], g.data4[1])
+}
+
+/// The folder picked in Windows' folder dialog, opened over `owner` (a raw
+/// `HWND`) at `from`; None on Cancel. Blocks until it closes: call it off
+/// the UI thread.
+pub fn pick_folder(owner: isize, from: &Path) -> Result<Option<PathBuf>, String> {
+    let fail = |e: windows::core::Error| format!("the folder dialog failed: {e}");
+    // SAFETY: COM set up on this thread for the dialog's lifetime; the shell item's name is freed once copied
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().map_err(fail)?;
+        let picked = (|| {
+            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            dialog.SetOptions(dialog.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
+            // else Windows opens it where it was last used
+            if from.is_dir()
+                && let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(from.as_os_str()), None)
+            {
+                _ = dialog.SetFolder(&item);
+            }
+            match dialog.Show(Some(HWND(owner as _))) {
+                Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Ok(None),
+                shown => shown?,
+            }
+            let name = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = name.to_string();
+            CoTaskMemFree(Some(name.0 as _));
+            Ok(Some(PathBuf::from(path.map_err(|e| windows::core::Error::new(E_FAIL, e.to_string()))?)))
+        })();
+        CoUninitialize();
+        picked.map_err(fail)
+    }
+}
+
+/// The window in front, as a raw `HWND`: cagentmon's own, right after a click in it.
+pub fn foreground() -> isize {
+    // SAFETY: a plain query
+    unsafe { GetForegroundWindow() }.0 as isize
 }
 
 /// Opens a file with its default program.
@@ -488,6 +546,12 @@ mod tests {
         assert!(handles_after.iter().all(|h| h.is_invalid()), "the standard handles are back to none");
         assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), "typed");
         std::fs::remove_file(&out).unwrap();
+    }
+
+    #[test]
+    fn a_session_id_is_a_lower_case_uuid() {
+        let g = GUID::from_u128(0x0193A1B2_C3D4_7E5F_8A9B_0C1D2E3F4A5B);
+        assert_eq!(uuid(&g), "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b");
     }
 
     #[test]

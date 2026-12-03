@@ -6,6 +6,7 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 use eframe::egui::{
@@ -31,6 +32,9 @@ const KEEP: usize = 400;
 const LINE_MAX: usize = 200;
 /// Seconds between two checks of a followed transcript for growth.
 const POLL: f64 = 0.5;
+/// Seconds a session started from a cell says "starting" before it shows in
+/// a sample; past them, never seen, it counts as ended.
+const STARTING: f64 = 30.0;
 /// How long before a session started waiting its question may have been
 /// saved by the hook, which runs just before the dialog opens.
 const SAVED_SLACK: Duration = Duration::from_secs(60);
@@ -145,6 +149,21 @@ pub struct Watch {
     /// The id of the question the hook saved as the session's current wait
     /// began: the one its terminal shows.
     fresh: Option<String>,
+    /// A new session's folder being picked: the cell shows that instead.
+    launch: Option<Launch>,
+    /// A session this cell started: its id, by which it is found until its
+    /// transcript is (written once the first message is), and when, in egui time.
+    launched: Option<(String, f64)>,
+}
+
+/// The folder of a new session, picked in its cell before Claude starts there.
+#[derive(Default)]
+struct Launch {
+    folder: String,
+    /// Windows' folder dialog, open in a thread of its own: what it picked,
+    /// None on Cancel.
+    picking: Option<Receiver<Result<Option<PathBuf>, String>>>,
+    error: Option<String>,
 }
 
 impl Watch {
@@ -178,7 +197,25 @@ impl Watch {
             asked: None,
             done: None,
             fresh: None,
+            launch: None,
+            launched: None,
         }
+    }
+
+    /// A cell to pick a folder in, then start a new session there.
+    pub fn launcher() -> Self {
+        Watch { launch: Some(Launch::default()), ..Watch::new("New Claude session".into(), PathBuf::new()) }
+    }
+
+    /// Whether its transcript is known: a session it started has none until its first message.
+    pub fn has_path(&self) -> bool {
+        !self.path.as_os_str().is_empty()
+    }
+
+    /// Whether `ss` writes its transcript, or is the session it started.
+    fn is_its(&self, ss: &Session) -> bool {
+        (self.has_path() && ss.transcript.as_ref() == Some(&self.path))
+            || self.launched.as_ref().is_some_and(|(id, _)| *id == ss.id)
     }
 
     /// The question the hook saved for `ss`, while it waits on one: a
@@ -205,7 +242,7 @@ impl Watch {
             return Err("a subagent takes no prompt: write to its session");
         }
         let gone = "no running session writes this transcript";
-        let (&pid, ss) = s.sessions.iter().find(|(_, ss)| ss.transcript.as_ref() == Some(&self.path)).ok_or(gone)?;
+        let (&pid, ss) = s.sessions.iter().find(|(_, ss)| self.is_its(ss)).ok_or(gone)?;
         let p = s.procs.iter().find(|p| p.pid == pid).ok_or(gone)?;
         Ok((pid, p.start, ss))
     }
@@ -298,13 +335,13 @@ impl Watch {
 
     /// What its session or subagent is doing, for its cell's title, and in
     /// which color: as the graph has it, or how it ended once it left.
-    fn state(&mut self, snap: Option<&Snapshot>) -> (String, Color32) {
+    fn state(&mut self, snap: Option<&Snapshot>, now: f64) -> (String, Color32) {
         let live = snap.and_then(|s| {
             let agent = s.agents.iter().find(|a| a.path == self.path).map(|a| {
                 if a.b_interrupted { ("interrupted".to_string(), MARK) } else { ("running".to_string(), RUNNING) }
             });
             agent.or_else(|| {
-                let ss = s.sessions.values().find(|ss| ss.transcript.as_ref() == Some(&self.path))?;
+                let ss = s.sessions.values().find(|ss| self.is_its(ss))?;
                 Some(match ss.status.as_str() {
                     _ if ss.b_compacting => ("compacting".to_string(), MARK),
                     "idle" => (ss.status.clone(), IDLE),
@@ -315,7 +352,15 @@ impl Watch {
         if let Some(found) = live {
             // a resumed subagent comes back
             self.gone = None;
+            // seen running: once gone, it ended
+            if let Some(l) = &mut self.launched {
+                l.1 = f64::NEG_INFINITY;
+            }
             return found;
+        }
+        // Windows Terminal, then Claude Code, then the next sample
+        if self.launched.as_ref().is_some_and(|(_, at)| now - at < STARTING) {
+            return ("starting".to_string(), IDLE);
         }
         let gone = *self.gone.get_or_insert_with(|| {
             if self.entries.back().is_some_and(|e| e.0 == Kind::Interrupted) {
@@ -340,7 +385,10 @@ impl Watch {
         if let Some(ss) = session {
             self.check_saved(ss);
         }
-        self.error = self.read().err().map(|e| format!("cannot read the transcript: {e}"));
+        // a session started here has no transcript before its first message
+        if self.has_path() {
+            self.error = self.read().err().map(|e| format!("cannot read the transcript: {e}"));
+        }
     }
 
     fn read(&mut self) -> std::io::Result<()> {
@@ -769,6 +817,81 @@ fn user_bubble(ui: &mut Ui, text: RichText, fill: Color32) -> Response {
     ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| frame.show(ui, |ui| ui.label(text)).inner).inner
 }
 
+/// The cell of a new session: its folder, typed or picked in Windows'
+/// dialog, then Start, after which the cell follows that session. Returns
+/// whether its × was clicked.
+fn launcher(ui: &mut Ui, w: &mut Watch, now: f64) -> bool {
+    let Watch { title, launch, launched, .. } = w;
+    let Some(l) = launch.as_mut() else {
+        return false;
+    };
+    let mut b_closed = false;
+    ui.horizontal(|ui| {
+        b_closed = ui.small_button("×").on_hover_text("Close this cell").clicked();
+        ui.label(RichText::new(title.as_str()).strong());
+    });
+    if let Some(rx) = &l.picking {
+        match rx.try_recv() {
+            Ok(picked) => {
+                l.picking = None;
+                match picked {
+                    Ok(Some(folder)) => l.folder = folder.display().to_string(),
+                    Ok(None) => {}
+                    Err(e) => l.error = Some(e),
+                }
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => {
+                l.picking = None;
+                l.error = Some("the folder dialog closed without an answer".into());
+            }
+        }
+    }
+    // a path pasted from Explorer's Copy as path comes quoted
+    let folder = PathBuf::from(l.folder.trim().trim_matches('"'));
+    ui.label("The folder to start Claude in:");
+    ui.horizontal(|ui| {
+        let browse = ui.add_enabled(l.picking.is_none(), Button::new("Browse…"));
+        if browse.on_hover_text("Pick it in Windows' folder dialog").clicked() {
+            let (tx, rx) = mpsc::channel();
+            let (owner, from, ctx) = (act::foreground(), folder.clone(), ui.ctx().clone());
+            // the dialog waits for its answer: egui keeps drawing meanwhile
+            std::thread::spawn(move || {
+                _ = tx.send(act::pick_folder(owner, &from));
+                ctx.request_repaint();
+            });
+            l.picking = Some(rx);
+        }
+        let field = TextEdit::singleline(&mut l.folder).hint_text(r"C:\path\to\project");
+        ui.add(field.desired_width(ui.available_width()));
+    });
+    let b_typed = !folder.as_os_str().is_empty();
+    let start = ui.add_enabled(b_typed && l.picking.is_none(), Button::new("Start Claude here"));
+    let start = start.on_hover_text("In a new Windows Terminal tab; this cell then follows the session");
+    let start = start.on_disabled_hover_text("Type or pick its folder first");
+    let mut started = None;
+    // checked at the click only: each frame, a network path could hold the window for seconds
+    if start.clicked() {
+        if !folder.is_dir() {
+            l.error = Some(format!("{} is not a folder", folder.display()));
+        } else {
+            match act::start(&folder) {
+                Ok(id) => started = Some(id),
+                Err(e) => l.error = Some(e),
+            }
+        }
+    }
+    if let Some(e) = &l.error {
+        ui.colored_label(ALERT, e);
+    }
+    if let Some(id) = started {
+        *title = folder.file_name().map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into_owned());
+        *launched = Some((id, now));
+        *launch = None;
+    }
+    b_closed
+}
+
 /// Whether a running session or subagent of `s` writes the transcript at `path`.
 pub fn is_live(s: &Snapshot, path: &Path) -> bool {
     s.agents.iter().any(|a| a.path == path) || s.sessions.values().any(|ss| ss.transcript.as_deref() == Some(path))
@@ -784,19 +907,32 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
     let mut closed = None;
     for (i, w) in watches.iter_mut().enumerate() {
         let session = w.session(snap).map_err(String::from);
+        // the transcript of a session started here, once its first message is written
+        if !w.has_path()
+            && let Ok((_, _, ss)) = &session
+            && let Some(t) = &ss.transcript
+        {
+            w.path = t.clone();
+        }
         w.poll(now, session.as_ref().ok().map(|s| s.2));
         let r = cell(area, i, cols, rows).shrink(2.0);
         ui.painter().rect_stroke(r, 4.0, ui.visuals().widgets.noninteractive.bg_stroke, StrokeKind::Inside);
         let mut ui = ui.new_child(UiBuilder::new().max_rect(r.shrink(6.0)).layout(Layout::top_down(Align::Min)));
         // nothing drawn past the cell, into the next one
         ui.shrink_clip_rect(r);
+        if w.launch.is_some() {
+            if launcher(&mut ui, w, now) {
+                closed = Some(i);
+            }
+            continue;
+        }
         // a sent message the transcript will not show word for word (a slash command
         // with arguments, written as tags; text edited in the terminal's prompt before
         // its Enter) goes SETTLE seconds after its send, once its session is idle or gone
         if !session.as_ref().is_ok_and(|s| matches!(s.2.status.as_str(), "busy" | "waiting")) {
             w.sent.retain(|s| now - s.1 < SETTLE);
         }
-        let (state, color) = w.state(snap);
+        let (state, color) = w.state(snap, now);
         let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
         // the toggles at the right, the title truncated before them
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
@@ -816,8 +952,8 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     closed = Some(i);
                 }
                 ui.label(RichText::new(state).color(color));
-                ui.add(Label::new(RichText::new(&w.title).strong()).truncate())
-                    .on_hover_text(format!("{}\n{}", w.title, w.path.display()));
+                let hover = if w.has_path() { format!("{}\n{}", w.title, w.path.display()) } else { w.title.clone() };
+                ui.add(Label::new(RichText::new(&w.title).strong()).truncate()).on_hover_text(hover);
             });
         });
         for e in [&w.error, &w.send_error].into_iter().flatten() {

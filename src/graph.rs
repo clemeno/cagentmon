@@ -248,12 +248,9 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         return;
     };
     let s: &Snapshot = arc;
+    // the empty scene below still takes a right-click, for a new session
     if s.nodes.is_empty() {
         ui.label("No Claude session or Docker VM is running.");
-        // the box of an open menu, ended, is still drawn
-        if view.menu.is_none() {
-            return;
-        }
     }
     let now = index(s);
     // a menu closed lets its box go back to its place
@@ -289,7 +286,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         _ => Vec::new(),
     };
     let View { scene, menu, follow, .. } = view;
-    egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
+    let back = egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
         let edge = |ui: &Ui, from: Rect, to: Rect, alpha: f32| {
             let (a, b) = (from.right_center(), to.left_center());
             let mid = (a.x + b.x) / 2.0;
@@ -338,6 +335,14 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
                 m.popup = popup;
             }
             context_menu(&resp, popup, &last, i, false, menu, follow);
+        }
+    });
+    // a right-click on the graph's empty space: the boxes take their own
+    // a fixed id: the scene's own moves as the "No Claude session" line comes or goes, closing the menu
+    Popup::context_menu(&back.response).id(Id::unique("graph background menu")).show(|ui| {
+        if ui.button("New Claude session").on_hover_text("Pick its folder in a new cell of the transcripts panel").clicked() {
+            follow.push(Watch::launcher());
+            ui.close();
         }
     });
 }

@@ -4,6 +4,14 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
+## Unreleased
+
+### Added
+
+- A right-click on the graph's empty space opens a menu with **New Claude session**: a new cell
+  of the transcripts panel takes a folder, typed or picked in Windows' folder dialog, starts
+  `claude` there in a new Windows Terminal tab, then follows that session, its prompt included.
+
 ## 0.4.0 — 2026-12-03
 
 ### Added
