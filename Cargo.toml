@@ -22,11 +22,12 @@ png = "0.18.1"
 serde_json = "1.0.154"
 sysinfo = "0.40.5"
 # the version sysinfo already builds; for GlobalMemoryStatusEx (the commit charge), the local
-# time of the start times, bringing a session's window forward, taskkill's messages, and
-# typing /compact into a session's terminal
+# time of the start times, bringing a session's window forward, taskkill's messages, typing
+# /compact into a session's terminal, and whether the window's saved place is on a monitor
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",

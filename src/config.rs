@@ -1,6 +1,6 @@
 //! What cagentmon keeps between runs, in `cagentmon.json` beside its exe, so the
-//! folder carries it when copied: the window's size, the transcripts panel's
-//! height and the graph's toggles.
+//! folder carries it when copied: the window's size and place, the transcripts
+//! panel's height, the followed transcripts and the graph's toggles.
 
 use std::path::PathBuf;
 
@@ -19,18 +19,30 @@ const TRANSCRIPTS: f32 = 320.0;
 pub const TRANSCRIPTS_MIN: f32 = 120.0;
 
 /// The window's size and the transcripts panel's height in points at zoom 1,
-/// Auto-fit and Auto-compact.
-#[derive(Clone, Copy, PartialEq, Debug)]
+/// the window's place, the followed transcripts, Auto-fit and Auto-compact.
+#[derive(Clone, PartialEq, Debug)]
 pub struct Config {
     pub size: [f32; 2],
+    /// The window's top-left corner on the desktop, in pixels: monitors may
+    /// scale differently. None until the window has been seen.
+    pub pos: Option<[i32; 2]>,
     pub transcripts: f32,
+    /// The followed transcripts' titles and paths, in the panel's order.
+    pub follow: Vec<(String, PathBuf)>,
     pub b_auto_fit: bool,
     pub b_auto_compact: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { size: SIZE, transcripts: TRANSCRIPTS, b_auto_fit: false, b_auto_compact: false }
+        Self {
+            size: SIZE,
+            pos: None,
+            transcripts: TRANSCRIPTS,
+            follow: Vec::new(),
+            b_auto_fit: false,
+            b_auto_compact: false,
+        }
     }
 }
 
@@ -55,22 +67,34 @@ fn parse(v: &Value) -> Config {
     let side = |k: &str, min: f32, d: f32| {
         v[k].as_f64().map(|x| x as f32).filter(|x| x.is_finite() && *x >= min).unwrap_or(d)
     };
+    let coord = |k: &str| v[k].as_i64().and_then(|x| i32::try_from(x).ok());
+    // an entry without its title or path is left out
+    let watch = |w: &Value| Some((w["title"].as_str()?.to_string(), PathBuf::from(w["path"].as_str()?)));
     Config {
         size: [side("width", MIN_SIDE, d.size[0]), side("height", MIN_SIDE, d.size[1])],
+        pos: coord("x").zip(coord("y")).map(|(x, y)| [x, y]),
         transcripts: side("transcripts_height", TRANSCRIPTS_MIN, d.transcripts),
+        follow: v["follow"].as_array().map(|a| a.iter().filter_map(watch).collect()).unwrap_or_default(),
         b_auto_fit: v["auto_fit"].as_bool().unwrap_or(d.b_auto_fit),
         b_auto_compact: v["auto_compact"].as_bool().unwrap_or(d.b_auto_compact),
     }
 }
 
 fn text(c: &Config) -> String {
-    let v = json!({
+    let follow: Vec<Value> =
+        c.follow.iter().map(|(title, path)| json!({ "title": title, "path": path.to_string_lossy() })).collect();
+    let mut v = json!({
         "width": c.size[0],
         "height": c.size[1],
         "transcripts_height": c.transcripts,
+        "follow": follow,
         "auto_fit": c.b_auto_fit,
         "auto_compact": c.b_auto_compact,
     });
+    if let Some([x, y]) = c.pos {
+        v["x"] = x.into();
+        v["y"] = y.into();
+    }
     format!("{v:#}\n")
 }
 
@@ -80,10 +104,27 @@ mod tests {
 
     #[test]
     fn a_config_reads_back_and_a_bad_field_falls_back() {
-        let c = Config { size: [1200.0, 700.0], transcripts: 150.0, b_auto_fit: true, b_auto_compact: true };
+        let c = Config {
+            size: [1200.0, 700.0],
+            // a monitor left of the main one
+            pos: Some([-2400, 760]),
+            transcripts: 150.0,
+            follow: vec![("cagentmon".into(), PathBuf::from(r"C:\Users\x\.claude\projects\p\1.jsonl"))],
+            b_auto_fit: true,
+            b_auto_compact: true,
+        };
         assert_eq!(parse(&serde_json::from_str(&text(&c)).unwrap()), c);
-        let bad = json!({ "width": 0, "height": "tall", "transcripts_height": 50, "auto_fit": true, "auto_compact": 1 });
-        assert_eq!(parse(&bad), Config { b_auto_fit: true, ..Config::default() });
+        let bad = json!({
+            "width": 0,
+            "height": "tall",
+            "x": 10,
+            "transcripts_height": 50,
+            "follow": [{ "title": "no path" }, { "title": "kept", "path": "a.jsonl" }],
+            "auto_fit": true,
+            "auto_compact": 1,
+        });
+        let kept = vec![("kept".into(), PathBuf::from("a.jsonl"))];
+        assert_eq!(parse(&bad), Config { follow: kept, b_auto_fit: true, ..Config::default() });
         assert_eq!(parse(&Value::Null), Config::default());
     }
 }

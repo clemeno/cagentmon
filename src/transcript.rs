@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -79,7 +79,7 @@ enum Kind {
 pub struct Watch {
     /// Unique to this following: one closed then followed again scrolls anew.
     id: u64,
-    title: String,
+    pub title: String,
     pub path: PathBuf,
     /// Bytes read so far; none before the first read.
     offset: Option<u64>,
@@ -767,6 +767,11 @@ fn user_bubble(ui: &mut Ui, text: RichText, fill: Color32) -> Response {
     let width = galley.size().x + pad.x + 1.0;
     let rect = Rect::from_min_size(pos2(row.right() - width, row.top()), vec2(width, row.height()));
     ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| frame.show(ui, |ui| ui.label(text)).inner).inner
+}
+
+/// Whether a running session or subagent of `s` writes the transcript at `path`.
+pub fn is_live(s: &Snapshot, path: &Path) -> bool {
+    s.agents.iter().any(|a| a.path == path) || s.sessions.values().any(|ss| ss.transcript.as_deref() == Some(path))
 }
 
 /// The followed transcripts, each in its cell, newest entries at the bottom

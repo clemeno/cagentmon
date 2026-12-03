@@ -42,6 +42,11 @@ struct App {
     config: config::Config,
     saved: config::Config,
     changed_at: Option<f64>,
+    /// Where the window goes at the first frame, in desktop pixels.
+    place: Option<[i32; 2]>,
+    /// The transcripts followed at the last close, reopened at the first
+    /// snapshot when their session or subagent still runs.
+    reopen: Option<Vec<(String, PathBuf)>>,
 }
 
 impl App {
@@ -50,9 +55,17 @@ impl App {
         if let Err(e) = config::save(&self.config) {
             _ = std::fs::write(log_path(), format!("cagentmon.json not written: {e}"));
         }
-        self.saved = self.config;
+        self.saved = self.config.clone();
         self.changed_at = None;
     }
+}
+
+/// Whether a point of the desktop, in pixels, is on a monitor plugged in now.
+fn on_screen([x, y]: [i32; 2]) -> bool {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
+    // SAFETY: a plain query, with no pointer
+    !unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL) }.is_invalid()
 }
 
 impl eframe::App for App {
@@ -64,24 +77,45 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let time = ui.input(|i| i.time);
-        // a minimized or maximized window keeps the size it had before
-        let size = ui.input(|i| {
+        // the window opens where Windows puts it: then moved, in pixels, where it was left
+        let ppp = ui.ctx().pixels_per_point();
+        // the title bar, past the invisible resize border: a monitor unplugged since leaves the window where it opened
+        if let Some(p) = self.place.take().filter(|&[x, y]| on_screen([x + 100, y + 15])) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(p[0] as f32, p[1] as f32) / ppp));
+        }
+        // a minimized or maximized window keeps the size and place it had before
+        let (inner, outer) = ui.input(|i| {
             let v = i.viewport();
-            v.inner_rect.filter(|_| v.minimized != Some(true) && v.maximized != Some(true))
+            let b_normal = v.minimized != Some(true) && v.maximized != Some(true);
+            (v.inner_rect.filter(|_| b_normal), v.outer_rect.filter(|_| b_normal))
         });
         // at zoom 1, as the window opens: Ctrl+Plus shrinks inner_rect, not the window
-        if let Some(r) = size.map(|r| r.size() * ui.ctx().zoom_factor()) {
+        if let Some(r) = inner.map(|r| r.size() * ui.ctx().zoom_factor()) {
             self.config.size = [r.x.round(), r.y.round()];
+        }
+        if let Some(p) = outer.map(|r| r.min * ppp) {
+            self.config.pos = Some([p.x.round() as i32, p.y.round() as i32]);
         }
         // the toggles as the last frame left them
         self.config.b_auto_fit = self.view.b_auto_fit;
         self.config.b_auto_compact = self.view.compact.load(std::sync::atomic::Ordering::Relaxed);
+        let snap = self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // the first snapshot tells which of the saved transcripts still run: the others are dropped
+        if let Some(s) = snap.as_deref()
+            && let Some(saved) = self.reopen.take()
+        {
+            let live = saved.into_iter().filter(|(_, path)| transcript::is_live(s, path));
+            self.view.follow.extend(live.map(|(title, path)| transcript::Watch::new(title, path)));
+        }
+        // until then, the saved ones stay in the file
+        if self.reopen.is_none() {
+            self.config.follow = self.view.follow.iter().map(|w| (w.title.clone(), w.path.clone())).collect();
+        }
         if self.config == self.saved {
             self.changed_at = None;
         } else if time - *self.changed_at.get_or_insert(time) >= config::SAVE_AFTER {
             self.save();
         }
-        let snap = self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Some(s) = &snap
             && !self.shown.as_ref().is_some_and(|c| Arc::ptr_eq(c, s))
         {
@@ -187,8 +221,10 @@ fn main() -> eframe::Result {
                 prev: None,
                 shown_at: 0.0,
                 b_glide: false,
+                place: config.pos,
+                reopen: Some(config.follow.clone()),
+                saved: config.clone(),
                 config,
-                saved: config,
                 changed_at: None,
             }))
         }),
