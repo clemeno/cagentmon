@@ -4,6 +4,20 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
+## Unreleased
+
+### Added
+
+- In Markdown mode, a shrunk message of the user's has a ▾ at its left that shows it whole, then
+  a ▴ that shrinks it again. Once the top of the user's last message scrolls above the view, a
+  shrunk copy of it stays pinned at the top of the transcript's view.
+- The prompt takes several lines: Shift+Enter or the numpad's Enter starts a new line, Enter
+  still sends. It grows to about 8 rows, then scrolls.
+
+### Changed
+
+- In Markdown mode, a message of the user's shows its first 3 rows, no longer the whole message.
+
 ## 0.5.0 — 2026-12-03
 
 ### Added

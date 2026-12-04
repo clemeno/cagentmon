@@ -184,6 +184,10 @@ fn main() -> eframe::Result {
         default(info);
     }));
     let config = config::load();
+    // on this thread, which runs the window; without it, the numpad's Enter sends like the other
+    if let Err(e) = act::watch_numpad_enter() {
+        _ = std::fs::write(log_path(), e);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title("cagentmon").with_inner_size(config.size),
         ..Default::default()
@@ -253,7 +257,8 @@ fn windows_fonts() -> Vec<egui::FontInsert> {
         .collect()
 }
 
-/// Where a panic or a failed start is written: `%TEMP%\cagentmon.log`.
+/// Where a panic, a failed start, an unwritten config or a missing keyboard
+/// hook is written: `%TEMP%\cagentmon.log`.
 pub fn log_path() -> PathBuf {
     std::env::temp_dir().join("cagentmon.log")
 }

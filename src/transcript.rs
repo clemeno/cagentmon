@@ -1,18 +1,19 @@
 //! Live transcripts in the panel at the bottom: each followed transcript in a
 //! cell of a balanced grid filled from the top-left, read as it grows.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 use eframe::egui::{
-    Align, Button, Color32, Event, Frame, Id, Image, Key, Label, Layout, Margin, Rect, Response, RichText, ScrollArea,
-    StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, ViewportCommand, WidgetText, pos2,
-    style::ScrollAnimation, vec2,
+    Align, Button, Color32, Event, Frame, Id, Image, InnerResponse, Key, KeyboardShortcut, Label, Layout, Margin,
+    Modifiers, Rect, Response, RichText, ScrollArea, Sense, Shape, StrokeKind, TextEdit, TextStyle, Ui, UiBuilder,
+    ViewportCommand, WidgetText, pos2, style::ScrollAnimation, text::TextWrapping, vec2,
 };
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 use serde_json::Value;
@@ -66,6 +67,11 @@ const USER_BUBBLE: Color32 = Color32::from_rgb(38, 68, 110);
 const CLAUDE_BUBBLE: Color32 = Color32::from_gray(44);
 /// The widest a bubble grows, as a share of its cell's width.
 const BUBBLE_SHARE: f32 = 0.85;
+/// Rows a user's message shows until its toggle shows it whole.
+const SHRUNK_ROWS: usize = 3;
+/// About the rows of text the prompt grows to before it scrolls: its frame's
+/// margin takes a few points of them.
+const PROMPT_ROWS: f32 = 8.0;
 
 /// What one entry of a transcript is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,6 +107,10 @@ pub struct Watch {
     /// Claude Code wrote in tags (task notifications, commands) like tool
     /// calls, rather than raw.
     b_markdown: bool,
+    /// The user's messages shown whole rather than shrunk to `SHRUNK_ROWS`,
+    /// by their entry's number (`dropped` plus its index) and their part's
+    /// in that entry: a message split around reminders shows in several bubbles.
+    whole: HashSet<(u64, usize)>,
     /// Whether the view follows the transcript's end: a scroll that leaves
     /// the end turns it off, one that reaches it turns it on.
     b_autoscroll: bool,
@@ -120,15 +130,17 @@ pub struct Watch {
     gone: Option<&'static str>,
     /// The text of its prompt, not queued yet.
     prompt: String,
+    /// The prompt's height at the last frame, which the entries above leave room for.
+    prompt_height: f32,
     /// Messages queued from its prompt, not submitted to the session yet
-    /// (`in_prompt` of them may sit in its prompt): they go together, one per
-    /// line, once no dialog is open.
+    /// (`in_prompt` of them may sit in its prompt): they go together, each on
+    /// a new line, once no dialog is open.
     queued: Vec<String>,
     /// How many of `queued` are in the session's prompt already, their Enter
     /// not typed: a dialog opened in between, most likely.
     in_prompt: usize,
     /// What each delivery typed into the session with its Enter (its queued
-    /// messages, one per line), and when, in egui time: shown under its
+    /// messages, each on a new line), and when, in egui time: shown under its
     /// entries until its transcript has it, or until `SETTLE` has passed and
     /// its session is idle or gone.
     sent: Vec<(String, f64)>,
@@ -184,6 +196,7 @@ impl Watch {
             entries: VecDeque::new(),
             dropped: 0,
             b_markdown: true,
+            whole: HashSet::new(),
             b_autoscroll: true,
             b_at_end: true,
             b_jump: false,
@@ -192,6 +205,7 @@ impl Watch {
             error: None,
             gone: None,
             prompt: String::new(),
+            prompt_height: 0.0,
             queued: Vec::new(),
             in_prompt: 0,
             sent: Vec::new(),
@@ -724,8 +738,9 @@ fn cell(area: Rect, i: usize, cols: usize, rows: usize) -> Rect {
     Rect::from_min_size(area.min + vec2((i % cols) as f32 * size.x, (i / cols) as f32 * size.y), size)
 }
 
-/// The prompt at the bottom of a cell: Enter or Send queues its text, and
-/// Ctrl+V of an image (a screenshot) its image. Each image's path goes into
+/// The prompt at the bottom of a cell: Enter or Send queues its text,
+/// Shift+Enter or the numpad's Enter breaks its line, and Ctrl+V of an
+/// image (a screenshot) queues its image. Each image's path goes into
 /// the session's prompt as soon as no dialog is open in its terminal (idle
 /// or busy); the queued messages follow, as the rest of that message.
 fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
@@ -747,15 +762,17 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
             ui.add(Label::new(RichText::new(format!("queued: {}", parts.join(" · "))).weak()).truncate()).on_hover_text(
                 format!(
                     "Once no dialog is open in the session's terminal (idle or busy), the images go \
-                     into it, then the messages, together, one per line, {ATTACHING} s after the last image"
+                     into it, then the messages, together, each on a new line, {ATTACHING} s after the last image"
                 ),
             );
         });
         // a minimized window gets no frame: keep painting until the queue has gone
         ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
     }
-    let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
-    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+    let row = ui.spacing().interact_size.y;
+    // Send and the thumbnails at the bottom, beside the prompt's last row
+    let size = vec2(ui.available_width(), w.prompt_height.max(row));
+    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Max), |ui| {
         let send = ui.add_enabled(reach.is_ok(), Button::new("Send"));
         let send = match reach {
             Err(why) => send.on_disabled_hover_text(why),
@@ -767,7 +784,7 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
                 true => (Color32::WHITE, "In the session's prompt, to go with the next message"),
                 false => (Color32::GRAY, "Queued: pasted into the session's prompt once no dialog is open"),
             };
-            ui.add(Image::new(&p.tex).max_height(size.y).tint(tint)).on_hover_ui(|ui| {
+            ui.add(Image::new(&p.tex).max_height(row).tint(tint)).on_hover_ui(|ui| {
                 ui.label(state);
                 ui.add(Image::new(&p.tex).max_size(vec2(480.0, 360.0)));
             });
@@ -780,7 +797,17 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
         }
         // focused before this frame: lost_focus() stays true a frame after a Tab away
         let b_focus = ui.memory(|m| m.has_focus(id));
-        let b_enter = b_focus && ui.input(|i| i.key_pressed(Key::Enter));
+        // the numpad's Enter breaks the line, as Shift+Enter does
+        if b_focus && act::is_numpad_enter() {
+            ui.input_mut(|i| {
+                for e in &mut i.events {
+                    if let Event::Key { key: Key::Enter, modifiers, .. } = e {
+                        modifiers.shift = true;
+                    }
+                }
+            });
+        }
+        let b_enter = b_focus && ui.input(|i| i.events.iter().any(sends));
         // egui's paste of a clipboard holding an image and no text
         let image = ui.input(|i| i.events.iter().find_map(|e| match e {
             Event::PasteImage(image) if b_focus => Some(image.clone()),
@@ -791,14 +818,29 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
             (Ok(()), Err(_)) => "Prompt for the session: Enter queues it until the session takes messages",
             (Ok(()), Ok(_)) => "Prompt for the session: Enter sends it",
         };
-        let edit = TextEdit::singleline(&mut w.prompt).id(id).desired_width(f32::INFINITY).hint_text(hint);
-        let edit = ui.add(edit);
+        let edit = TextEdit::multiline(&mut w.prompt)
+            .id(id)
+            .desired_rows(1)
+            .desired_width(f32::INFINITY)
+            .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
+            .hint_text(hint);
+        let max = PROMPT_ROWS * ui.text_style_height(&TextStyle::Body);
+        // the minimum too: else the row's height, last frame's, caps it, and 64 points at least
+        let field = ScrollArea::vertical()
+            .id_salt(("prompt", w.id))
+            .max_height(max)
+            .min_scrolled_height(max)
+            .show(ui, |ui| ui.add(edit));
+        // as egui shrinks it to its text: its output's inner_rect is its size before that
+        let height = field.content_size.y.min(field.inner_rect.height());
+        // a line more or less: the entries above give or take the room in this frame
+        if height != w.prompt_height {
+            w.prompt_height = height;
+            ui.request_discard("the prompt's height changed");
+        }
+        let edit = field.inner;
         if edit.changed() {
             w.send_error = None;
-        }
-        // Enter leaves a single-line field: stay in it for the next prompt
-        if b_enter {
-            edit.request_focus();
         }
         w.b_focused = edit.has_focus();
         if let Some(image) = image {
@@ -818,23 +860,79 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
     w.deliver(ui.input(|i| i.time), target, act::paste);
 }
 
+/// Whether `e` is an Enter that sends the prompt: not Shift+Enter, which
+/// breaks its line, nor the numpad's Enter, marked as Shift+Enter.
+fn sends(e: &Event) -> bool {
+    matches!(e, Event::Key { key: Key::Enter, pressed: true, modifiers, .. } if !modifiers.shift)
+}
+
 /// A chat bubble's frame, filled with `fill`.
 fn bubble(fill: Color32) -> Frame {
     Frame::new().fill(fill).corner_radius(10).inner_margin(Margin::symmetric(10, 6))
 }
 
 /// `text` in a bubble at the right of `ui`, as wide as its text wrapped to
-/// `BUBBLE_SHARE` of the row, the text at the bubble's left.
-fn user_bubble(ui: &mut Ui, text: RichText, fill: Color32) -> Response {
+/// `BUBBLE_SHARE` of the row, the text at the bubble's left; whole, or
+/// shrunk to its first `SHRUNK_ROWS` rows. Returns the bubble (its text's
+/// response inside), and whether the text is longer than those rows.
+fn user_bubble(ui: &mut Ui, text: RichText, fill: Color32, b_whole: bool) -> (InnerResponse<Response>, bool) {
     let frame = bubble(fill);
     let pad = frame.total_margin().sum();
     let row = ui.available_rect_before_wrap();
     let wrap = (row.width() * BUBBLE_SHARE - pad.x).max(20.0);
-    let galley = WidgetText::from(text.clone()).into_galley(ui, Some(TextWrapMode::Wrap), wrap, TextStyle::Body);
-    // a point more than the text, so the label inside wraps as it did here
-    let width = galley.size().x + pad.x + 1.0;
+    let mut job = Arc::unwrap_or_clone(WidgetText::from(text).into_layout_job(
+        ui.style(),
+        TextStyle::Body.into(),
+        ui.text_valign(),
+    ));
+    let rows = if b_whole { usize::MAX } else { SHRUNK_ROWS };
+    job.wrap = TextWrapping { max_rows: rows, ..TextWrapping::wrap_at_width(wrap) };
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let b_long = galley.elided || galley.rows.len() > SHRUNK_ROWS;
+    let width = galley.size().x + pad.x;
     let rect = Rect::from_min_size(pos2(row.right() - width, row.top()), vec2(width, row.height()));
-    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| frame.show(ui, |ui| ui.label(text)).inner).inner
+    // the label draws the galley as laid out here; no tooltip of the whole text: the toggle shows it
+    let label = Label::new(galley).show_tooltip_when_elided(false);
+    let shown = ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| frame.show(ui, |ui| ui.add(label))).inner;
+    (shown, b_long)
+}
+
+/// A user's message in its bubble, numbered `n` (its entry's number, then
+/// its part's), shown whole while `whole` holds `n`, with a toggle at its
+/// left, when it is longer than `SHRUNK_ROWS`, that adds or removes `n`.
+/// Returns the bubble's place.
+fn user_message(ui: &mut Ui, text: &str, n: (u64, usize), whole: &mut HashSet<(u64, usize)>) -> Rect {
+    let b_whole = whole.contains(&n);
+    let (shown, b_long) = user_bubble(ui, RichText::new(text).color(ui.visuals().strong_text_color()), USER_BUBBLE, b_whole);
+    let at = shown.response.rect;
+    if b_long {
+        let (label, hover) = if b_whole { ("▴", "Shrink this message") } else { ("▾", "Show the whole message") };
+        let side = ui.spacing().interact_size.y;
+        let left = at.left() - ui.spacing().item_spacing.x - side;
+        // beside the bubble, in the room it leaves: no row of its own
+        let place = UiBuilder::new().max_rect(Rect::from_min_size(pos2(left, at.top()), vec2(side, side)));
+        if ui.new_child(place).add(Button::new(label).small()).on_hover_text(hover).clicked() && !whole.remove(&n) {
+            whole.insert(n);
+        }
+    }
+    at
+}
+
+/// The user's last message `text`, shrunk, pinned at the top of `view` on a
+/// strip that hides the entries scrolled under it and takes their clicks.
+fn pinned(ui: &mut Ui, view: Rect, text: &str) {
+    let mut ui = ui.new_child(UiBuilder::new().max_rect(view).layout(Layout::top_down(Align::Min)));
+    ui.shrink_clip_rect(view);
+    let strip = ui.painter().add(Shape::Noop);
+    let color = ui.visuals().strong_text_color();
+    let (shown, _) = user_bubble(&mut ui, RichText::new(text).color(color), USER_BUBBLE, false);
+    let bottom = shown.response.rect.bottom() + ui.spacing().item_spacing.y;
+    let rect = Rect::from_min_max(view.min, pos2(view.max.x, bottom));
+    ui.painter().set(strip, Shape::rect_filled(rect, 0.0, ui.visuals().panel_fill));
+    ui.painter().hline(rect.x_range(), bottom, ui.visuals().widgets.noninteractive.bg_stroke);
+    // over the entries' widgets under it: a click there would toggle a message or answer a question
+    let hover = "Your last message, pinned while its top is scrolled above the view";
+    ui.interact(rect, ui.scope_id().with("pinned"), Sense::click()).on_hover_text(hover);
 }
 
 /// The cell of a new session: its folder, typed or picked in Windows'
@@ -980,9 +1078,12 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
             ui.colored_label(ALERT, e);
         }
         // room for the prompt under the entries, and the queue's line above it
-        let rows = if w.b_waiting() { 2.0 } else { 1.0 };
-        let below = rows * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y);
+        let row = ui.spacing().interact_size.y;
+        let queue = if w.b_waiting() { row + ui.spacing().item_spacing.y } else { 0.0 };
+        let below = w.prompt_height.max(row) + ui.spacing().item_spacing.y + queue;
         let b_jump = std::mem::take(&mut w.b_jump);
+        // the user's last message in a bubble, where it was drawn: pinned once its top is above the view
+        let mut last_user: Option<(Rect, String)> = None;
         let out = ScrollArea::vertical()
             .id_salt(w.id)
             .max_height((ui.available_height() - below).max(0.0))
@@ -1003,18 +1104,20 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                         && *kind == Kind::User
                         && let Some(parts) = reminders(text)
                     {
-                        for (part, b_reminder) in parts {
+                        for (j, (part, b_reminder)) in parts.into_iter().enumerate() {
                             if b_reminder {
                                 ui.label(RichText::new(part).monospace().weak());
                             } else {
-                                user_bubble(ui, RichText::new(part).color(ui.visuals().strong_text_color()), USER_BUBBLE);
+                                let at = user_message(ui, &part, (w.dropped + i as u64, j), &mut w.whole);
+                                last_user = Some((at, part));
                             }
                         }
                         continue;
                     }
                     let text = match kind {
                         Kind::User if w.b_markdown => {
-                            user_bubble(ui, RichText::new(text).color(ui.visuals().strong_text_color()), USER_BUBBLE);
+                            let at = user_message(ui, text, (w.dropped + i as u64, 0), &mut w.whole);
+                            last_user = Some((at, text.clone()));
                             continue;
                         }
                         Kind::Assistant if w.b_markdown => {
@@ -1059,8 +1162,9 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     let text = if text.is_empty() { "(images)" } else { text };
                     let hint = "Sent: not in the transcript yet";
                     if w.b_markdown {
-                        // fainter than a message the transcript has
-                        user_bubble(ui, RichText::new(text).italics().weak(), USER_BUBBLE.gamma_multiply(0.5)).on_hover_text(hint);
+                        // fainter than a message the transcript has; shrunk, until the transcript has it
+                        let faint = USER_BUBBLE.gamma_multiply(0.5);
+                        user_bubble(ui, RichText::new(text).italics().weak(), faint, false).0.inner.on_hover_text(hint);
                     } else {
                         ui.label(RichText::new(format!("> {text}")).italics().weak()).on_hover_text(hint);
                     }
@@ -1076,6 +1180,12 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     ui.scroll_to_cursor_animation(Some(Align::BOTTOM), ScrollAnimation::none());
                 }
             });
+        // in a view at least twice as tall as its strip: else it hides the whole view
+        let strip = SHRUNK_ROWS as f32 * ui.text_style_height(&TextStyle::Body) + bubble(USER_BUBBLE).total_margin().sum().y;
+        let view = out.inner_rect;
+        if let Some((_, text)) = last_user.filter(|(at, _)| at.top() < view.top() && view.height() >= 2.0 * strip) {
+            pinned(&mut ui, out.inner_rect, &text);
+        }
         // switched as the view reaches or leaves the end, not while it stays there: turned
         // off at the end, it stays off until a scroll comes back to the end
         let b_end = out.state.clamped_offset().y >= out.content_size.y - out.inner_rect.height() - 1.0;
@@ -1400,5 +1510,85 @@ mod tests {
         assert_eq!(w.images.len(), 1);
         assert!(!w.images[0].b_typed);
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_long_message_shows_its_first_rows_until_shown_whole() {
+        let ctx = eframe::egui::Context::default();
+        let long = (1..=10).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
+        let mut got = Vec::new();
+        let mut out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
+            for (text, b_whole) in [("short", false), (long.as_str(), false), (long.as_str(), true)] {
+                let (shown, b_long) = user_bubble(ui, RichText::new(text), USER_BUBBLE, b_whole);
+                got.push((shown.response.rect.height(), b_long));
+            }
+        });
+        // no renderer takes the font atlas it drew: dropping it unhandled panics
+        out.textures_delta.clear();
+        let [(short, b_short_long), (shrunk, b_shrunk_long), (whole, b_whole_long)] = got[..] else {
+            panic!("three bubbles: {got:?}");
+        };
+        // only the long one gets the toggle, shrunk or whole
+        assert_eq!([b_short_long, b_shrunk_long, b_whole_long], [false, true, true]);
+        // 2 rows more than the short one shrunk, 9 whole
+        let row = (shrunk - short) / 2.0;
+        assert!(row > 5.0 && (whole - short - 9.0 * row).abs() < 1.0, "{short} {shrunk} {whole}");
+    }
+
+    fn enter(modifiers: Modifiers) -> Event {
+        Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers }
+    }
+
+    /// One frame of `w`'s prompt, with no snapshot (no session to send to),
+    /// given `events`; returns the height of a row of text.
+    fn prompt_frame(ctx: &eframe::egui::Context, w: &mut Watch, events: Vec<Event>) -> f32 {
+        let mut body = 0.0;
+        let mut out = ctx.run_ui(eframe::egui::RawInput { events, ..Default::default() }, |ui| {
+            body = ui.text_style_height(&TextStyle::Body);
+            prompt(ui, w, None);
+        });
+        out.textures_delta.clear();
+        body
+    }
+
+    #[test]
+    fn enter_sends_and_shift_enter_breaks_the_line() {
+        assert!(sends(&enter(Modifiers::NONE)));
+        // the numpad's Enter comes marked as Shift+Enter
+        assert!(!sends(&enter(Modifiers::SHIFT)));
+        let ctx = eframe::egui::Context::default();
+        let mut w = Watch::new("t".into(), PathBuf::new());
+        w.prompt = "first".into();
+        w.b_focus = true;
+        prompt_frame(&ctx, &mut w, Vec::new());
+        prompt_frame(&ctx, &mut w, vec![enter(Modifiers::SHIFT)]);
+        assert_eq!(w.prompt, "first\n");
+        // Enter adds no line, and the prompt keeps the focus
+        prompt_frame(&ctx, &mut w, vec![Event::Text("second".into()), enter(Modifiers::NONE)]);
+        assert_eq!(w.prompt, "first\nsecond");
+        assert!(w.b_focused);
+    }
+
+    #[test]
+    fn the_prompt_grows_with_its_lines_up_to_its_cap() {
+        let ctx = eframe::egui::Context::default();
+        let mut w = Watch::new("t".into(), PathBuf::new());
+        w.prompt = "one\ntwo".into();
+        let mut body = 0.0;
+        for _ in 0..3 {
+            body = prompt_frame(&ctx, &mut w, Vec::new());
+        }
+        assert!((2.0 * body..3.0 * body).contains(&w.prompt_height), "{} for 2 rows of {body}", w.prompt_height);
+        w.prompt = (1..=12).map(|n| n.to_string()).collect::<Vec<_>>().join("\n");
+        for _ in 0..3 {
+            prompt_frame(&ctx, &mut w, Vec::new());
+        }
+        assert!((w.prompt_height - PROMPT_ROWS * body).abs() < 0.5, "{} for 12 rows of {body}", w.prompt_height);
+        // sent: back to one row
+        w.prompt.clear();
+        for _ in 0..3 {
+            prompt_frame(&ctx, &mut w, Vec::new());
+        }
+        assert!(w.prompt_height < 2.0 * body, "{} for 1 row of {body}", w.prompt_height);
     }
 }

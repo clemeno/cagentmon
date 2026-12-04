@@ -190,7 +190,8 @@ saves no transcript.
 the first one and goes with the last; drag its top edge to resize it. It
 splits in equal cells of a balanced grid (1, 2 side by side, then 2 by 2,
 3 by 2, 3 by 3…), filled row by row from the top-left. Each cell shows the
-user's and the assistant's messages in full, each tool call
+assistant's messages in full, the user's in full or, in Markdown mode, their
+first 3 rows (see below), each tool call
 (`[Bash] Run the tests`) and the first line of its result, from the last
 megabyte of the transcript when it started being followed, then each new
 turn within a second. Its × stops following it; a session or subagent that
@@ -200,10 +201,16 @@ it off, one that comes back to the end turns it on again, and turning it on
 goes to the end. The cell's
 **Markdown** toggle, at the top right and on at first, shows the messages as
 a chat: the user's in blue bubbles at the right (a sent one not in the
-transcript yet fainter), the assistant's in gray bubbles at the left,
-formatted (headings, lists, code blocks), each bubble up to 85% of the
-cell's width, the tool calls and results between them as lines. It shows
-what Claude Code writes in tags like a tool call and its result:
+transcript yet fainter, and shrunk with no ▾), the assistant's in gray
+bubbles at the left, formatted (headings, lists, code blocks), each bubble
+up to 85% of the cell's width, the tool calls and results between them as
+lines. A message of the user's shows its first 3 rows; a longer one has a ▾
+at its left that shows it whole, then a ▴ that shrinks it again. Once the
+top of the user's last message scrolls above the view, a copy of it,
+shrunk, stays pinned at the top of the transcript's view, on a strip that
+takes the clicks of what it hides; not in a view less than twice as tall as
+that strip. Markdown mode also shows what Claude Code writes in tags like a
+tool call and its result:
 
 - the end of a background task (`<task-notification>`): `[task]` and its
   summary, blue when it completed, red when it failed, orange when it was
@@ -254,9 +261,14 @@ turn's next step (Claude Code 2.1.334 writes it there as an attachment, not a
 user line), or as the next turn.
 
 Each cell ends on a prompt, which takes text for an interactive session
-started in a terminal. Enter or **Send** queues its text: whenever the
+started in a terminal. Shift+Enter or the numpad's Enter starts a new line
+in it; it grows to about 8 rows, then scrolls. (egui reads both Enters as
+one key: cagentmon tells them apart with a keyboard hook of its own window's
+thread, which sees no other program's keys. When the hook cannot be set,
+the numpad's Enter sends like the other, and the reason goes to
+`%TEMP%\cagentmon.log`.) Enter or **Send** queues its text: whenever the
 session's file says idle or busy, every queued message goes into its terminal
-as one message, one per line, then Enter. That is at once, while a turn or a
+as one message, each on a new line, then Enter. That is at once, while a turn or a
 compaction runs too: Claude Code holds a message typed then until it can take
 it. While a dialog waits on you in its terminal (a permission, a question),
 where the Enter would answer it, they wait, on a "queued" line above the
@@ -404,12 +416,14 @@ is late or has stopped.
   menu, `src/panel.rs` the side panel.
 - `src/act.rs` does what the menu and the prompts ask outside the window:
   bring a window forward, start Windows Terminal, VS Code or Explorer, run
-  `taskkill`, type into a session's console.
+  `taskkill`, type into a session's console; and it hooks the keys of
+  cagentmon's own UI thread, to tell the numpad's Enter apart.
 - `src/transcript.rs` follows the transcripts in the panel at the bottom,
   reading each one as it grows, with each one's prompt and its queue;
   `src/paste.rs` saves the images pasted into a prompt as PNG files.
-- A panic, or a window that cannot open (no OpenGL), is written to
-  `%TEMP%\cagentmon.log`: the release build has no console.
+- A panic, a window that cannot open (no OpenGL), or a keyboard hook that
+  cannot be set, is written to `%TEMP%\cagentmon.log`: the release build
+  has no console.
 
 ## Build and test
 
