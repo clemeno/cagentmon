@@ -4,7 +4,7 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
-## Unreleased
+## 0.6.0 — 2026-12-04
 
 ### Added
 
