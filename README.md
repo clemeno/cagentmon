@@ -468,6 +468,7 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 | `cagentmon.exe` | the built tool, copied from `target/release/` |
 | `cagentmon.json` | the window's size and place, the transcripts panel's height, the followed transcripts and the toggles, written by the tool (see Usage); not in git |
 | `src/` | Rust source |
+| `tools/dialog-diff.py` | compares a new Claude Code's question dialog with a mapped version's, before adding it to `MAPPED` (`src/ask.rs`): `python -I -X utf8 tools/dialog-diff.py 2.1.334 2.1.336` |
 | `CHANGELOG.md` | what changed in each release |
 | `.github/workflows/release.yml` | builds and drafts a release on a version tag |
 | `LICENSE` | the MIT license |
