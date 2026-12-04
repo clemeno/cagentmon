@@ -825,12 +825,18 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
             .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
             .hint_text(hint);
         let max = PROMPT_ROWS * ui.text_style_height(&TextStyle::Body);
-        // the minimum too: else the row's height, last frame's, caps it, and 64 points at least
-        let field = ScrollArea::vertical()
-            .id_salt(("prompt", w.id))
-            .max_height(max)
-            .min_scrolled_height(max)
-            .show(ui, |ui| ui.add(edit));
+        // the minimum too: else the row's height, last frame's, caps it, and 64 points at least.
+        // Top down: the row's layout, bottom-aligned, would put the field at the bottom of
+        // that minimum, under the cell's edge
+        let field = ui
+            .with_layout(Layout::top_down(Align::Min), |ui| {
+                ScrollArea::vertical()
+                    .id_salt(("prompt", w.id))
+                    .max_height(max)
+                    .min_scrolled_height(max)
+                    .show(ui, |ui| ui.add(edit))
+            })
+            .inner;
         // as egui shrinks it to its text: its output's inner_rect is its size before that
         let height = field.content_size.y.min(field.inner_rect.height());
         // a line more or less: the entries above give or take the room in this frame
@@ -1540,14 +1546,23 @@ mod tests {
     }
 
     /// One frame of `w`'s prompt, with no snapshot (no session to send to),
-    /// given `events`; returns the height of a row of text.
+    /// given `events`; returns the height of a row of text. Its field must
+    /// have the focus (`b_focus` set before the first frame).
     fn prompt_frame(ctx: &eframe::egui::Context, w: &mut Watch, events: Vec<Event>) -> f32 {
         let mut body = 0.0;
+        let mut took = Rect::NOTHING;
+        let mut seen = None;
         let mut out = ctx.run_ui(eframe::egui::RawInput { events, ..Default::default() }, |ui| {
             body = ui.text_style_height(&TextStyle::Body);
             prompt(ui, w, None);
+            took = ui.min_rect();
+            // in this pass: once it ends, egui answers with the pass before
+            seen = ui.ctx().memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id)).map(|r| r.interact_rect);
         });
         out.textures_delta.clear();
+        // the field's visible part in the space the prompt took: past it, a cell clips it away
+        let seen = seen.expect("the prompt's field has the focus");
+        assert!(took.expand(0.5).contains_rect(seen), "the field seen at {seen:?}, out of {took:?}");
         body
     }
 
@@ -1574,6 +1589,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         let mut w = Watch::new("t".into(), PathBuf::new());
         w.prompt = "one\ntwo".into();
+        w.b_focus = true;
         let mut body = 0.0;
         for _ in 0..3 {
             body = prompt_frame(&ctx, &mut w, Vec::new());
