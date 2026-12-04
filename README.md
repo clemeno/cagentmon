@@ -205,9 +205,10 @@ transcript yet fainter, and shrunk with no ▾), the assistant's in gray
 bubbles at the left, formatted (headings, lists, code blocks), each bubble
 up to 85% of the cell's width, the tool calls and results between them as
 lines. A message of the user's shows its first 3 rows; a longer one has a ▾
-at its left that shows it whole, then a ▴ that shrinks it again. Once the
-top of the user's last message scrolls above the view, a copy of it,
-shrunk, stays pinned at the top of the transcript's view, on a strip that
+at its left that shows it whole, then a ▴ that shrinks it again. The last
+of the user's messages whose top is scrolled above the view, whether later
+ones are in the view or not, shows as a shrunk copy pinned at the top of
+the transcript's view, on a strip that
 takes the clicks of what it hides; not in a view less than twice as tall as
 that strip. Markdown mode also shows what Claude Code writes in tags like a
 tool call and its result:

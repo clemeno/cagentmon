@@ -9,8 +9,9 @@ written in the release commit itself, the one the tag points at.
 ### Added
 
 - In Markdown mode, a shrunk message of the user's has a ▾ at its left that shows it whole, then
-  a ▴ that shrinks it again. Once the top of the user's last message scrolls above the view, a
-  shrunk copy of it stays pinned at the top of the transcript's view.
+  a ▴ that shrinks it again. The last of the user's messages whose top is scrolled above the
+  view, whether later ones are in the view or not, shows as a shrunk copy pinned at the top of
+  the transcript's view.
 - The prompt takes several lines: Shift+Enter or the numpad's Enter starts a new line, Enter
   still sends. It grows to about 8 rows, then scrolls.
 

@@ -924,7 +924,7 @@ fn user_message(ui: &mut Ui, text: &str, n: (u64, usize), whole: &mut HashSet<(u
     at
 }
 
-/// The user's last message `text`, shrunk, pinned at the top of `view` on a
+/// The user's last message above `view`, `text`, shrunk, pinned at its top on a
 /// strip that hides the entries scrolled under it and takes their clicks.
 fn pinned(ui: &mut Ui, view: Rect, text: &str) {
     let mut ui = ui.new_child(UiBuilder::new().max_rect(view).layout(Layout::top_down(Align::Min)));
@@ -937,7 +937,7 @@ fn pinned(ui: &mut Ui, view: Rect, text: &str) {
     ui.painter().set(strip, Shape::rect_filled(rect, 0.0, ui.visuals().panel_fill));
     ui.painter().hline(rect.x_range(), bottom, ui.visuals().widgets.noninteractive.bg_stroke);
     // over the entries' widgets under it: a click there would toggle a message or answer a question
-    let hover = "Your last message, pinned while its top is scrolled above the view";
+    let hover = "Your last message whose top is scrolled above the view";
     ui.interact(rect, ui.scope_id().with("pinned"), Sense::click()).on_hover_text(hover);
 }
 
@@ -1088,14 +1088,19 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         let queue = if w.b_waiting() { row + ui.spacing().item_spacing.y } else { 0.0 };
         let below = w.prompt_height.max(row) + ui.spacing().item_spacing.y + queue;
         let b_jump = std::mem::take(&mut w.b_jump);
-        // the user's last message in a bubble, where it was drawn: pinned once its top is above the view
-        let mut last_user: Option<(Rect, String)> = None;
+        // the user's last message in a bubble whose top is above the view, pinned at the view's top,
+        // whether later ones are in the view or not: what was asked before what is in sight
+        let mut last_user: Option<String> = None;
         let out = ScrollArea::vertical()
             .id_salt(w.id)
             .max_height((ui.available_height() - below).max(0.0))
             .stick_to_bottom(w.b_autoscroll)
             .auto_shrink([false, false])
             .show(&mut ui, |ui| {
+                // the view's top, the content being clipped to the view; a point higher, as egui
+                // rounds the content to pixels, not the view: else a first bubble in full view,
+                // a fraction above, is pinned over itself
+                let top = ui.clip_rect().top() - 1.0;
                 for (i, (kind, text)) in w.entries.iter().enumerate() {
                     if w.b_markdown
                         && *kind == Kind::User
@@ -1115,7 +1120,9 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                                 ui.label(RichText::new(part).monospace().weak());
                             } else {
                                 let at = user_message(ui, &part, (w.dropped + i as u64, j), &mut w.whole);
-                                last_user = Some((at, part));
+                                if at.top() < top {
+                                    last_user = Some(part);
+                                }
                             }
                         }
                         continue;
@@ -1123,7 +1130,9 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     let text = match kind {
                         Kind::User if w.b_markdown => {
                             let at = user_message(ui, text, (w.dropped + i as u64, 0), &mut w.whole);
-                            last_user = Some((at, text.clone()));
+                            if at.top() < top {
+                                last_user = Some(text.clone());
+                            }
                             continue;
                         }
                         Kind::Assistant if w.b_markdown => {
@@ -1188,8 +1197,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
             });
         // in a view at least twice as tall as its strip: else it hides the whole view
         let strip = SHRUNK_ROWS as f32 * ui.text_style_height(&TextStyle::Body) + bubble(USER_BUBBLE).total_margin().sum().y;
-        let view = out.inner_rect;
-        if let Some((_, text)) = last_user.filter(|(at, _)| at.top() < view.top() && view.height() >= 2.0 * strip) {
+        if let Some(text) = last_user.filter(|_| out.inner_rect.height() >= 2.0 * strip) {
             pinned(&mut ui, out.inner_rect, &text);
         }
         // switched as the view reaches or leaves the end, not while it stays there: turned
