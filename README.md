@@ -337,7 +337,8 @@ hooks. It saves the question as
 so the dialog opens as before; a failure shows in the session and the
 question goes on. cagentmon deletes a copy once a followed transcript shows
 its answer; the copies of questions answered while their transcript was not
-followed stay there. The entry:
+followed stay there. The entry, its path unquoted so that the line parses in
+Git Bash and in PowerShell, which Claude Code runs when it finds no Git Bash:
 
 ```json
 "hooks": {
@@ -345,7 +346,7 @@ followed stay there. The entry:
     {
       "matcher": "AskUserQuestion",
       "hooks": [
-        { "type": "command", "command": "\"C:/tools/cagentmon/cagentmon.exe\" --asked", "timeout": 5 }
+        { "type": "command", "command": "C:/tools/cagentmon/cagentmon.exe --asked", "timeout": 5 }
       ]
     }
   ]
