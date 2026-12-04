@@ -4,6 +4,18 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
+## Unreleased
+
+### Changed
+
+- Submit answers types a question's answers on Claude Code 2.1.336 too.
+
+### Fixed
+
+- The `--asked` hook's line in the README parses in PowerShell too, which Claude Code runs when
+  it finds no Git Bash: its path is no longer quoted. Unquote it in your own
+  `~/.claude/settings.json` entry.
+
 ## 0.6.0 — 2026-12-04
 
 ### Added

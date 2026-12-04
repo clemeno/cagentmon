@@ -16,9 +16,9 @@ use crate::act::{self, Key};
 use crate::claude::{Session, WAITING_QUESTION};
 
 /// The Claude Code versions whose question dialog takes the keys of `keys`.
-/// shortcut: mapped from 2.1.332's code, 2.1.334 checked against it and live;
-/// map a new version's dialog before adding it.
-const MAPPED: [&str; 2] = ["2.1.332", "2.1.334"];
+/// shortcut: mapped from 2.1.332's code; 2.1.334 checked against it, 2.1.336
+/// against 2.1.334, each live too; map a new version's dialog before adding it.
+const MAPPED: [&str; 3] = ["2.1.332", "2.1.334", "2.1.336"];
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 
 /// One question of the dialog.

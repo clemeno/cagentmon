@@ -321,7 +321,7 @@ It answers a session started in a terminal, while its session file says it
 waits on the question (`waitingFor` "input needed", not a permission
 prompt) and the hook saved that question as the wait began (other dialogs,
 an MCP server's form, say "input needed" too), and only on Claude Code
-2.1.332 and 2.1.334, whose dialog cagentmon follows key
+2.1.332, 2.1.334 and 2.1.336, whose dialog cagentmon follows key
 by key: on another version, or for a question whose options have previews
 (another dialog), the cell shows the question and says to answer it in the
 terminal. The keys start from the dialog as it opened: once you have moved
@@ -337,8 +337,9 @@ hooks. It saves the question as
 so the dialog opens as before; a failure shows in the session and the
 question goes on. cagentmon deletes a copy once a followed transcript shows
 its answer; the copies of questions answered while their transcript was not
-followed stay there. The entry, its path unquoted so that the line parses in
-Git Bash and in PowerShell, which Claude Code runs when it finds no Git Bash:
+followed stay there. The entry, its path unquoted (a path without spaces) so
+that the line parses in Git Bash and in PowerShell, which Claude Code runs when
+it finds no Git Bash:
 
 ```json
 "hooks": {
