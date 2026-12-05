@@ -27,6 +27,23 @@ under the same git identity as cmote.
 - The claude-hud status line plugin, for the plan's quotas only (see How it
   works).
 
+## Install
+
+From a clone, in PowerShell 7, with Rust (see Build and test) and Claude Code
+installed:
+
+```powershell
+./install.ps1
+```
+
+It builds and deploys `cagentmon.exe`, installs claude-hud when it is
+missing, adds the question hook (see The graph) to
+`~/.claude/settings.json` (keeping the previous file as `settings.json.bak`),
+adds a Start menu shortcut, and warns when the installed Claude Code is
+not one that Submit answers maps. Rerun it after a `git pull` or a Claude Code
+update: it leaves whatever is already in place as it is. After a first
+install of claude-hud, run `/hud` in a session, as the script says.
+
 ## Usage
 
 ```sh
@@ -470,6 +487,7 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 |---|---|
 | `cagentmon.exe` | the built tool, copied from `target/release/` by `build-prod.ps1` |
 | `cagentmon.old.exe` | the exe that `build-prod.ps1` replaced, which may still be running; not in git |
+| `install.ps1` | installs cagentmon and its Claude Code integration, safe to rerun (see Install) |
 | `build-debug.ps1`, `build-prod.ps1` | build the debug exe, or build the release exe and deploy it (see Build and test) |
 | `cagentmon.json` | the window's size and place, the transcripts panel's height, the followed transcripts and the toggles, written by the tool (see Usage); not in git |
 | `src/` | Rust source |
