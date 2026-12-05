@@ -439,13 +439,16 @@ Prerequisites:
   Studio Build Tools with the "Desktop development with C++" workload. rustup's
   installer offers to install them.
 
-```sh
+```powershell
 cd C:/tools/cagentmon
 cargo test
-cargo build --release && cp target/release/cagentmon.exe .
+./build-debug.ps1   # target/debug/cagentmon.exe
+./build-prod.ps1    # target/release/cagentmon.exe, deployed as ./cagentmon.exe
 ```
 
-Close cagentmon before the copy: Windows locks a running exe.
+`build-prod.ps1` deploys even while cagentmon runs: Windows locks a running
+exe but lets it be renamed, so the running one becomes `cagentmon.old.exe`.
+Both scripts work from any folder.
 
 ## Release
 
@@ -465,7 +468,9 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 
 | Path | What it is |
 |---|---|
-| `cagentmon.exe` | the built tool, copied from `target/release/` |
+| `cagentmon.exe` | the built tool, copied from `target/release/` by `build-prod.ps1` |
+| `cagentmon.old.exe` | the exe that `build-prod.ps1` replaced, which may still be running; not in git |
+| `build-debug.ps1`, `build-prod.ps1` | build the debug exe, or build the release exe and deploy it (see Build and test) |
 | `cagentmon.json` | the window's size and place, the transcripts panel's height, the followed transcripts and the toggles, written by the tool (see Usage); not in git |
 | `src/` | Rust source |
 | `tools/dialog-diff.py` | compares a new Claude Code's question dialog with a mapped version's, before adding it to `MAPPED` (`src/ask.rs`): `python -I -X utf8 tools/dialog-diff.py 2.1.334 2.1.336` |
