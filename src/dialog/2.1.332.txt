@@ -1,0 +1,1129 @@
+===== question
+function _(_){
+let _=_(93),{
+wouldTakeAnswer:_,question:_,questions:_,currentQuestionIndex:_,answers:_,questionStates:_,hideSubmitTab:_,hideOtherRow:_,planFilePath:_,minContentWidth:_,onUpdateQuestionState:_,onAnswer:_,onTextInputFocus:_,onCancel:_,onSubmit:_,onTabPrev:_,onTabNext:_,onRespondToClaude:_,canPasteImage:_,onImagePaste:_,pastedContents:_,onRemoveImage:_}
+=_,_=_===void 0?!1:_,_=_===void 0?!1:_,_=_(_)==="plan",_=_(),[_,_]=_(!1),[_,_]=_(!1),_=_(),[_,_]=_(null),_=_?.takesEscape??!1,_;
+if(_[#]===_){
+let _=_();
+_=_?_(_):null;
+_[#]=_}
+else _=_[#];
+let _=_,[_,_]=_(null);
+if(_!==null&&_!==_.key)_(null);
+let _;
+if(_[#]!==_||_[#]!==_.key)_=(_)=>{
+_(_.key);
+let _=_==="__other__";
+_(_),_(_)}
+,_[#]=_,_[#]=_.key,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]===_)_=()=>{
+_(!0)}
+,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]===_)_=()=>{
+_(!1)}
+,_[#]=_;
+else _=_[#];
+let _=_,_=_(!_),_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=(_)=>{
+if(_||!_||!_(_,_)){
+return}
+_.preventDefault(),_(_),_(!1)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_.options.length+(_?1:2),_=_||_.multiSelect,_=_||_,_=_("select:accept",_),_=_("select:cancel",_);
+const _=_("select:previous",_),_=_("select:next",_);
+let _;
+if(_[#]!==_||_[#]!==_)_=[_,_],_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_(),_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=(_)=>{
+if(!_){
+if(!_&&!_&&_(_(_))===String(_))_.preventDefault(),_();
+return}
+if(_.key==="up"||_.ctrl&&_.key==="p"){
+_.preventDefault(),_();
+return}
+if(_.key==="return"||_(_(_))===String(_)){
+_.preventDefault(),_();
+return}
+if(_.key==="escape")_.preventDefault(),_()}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_.options.map(_),_=_.key,_=_[_],_=_(null),_=_(null),_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_.multiSelect||_[#]!==_?.selectedValue||_[#]!==_)_=(_)=>{
+_(_,{
+textInputValue:_}
+,_.multiSelect??!1);
+let _=_?.selectedValue;
+let _=_===void 0&&_.current===_;
+if(_!=="__other__"&&!_){
+return}
+if(_.trim()){
+if(!_)_(_,{
+selectedValue:"__other__"}
+,!1),_(_,"__other__",_,!1)}
+else if(Object.values(_??{
+}
+).some(_))_(_,{
+selectedValue:"__other__"}
+,!1),_(_,"__other__",void 0,!1);
+else if(!_)_.current=_}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_.multiSelect,_[#]=_?.selectedValue,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_)_=async(_,_)=>{
+if(!_()){
+return}
+let _=await _(_);
+if(_(!0),_.content!==null&&_.content!==_){
+if(!_()){
+return}
+_(_.content),_(_.content)}
+}
+,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_;
+const _=_.multiSelect?"Type something":"Type something.",_=_?.textInputValue??"";
+let _;
+if(_[#]!==_||_[#]!==_)_=_?{
+takesEscape:_,onStateChange:_}
+:void 0,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_)_=(_)=>{
+if(!_()){
+return!1}
+_.current={
+question:_,value:_}
+,_(_)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_={
+type:"input",value:"__other__",label:"Other",placeholder:_,initialValue:_,takesPasteFromOtherRows:!0,vimEditing:_,onChange:_}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_.multiSelect)_=_&&!_.multiSelect?[{
+type:"text",value:"__chat__",label:"Chat about this"}
+]:[],_[#]=_,_[#]=_.multiSelect,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_)_=_?[]:[_],_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=[..._,..._,..._];
+if(!_.multiSelect&&_.options.some(_)&&!_){
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+wouldTakeAnswer:_,question:_,questions:_,currentQuestionIndex:_,answers:_,questionStates:_,hideSubmitTab:_,minContentWidth:_,onUpdateQuestionState:_,onAnswer:_,onTextInputFocus:_,onCancel:_,onTabPrev:_,onTabNext:_,onRespondToClaude:_}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+return _}
+let _;
+if(_[#]!==_||_[#]!==_)_=_&&_&&_(_,{
+compact:!0,children:[_(_,{
+}
+),_(_,{
+children:["Planning: ",_(_,{
+filePath:_}
+)]}
+)]}
+),_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]===_)_=_(_,{
+}
+),_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+questions:_,currentQuestionIndex:_,answers:_,hideSubmitTab:_}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_.displayBody||_[#]!==_.displayQuestion.text)_=_.displayBody.length===0?_(_,{
+title:_.displayQuestion.text}
+):_(_,{
+compact:!0,children:[_(_,{
+title:_.displayQuestion.text}
+),_(_,{
+runs:_.displayBody}
+)]}
+),_[#]=_.displayBody,_[#]=_.displayQuestion.text,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_.displayQuestion.needsGutter||_[#]!==_)_=_(_,{
+multiline:_.displayQuestion.needsGutter,children:_}
+),_[#]=_.displayQuestion.needsGutter,_[#]=_,_[#]=_;
+else _=_[#];
+const _=_(_,{
+marginTop:1,children:_.multiSelect?_(_,{
+options:_,defaultValue:_[_.key]?.selectedValue,onChange:(_)=>{
+if(!_()){
+return!1}
+_(_,{
+selectedValue:_}
+,!0);
+let _=_.includes("__other__")?_.current?.question===_?_.current.value:_[_]?.textInputValue:void 0;
+let _=_.filter(_).concat(_?[_]:[]);
+_(_,_,void 0,!1)}
+,onFocus:_,onCancel:_,submitButtonText:_===_.length-1?"Submit":"Next",onSubmit:()=>{
+if(!_()){
+return}
+_()}
+,onDownFromLastItem:_,isDisabled:_,onOpenEditor:_,canPasteImage:_,onImagePaste:_,pastedContents:_,onRemoveImage:_}
+,_.key):_(_,{
+options:_,selectedValue:_[_.key]?.selectedValue??_,defaultFocusValue:_===null?_.options.find((_)=>_.value===_?.selectedValue)?.value:void 0,onChange:(_)=>{
+if(!_()){
+return!1}
+if(_==="__chat__"){
+_();
+return}
+_(_,{
+selectedValue:_}
+,!1);
+let _=_==="__other__"?_[_]?.textInputValue:void 0;
+_(_,_,_)}
+,onFocus:_,onCancel:_,onDownFromLastItem:_,isDisabled:_,layout:"compact-vertical",onOpenEditor:_,canPasteImage:_,onImagePaste:_,pastedContents:_,onRemoveImage:_}
+,_.key)}
+);
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=!_&&_(_,{
+children:[_(_,{
+compact:!0,children:[_(_,{
+}
+),_(_,{
+children:[_?_(_,{
+children:_.pointer}
+):_(_,{
+children:" "}
+),_(_,{
+children:[_,". Chat about this"]}
+)]}
+)]}
+),_(_,{
+marginTop:1,children:_(_,{
+children:_(_,{
+children:[_&&_.mode!=="NORMAL"&&_(_,{
+children:["-- ",_.mode," --"]}
+),_(_,{
+chord:_,action:"select"}
+),_.length===1?_(_,{
+chord:_,action:"navigate"}
+):"Tab/Arrow keys to navigate",_&&_&&_(_,{
+action:"chat:externalEditor",context:"Chat",fallback:"ctrl+g",description:`edit in ${_}`}
+),!_&&_(_,{
+chord:_,action:"cancel"}
+)]}
+)}
+)}
+)]}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+return _(_,{
+onKeyDown:_,onPaste:_,children:[_,_,_(_,{
+compact:!0,children:[_,_,_(_,{
+compact:!0,children:[_,_]}
+)]}
+)]}
+)}
+
+===== questions
+function _(_){
+let _=_(149),{
+payload:_,asked:_,answer:_,wouldTakeAnswer:_,highlight:_,afkTimeoutMs:_,state:_}
+=_,_=_.metadataSource,[_]=_(),{
+_:_,rows:_}
+=_(),_;
+if(_[#]!==_.isEngineConfirm||_[#]!==_.questions)_=_(_.questions,_.isEngineConfirm),_[#]=_.isEngineConfirm,_[#]=_.questions,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_.isEngineConfirm||_[#]!==_.questions||_[#]!==_)_=_===_.questions?_:_(_,_.isEngineConfirm),_[#]=_,_[#]=_.isEngineConfirm,_[#]=_.questions,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_){
+_=_;
+for(const _ of _){
+for(const _ of _.options){
+if(_.preview?.kind!=="full"){
+continue}
+let _=_(_.preview.markdown,_,_);
+for(const _ of _.split(`
+`))_=Math.max(_,_(_))}
+}
+_[#]=_,_[#]=_,_[#]=_,_[#]=_}
+else _=_[#];
+let _=_,_;
+if(_[#]===_)_={
+}
+,_[#]=_;
+else _=_[#];
+let[_,_]=_(_),_=_(),_;
+if(_[#]!==_||_[#]!==_||_[#]!==_)_=function _(_,_,_){
+if(!_()){
+return}
+let _=_(void 0,_[_]);
+let _={
+_:_,type:"image",content:_,mediaType:_?.mediaType||"image/png",filename:_?.filename||"Pasted image",dimensions:_?.dimensions}
+;
+let _=_(_,"storedImagePaths");
+_(_,_),_(_,_),_((_)=>({
+..._,[_]:{
+..._[_]??{
+}
+,[_]:_}
+}
+))}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_)_=(_,_)=>{
+if(!_()){
+return!1}
+_((_)=>{
+let _={
+..._[_]??{
+}
+}
+;
+return delete _[_],{
+..._,[_]:_}
+}
+)}
+,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_)_=Object.values(_).flatMap(_).filter(_),_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_(_),_=_(),_;
+if(_[#]!==_)_=_(_),_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_==="plan",_;
+if(_[#]!==_)_=_?_():void 0,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,{
+currentQuestionIndex:_,answers:_,questionStates:_,isInTextInput:_,nextQuestion:_,prevQuestion:_,updateQuestionState:_,setAnswer:_,setTextInputMode:_}
+=_,_;
+if(_[#]!==_)_=()=>Object.values(_).map(_),_[#]=_,_[#]=_;
+else _=_[#];
+let _=_(_),_;
+if(_[#]!==_)_=()=>_(()=>_()),_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]===_)_=[],_[#]=_;
+else _=_[#];
+_(_,_),_("ask-user-question-text-input",_);
+let _=_<(_?.length||0)?_?.[_]:null,_=_===(_?.length||0),_;
+if(_[#]!==_||_[#]!==_)_=_?.every((_)=>!!_(_,_.key))??!1,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_.length===1&&!_[#]?.multiSelect,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_.length)_=()=>{
+if(_({
+behavior:"deny"}
+)===!1){
+return}
+if(_)_("tengu_ask_user_question_rejected",{
+questionCount:_.length,isInPlanMode:_}
+)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_.length,_[#]=_;
+else _=_[#];
+let _=_,_=_(),_=_(),_=_(!1),_=_("user"),_=_(null),_;
+if(_[#]===_)_=function _(_){
+if(_.current&&(_==="afk"||_.current!=="afk")){
+return!1}
+return _.current=!0,_.current=_,!0}
+,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=async()=>{
+if(!_()){
+return}
+if(!_("user")){
+return}
+let _=await _({
+questions:_,asked:_,answers:_,questionStates:_,imageAttachments:_,imageLimits:_,isScreenReader:_}
+).catch((_)=>{
+_.current=!1,_("ask_user_question_answer","respond_build_failed"),_(_)}
+);
+if(_===void 0){
+return}
+if(_(_)===!1){
+_.current=!1;
+return}
+if(_)_("tengu_ask_user_question_respond_to_claude",{
+questionCount:_.length,isInPlanMode:_}
+)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_)_=(_,_)=>{
+let _=_(_,(_)=>!_(_,_.key));
+if(_===0){
+return}
+_("tengu_ask_user_question_skipped",{
+skippedCount:_,questionCount:_.length,reason:_(_),isInPlanMode:_}
+)}
+,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_.input||_[#]!==_||_[#]!==_)_=async(_)=>{
+let _=await _({
+questions:_,answersToSubmit:_,questionStates:_,input:_.input,imageAttachments:_,imageLimits:_,isScreenReader:_}
+).catch(_);
+if(_(_)===!1){
+return!1}
+if(_)_("tengu_ask_user_question_accepted",{
+questionCount:_.length,answerCount:Object.keys(_).length,isInPlanMode:_}
+);
+if(_(_,"user_submit"),_(_,(_)=>!_(_,_.key))===0)_("ask_user_question_answer",{
+questionCount:_.length}
+);
+else _("ask_user_question_answer","user_skipped_questions",{
+questionCount:_.length}
+);
+return!0}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_.input,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=(_,_,_,_)=>{
+let _=_===void 0?!0:_;
+let _=Array.isArray(_);
+let _=Object.values(_[_]??{
+}
+).some(_);
+let _=_.find((_)=>_.key===_);
+let _=(_)=>_!==void 0?_(_,_):_;
+let _;
+if(_)_=_(_.map(_));
+else if(_)_=_?`${_} (Image attached)`:_;
+else if(_==="__other__")_=_?"(Image attached)":_;
+else _=_(_);
+let _=_.length===1;
+if(!_&&_&&_){
+let _={
+..._,[_]:_}
+;
+if(!_("user")){
+let _=_.current;
+if(_?.question!==_||_.answer!==_)_(_,{
+selectedValue:void 0}
+,!1);
+return}
+_.current={
+question:_,answer:_}
+,_(_).catch(_).then((_)=>{
+if(!_)_.current=!1,_.current=null,_(_,{
+selectedValue:void 0}
+,!1)}
+).catch(_);
+return}
+_(_,_,_)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=function _(_){
+if(_==="cancel"){
+_();
+return}
+if(_==="submit"){
+if(!_()){
+return}
+if(!_("user")){
+return}
+_(_).then((_)=>{
+if(!_)_.current=!1}
+).catch((_)=>{
+_(_),_.current=!1}
+)}
+}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_?(_?.length||1)-1:_?.length||0,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_)_=()=>{
+if(_>0&&_())_()}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=()=>{
+if(_<_&&_())_()}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_)_={
+"tabs:previous":_,"tabs:next":_}
+,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+const _=!(_&&!_);
+let _;
+if(_[#]!==_)_={
+context:"Tabs",isActive:_}
+,_[#]=_,_[#]=_;
+else _=_[#];
+_(_,_);
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_.hasExternalRacer)_=!_&&!_.hasExternalRacer&&!_()&&(_!==null||_.CLAUDE_AFK_TIMEOUT_MS!==void 0),_[#]=_,_[#]=_,_[#]=_.hasExternalRacer,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_.input||_[#]!==_||_[#]!==_||_[#]!==_)_=(_)=>{
+if(!_()){
+return!1}
+if(!_("afk")){
+return!1}
+let _=Date.now();
+_({
+questions:_,answersToSubmit:_,questionStates:_,input:_.input,imageAttachments:_,imageLimits:_,afkTimeoutMs:_,isScreenReader:_}
+).catch((_)=>{
+if(_.current==="afk")_.current=!1;
+throw _("ask_user_question_answer","afk_build_failed"),_}
+).then((_)=>{
+if(_.current!=="afk"){
+return}
+if(_(),_()>=_||_()===!0){
+_.current=!1;
+return}
+if(_(_)===!1){
+_.current=!1;
+return}
+_("tengu_ask_user_question_afk_auto_advance",{
+timeoutMs:_,questionCount:_.length,hadPartialAnswers:Object.keys(_).length>0,isInPlanMode:_}
+),_(_,"afk_timeout"),_("ask_user_question_answer","afk_timeout",{
+questionCount:_.length,hadPartialAnswers:Object.keys(_).length>0}
+)}
+).catch(_)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_.input,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_.requestId)_=_(_,{
+toolUseId:_.requestId}
+),_[#]=_.requestId,_[#]=_;
+else _=_[#];
+let _=_;
+const _=_&&_,_=Math.max(0,_-1);
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_.isEngineConfirm||_[#]!==_.metadataSource||_[#]!==_.permissionResult||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_?_(_,{
+wouldTakeAnswer:_,question:_,questions:_,currentQuestionIndex:_,answers:_,questionStates:_,hideSubmitTab:_,hideOtherRow:_.isEngineConfirm&&_.metadataSource===_,minContentWidth:_,planFilePath:_,onUpdateQuestionState:_,onAnswer:_,onTextInputFocus:_,onCancel:_,onSubmit:_,onTabPrev:_,onTabNext:_,onRespondToClaude:_,canPasteImage:_,onImagePaste:(_,_)=>_(_.key,_,_),pastedContents:_[_.key]??{
+}
+,onRemoveImage:(_)=>_(_.key,_)}
+):_?_(_,{
+questions:_,currentQuestionIndex:_,answers:_,allQuestionsAnswered:_,permissionResult:_.permissionResult,onFinalResponse:_}
+):null,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_.isEngineConfirm,_[#]=_.metadataSource,_[#]=_.permissionResult,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_)_=_?_(_,{
+enabled:!0,timeoutMs:_??void 0,onTimeout:_}
+):null,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+const _=!_&&_;
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+maxRows:_,children:[_,_,_]}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+_:_,flexDirection:"column",children:[_,_]}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+return _}
+
+===== review
+function _(_){
+let _=_(23),{
+questions:_,currentQuestionIndex:_,answers:_,allQuestionsAnswered:_,permissionResult:_,onFinalResponse:_}
+=_,_;
+if(_[#]===_)_=_(_,{
+}
+),_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+questions:_,currentQuestionIndex:_,answers:_}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]===_)_=_(_,{
+title:"Review your answers"}
+),_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_)_=!_&&_(_,{
+marginBottom:1,children:_(_,{
+status:"warning",children:"Some questions are unanswered"}
+)}
+),_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_)_=Object.keys(_).length>0&&_(_,{
+flexDirection:"column",marginBottom:1,children:_.filter((_)=>_(_,_?.key)).map((_)=>{
+let _=_(_,_?.key);
+return _(_,{
+flexDirection:"column",marginLeft:1,children:[_(_,{
+multiline:_?.displayQuestion.needsGutter??!1,children:_(_,{
+children:_?.displayQuestion.text||"Question"}
+)}
+),_(_,{
+children:_(_,{
+children:[_.arrowRight," ",_]}
+)}
+)]}
+,_?.key||"answer")}
+)}
+),_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_)_=_(_,{
+permissionResult:_,toolType:"tool"}
+),_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_)_=_(_,{
+children:_(_,{
+confirmLabel:"Submit answers",cancelLabel:"Cancel",onConfirm:()=>_("submit"),onCancel:()=>_("cancel")}
+)}
+),_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+flexDirection:"column",marginTop:1,children:[_,_,_,_]}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_)_=_(_,{
+flexDirection:"column",marginTop:1,children:[_,_(_,{
+flexDirection:"column",borderTop:!0,borderColor:"inactive",paddingTop:0,children:[_,_,_]}
+)]}
+),_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+return _}
+
+===== select input
+({
+isDisabled:_=!1,jumpsGoToNo:_=!1,pagesAsPicker:_,disablePrintableKeybindings:_=!1,declineValue:_,holdsUpAfterText:_,stopsAtLastRow:_=!1,disableSelection:_=!1,state:_,options:_,holdsFirstRow:_=!1,onUpFromFirstItem:_=_?_.focusPreviousOption:void 0,onDownFromLastItem:_,onInputModeToggle:_,inputValues:_,imagesSelected:_=!1,onEnterImageSelection:_,onExitImageSelection:_,hasInkFocus:_=!0}
+)=>{
+let{
+focusDirection:_}
+=_(),_=_();
+_("select",!!_.onCancel);
+let _=_(()=>_.find((_)=>_.value===_.focusedValue)?.type==="input",[_,_.focusedValue]),_=_.visibleToIndex-_.visibleFromIndex<_.length,_=_?_:void 0,_=_(()=>{
+let _={
+}
+;
+if(!_){
+if(_["select:next"]=()=>{
+let _=_.at(-1);
+if(_&&_.getFocusedValue()===_.value){
+if(_){
+_();
+return}
+if(_("down"))return}
+_.focusNextOption()}
+,_["select:previous"]=()=>{
+let _=_[#];
+if(_&&_.getFocusedValue()===_.value){
+if(_){
+_();
+return}
+if(_("up"))return}
+_.focusPreviousOption()}
+,_["select:first"]=()=>{
+_.focusOption(_??_[#]?.value)}
+,_["select:last"]=()=>{
+if(!_(_,_,_))_.focusOption(_??_.at(-1)?.value)}
+,_&&_)_["select:pageDown"]=_.focusNextPage,_["select:pageUp"]=_.focusPreviousPage;
+_["select:accept"]=()=>{
+if(_===!0)return;
+let _=_.getFocusedValue();
+if(_===void 0)return;
+let _=_.find((_)=>_.value===_);
+if(_?.disabled===!0)return;
+if(_?.type==="input")return;
+_.selectFocusedOption?.(),_.onChange?.(_)}
+}
+if(_.onCancel)_["select:cancel"]=()=>{
+let _=_.getFocusedValue(),_=_.find((_)=>_.value===_);
+if(_?.type==="input"&&_.vimEditing?.takesEscape&&_(_?.singleKeyEvent()??null))return!1;
+_.onCancel()}
+;
+return _}
+,[_,_,_,_,_,_,_,_,_,_,_,_]);
+_(_,{
+context:"Select",isActive:!_&&_}
+);
+let _=_();
+return{
+handleKeyDown:(_)=>{
+if(_)return;
+let _=_(_(_)),_=_.getFocusedValue(),_=_.find((_)=>_.value===_)?.type==="input";
+if(_&&_!==void 0&&!_&&_(_)){
+_.focusOption(_,_?1/0:0);
+return}
+if(_(_))return;
+if(_.key==="tab"){
+if(_.preventDefault(),_&&_!==void 0)_(_);
+return}
+if(_){
+if(_){
+if(_.key==="up")_.preventDefault(),_?.();
+return}
+if(_.key==="down"&&_?.()){
+_.stopImmediatePropagation();
+return}
+}
+let _=_.key==="down"||_.ctrl&&_.key==="n",_=_.key==="up"||_.ctrl&&_.key==="p";
+if((_||_)&&(_||_)){
+let _=_?_:_;
+if(_&&_===_.at(_?-1:0)?.value)_();
+else if(_)_.focusNextOption();
+else _.focusPreviousOption();
+_.stopImmediatePropagation();
+return}
+if(_)return;
+if(_!==void 0&&/^page(_|down)_/.test(_.key)){
+_.preventDefault(),_.focusOption(_);
+return}
+if(_.key==="pagedown"&&(!_||_)){
+if(_.preventDefault(),!_(_,_,_))_.focusNextPage();
+return}
+if(_.key==="pageup"&&(!_||_)){
+_.preventDefault(),_.focusPreviousPage();
+return}
+if(_!==!0){
+if(_!=="numeric"&&/^[0-9]_/.test(_)){
+_.preventDefault();
+let _=_.options.filter((_)=>_.marker===void 0),_=parseInt(_)-1;
+if(_>=0&&_<_.length){
+let _=_[_];
+if(_.disabled===!0)return;
+if(_.type==="input"&&!_?.get(_.value)?.trim()&&!_.allowEmptySubmitToCancel)_.focusOption(_.value);
+else _.onChange?.(_.value)}
+else if(_>=_.length&&_&&_!==void 0&&_!==_)_.focusOption(_,_.findIndex((_)=>_.value===_)+1)}
+}
+}
+}
+}
+
+===== multi-select state
+function _(_){
+let _=_(108),{
+options:_,defaultValue:_,onChange:_,onSubmit:_,onFocus:_,onCancel:_,isDisabled:_,submitButtonText:_,refuseInput:_,onOpenEditor:_}
+=_,_;
+if(_[#]!==_)_=_===void 0?[]:_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_===void 0?!1:_,[_,_,_]=_(),[_,_]=_(null),_;
+if(_[#]===_)_=_(),_[#]=_;
+else _=_[#];
+let _=_,[_,_,_]=_(null),[_,_,_]=_(null),_;
+if(_[#]!==_)_=_.map(_).join("\x00"),_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,[_,_]=_(_);
+if(_!==_)_(_),_(_),_(_),_(_);
+let _;
+if(_[#]!==_||_[#]!==_)_=()=>new _(_.flatMap((_,_)=>!_.disabled&&_.includes(_.value)?[_]:[])),_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,[_,_]=_(null),_=_(!1),_=_(!1),_;
+if(_[#]!==_||_[#]!==_)_=()=>{
+if(_!==null){
+let _=[..._];
+_(null),_.current=!1,_?.(_)}
+}
+,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_)_=[_],_[#]=_,_[#]=_;
+else _=_[#];
+_(_,_);
+let[_,_,_]=_(null);
+if(_!==_&&_!==null)_(_),_(_);
+let _=_&&_[_.index-1]?.type==="input"?_[_.index-1]:null,_=_(null);
+_(_,!_),_("multi-select",!!_&&!_);
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=(_)=>{
+if(_.current=!0,_?.([..._])===!1){
+_.current=!1;
+return}
+_(_),_(_),_(_),_(_),_(_)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=(_)=>{
+if(_&&_){
+if(_===""){
+_("Enter some text, or Escape for the list.");
+return}
+_([..._.stashed,_.value]);
+return}
+let _=_.trim();
+if(_===""){
+_(_);
+return}
+let _=_.split(/[\_,]+/).filter(Boolean);
+if(_.length===0){
+_(_);
+return}
+let _=new _;
+let _=[];
+let _=null;
+for(const _ of _){
+if(!/^\_+_/.test(_)){
+_(`"${_}" isn't an option. Enter numbers between 1 and ${_.length}, comma- or space-separated.`),_(_);
+return}
+let _=Number.parseInt(_,10);
+if(_.has(_)){
+continue}
+if(_.add(_),_<1||_>_.length){
+_(`"${_}" isn't an option. Enter numbers between 1 and ${_.length}, comma- or space-separated.`),_(_);
+return}
+let _=_[_-1];
+if(_.disabled){
+_(`Option ${_} is disabled.`),_(_);
+return}
+if(_.type==="input"){
+if(_){
+_("Only one free-text option can be included per selection."),_(_);
+return}
+_={
+index:_,_:_}
+;
+continue}
+_.push(_.value)}
+if(_?.opt){
+_(()=>({
+index:_.index,stashed:_,_:_}
+)),_(_),_(_);
+let _=_.opt.initialValue??"";
+_(()=>_),_.opt.onChange(_),_?.(_.opt.value);
+return}
+_(_)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_,_;
+if(_[#]!==_)_=()=>()=>{
+_.current=null}
+,_=[_],_[#]=_,_[#]=_,_[#]=_;
+else _=_[#],_=_[#];
+_(_,_);
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=()=>{
+let _=_.current;
+if(_===null||!_||!_){
+return}
+_(_.current,(_)=>{
+if(_.current!==_){
+return}
+if(_.onChange(_)===!1){
+return}
+_(()=>_)}
+)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+const _=!_&&!!_&&_!==null;
+let _;
+if(_[#]!==_)_={
+context:"Chat",isActive:_}
+,_[#]=_,_[#]=_;
+else _=_[#];
+_("chat:externalEditor",_,_);
+let _=_(),_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=(_)=>{
+if(_){
+return}
+if(_.key==="escape"&&_.name==="escape"){
+if(_.preventDefault(),_){
+let{
+_:_}
+=_;
+_(_),_(()=>_);
+let _=_.find(_)??_[#];
+if(_)_?.(_.value);
+return}
+_?.();
+return}
+if(_.key==="return"&&_.name==="return"){
+if(_.preventDefault(),_.current){
+_?.(),_.current=!1,_(_),_("Part of that entry arrived before the list was ready \u2014 enter your selection again.");
+return}
+if(_?.()){
+return}
+if(_.current){
+return}
+if(_&&!_&&_.current.length===0&&_.current!==null){
+let _=[..._.current].sort(_);
+if(_.length===0)_([]);
+else _(_.map(_).join(" "));
+return}
+_(_.current);
+return}
+if((_.key==="backspace"||_.key==="delete")&&_.name===_.key){
+_.preventDefault();
+let _=_.current;
+let _=_(_,_.length-1);
+if(_&&_.onChange(_)===!1){
+return}
+if(_(()=>_),!_&&_!==_)_(_);
+return}
+if(_&&!_&&_.current===null&&(_.name==="up"||_.name==="down")){
+if(_.preventDefault(),_?.()){
+return}
+_(null),_(_),_.current=!1;
+let _=_.length;
+if(_===0){
+return}
+let _=_.current;
+let _=_===null?_.name==="down"?0:_-1:(_+(_.name==="down"?1:-1)+_)%_;
+_(()=>_);
+let _=_[_];
+if(_)_?.(_.value);
+return}
+if(_&&!_&&_.current===null&&_.current!==null&&_(_(_))===" "){
+if(_.preventDefault(),_?.()){
+return}
+let _=_.current;
+let _=_[_];
+if(!_){
+return}
+if(_.disabled){
+_(`Option ${_+1} is disabled.`);
+return}
+_(null),_((_)=>{
+let _=new _(_??_());
+if(_.has(_))_.delete(_);
+else _.add(_);
+return _}
+);
+return}
+if(_){
+if(_.preventDefault(),_(_)){
+let _=_.current+_.key;
+if(_.onChange(_)===!1){
+return}
+_(()=>_)}
+return}
+let _=_(_(_(_))).replace("\uFF0C",",").replace("\u3001",",");
+if(/^[0-9, ]_/.test(_)){
+if(_.preventDefault(),_.current){
+_?.();
+return}
+if(_?.()){
+_.current=!0;
+return}
+_(null),_((_)=>_+_),_(_),_(_)}
+}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_)_=function _(_){
+if(_)_(_,_,_,_)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_?.index||_[#]!==_||_[#]!==_.length||_[#]!==_||_[#]!==_)_=_?`Enter text for option ${_?.index} (${_(_.label)}), or Escape for the list: ${_(_(_))}`:`Select with numbers [1-${_.length}] (comma- or space-separated for several)${_?" or up / down arrow keys":""}. Then ${_([..._?["Space to toggle"]:[],`Enter to ${_??"submit"}`,..._.length>0&&_===null?["bare Enter for defaults"]:[],..._?["Escape to cancel"]:[]])}: ${_}`,_[#]=_,_[#]=_,_[#]=_,_[#]=_?.index,_[#]=_,_[#]=_.length,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_)_=_(_),_[#]=_,_[#]=_;
+else _=_[#];
+const _=!_&&_===null;
+let _;
+if(_[#]!==_||_[#]!==_)_={
+line:0,column:_,active:_,visible:!0}
+,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_(_),_;
+if(_[#]!==_)_=new _(_),_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_)_=_?{
+}
+:{
+tabIndex:0,onKeyDown:_,onPaste:_}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_){
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=(_,_)=>_(_,{
+index:_+1,option:_,selected:_?_.has(_):_.has(_.value),focused:_===_&&!_}
+,String(_.value)),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+_=_.map(_);
+_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_}
+else _=_[#];
+let _;
+if(_[#]!==_)_=_&&_(_,{
+children:_}
+),_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_)_=_(_,{
+children:_}
+),_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_)_=_(_,{
+_:_,children:_}
+),_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+_:_,flexDirection:"column",..._,children:[_,_,_]}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+return _}
+
+===== multi-select
+function _(_){
+let _=_(111),{
+isDisabled:_,refuseInput:_,visibleOptionCount:_,overflowHint:_,options:_,defaultValue:_,onCancel:_,onChange:_,onFocus:_,submitButtonText:_,onSubmit:_,onDownFromLastItem:_,onOpenEditor:_,hideIndexes:_,disablePrintableKeybindings:_,canPasteImage:_,onImagePaste:_,pastedContents:_,onRemoveImage:_,refuseSubmitFocus:_}
+=_,_=_===void 0?!1:_,_;
+if(_[#]!==_)_=_===void 0?[]:_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_=_===void 0?!1:_,_=_===void 0?!1:_,_=_.some(_),_=_(null),_=!_(_)||_!==void 0||_,[_,_]=_(!1);
+const _=!_,_=_(_??5,_?"compact-vertical":"compact"),_=_==="glyph"||_&&_.length<=(_??Infinity)?"none":_.every(_)?"slotShared":"slotEach",_=_||_;
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_={
+takesHomeEnd:_,isDisabled:_,visibleOptionCount:_,moreRows:_,options:_,defaultValue:_,onChange:_,onCancel:_,onFocus:_,submitButtonText:_,onSubmit:_,onDownFromLastItem:_,hideIndexes:_,disablePrintableKeybindings:_,isQuestion:_,refuseSubmitFocus:_}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_(_);
+const _=_.isSubmitFocused?void 0:_.focusedValue;
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_.focusOption||_[#]!==_)_={
+options:_,focusedValue:_,focusOption:_.focusOption,canPaste:_}
+,_[#]=_,_[#]=_,_[#]=_.focusOption,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_(_);
+_(_,!_);
+let _=_.isSubmitFocused||!_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_.length||_[#]!==_.isSubmitFocused||_[#]!==_)_=_?null:[{
+_:["up","down"],hint:_.length>1||_?"navigate":""}
+,{
+_:"space",hint:_.isSubmitFocused?"":"toggle"}
+,{
+_:"enter",hint:_&&_?"confirm":""}
+],_[#]=_,_[#]=_,_[#]=_,_[#]=_.length,_[#]=_.isSubmitFocused,_[#]=_,_[#]=_;
+else _=_[#];
+_(_);
+let[_,_]=_(!1),_=_(),_=!_&&_&&_==="inverse",_=_(),_=_(),_=_(),_;
+if(_[#]!==_||_[#]!==_.length||_[#]!==_||_[#]!==_.scrollViewport||_[#]!==_.visibleFromIndex||_[#]!==_.visibleToIndex)_={
+isDisabled:_,visibleFromIndex:_.visibleFromIndex,visibleToIndex:_.visibleToIndex,optionCount:_.length,scrollViewport:_.scrollViewport,shouldDropWheel:_}
+,_[#]=_,_[#]=_.length,_[#]=_,_[#]=_.scrollViewport,_[#]=_.visibleFromIndex,_[#]=_.visibleToIndex,_[#]=_;
+else _=_[#];
+let _=_(_),_=_(),_;
+if(_[#]!==_)_=function _(_){
+_(!0),_.focusOption(_)}
+,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=function _(_){
+if(_.name==="up"||_.name==="down")_(!1);
+let _=_(_(_))===" "||!_&&_(_);
+if(!_||!_)_.handleKeyDown(_)}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=(_)=>_||_.disabled===!0?void 0:(_)=>{
+if(_.dropsClick(_)||_(_,()=>_(_.value))){
+return}
+if(_(!1),_.type==="input")_.focusOption(_.value);
+else{
+if(!_)_.focusOption(_.value);
+_.toggleValue(_.value)}
+}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _=_,_,_,_,_,_,_,_,_,_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_.length||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_){
+let _=_.length.toString().length;
+_=_;
+_="column";
+_=_;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_?{
+}
+:{
+tabIndex:0,textEntry:_||_||void 0,onKeyDown:_,onPaste:_}
+,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+_=_;
+_=_;
+_=_;
+if(_[#]!==_||_[#]!==_.length||_[#]!==_||_[#]!==_)_=_?void 0:(_,_)=>{
+_.scrollViewport(_*_.length),_.pressed(_)}
+,_[#]=_,_[#]=_.length,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+_=_.visibleOptions.map((_,_)=>{
+let _=!_&&_.focusedValue===_.value&&!_.isSubmitFocused;
+let _=_.selectedValues.includes(_.value);
+let _=_.index===_.visibleFromIndex;
+let _=_.index===_.visibleToIndex-1;
+let _=_.moreRows==="none"&&_.visibleToIndex<_.length;
+let _=_.moreRows==="none"&&_.visibleFromIndex>0;
+let _=_.visibleFromIndex+_+1;
+if(_.type==="input"){
+let _=_.inputValues.get(_.value)||"";
+return _(_,{
+flexDirection:"column",children:_(_,{
+option:_,onClick:_(_),isFocused:_,isSelected:!1,shouldShowDownArrow:_&&_,shouldShowUpArrow:_&&_,maxIndexWidth:_,index:_,inputValue:_,onInputChange:(_)=>{
+_.updateInputValue(_.value,_)}
+,onSubmit:_,onExit:()=>{
+_()}
+,layout:"compact",onOpenEditor:_,canPasteImage:_,onImagePaste:_,pastedContents:_,onRemoveImage:_,extraChromeWidth:4,children:_(_,{
+flexShrink:0,children:_(_,{
+children:["[",_?_.tick:" ","]"," "]}
+)}
+)}
+)}
+,String(_.value))}
+return _(_,{
+flexDirection:"column",children:_(_,{
+isFocused:_,isSelected:!1,shouldShowDownArrow:_&&_,shouldShowUpArrow:_&&_,onClick:_(_),children:[!_&&_(_,{
+flexShrink:0,children:_(_,{
+children:`${_}.`.padEnd(_)}
+)}
+),_(_,{
+flexShrink:0,children:_(_,{
+children:["[",_?_.tick:" ","]"]}
+)}
+),_(_,{
+flexDirection:"column",children:[_(_,{
+children:_.label}
+),_.description&&_(_,{
+children:_.description}
+)]}
+)]}
+)}
+,String(_.value))}
+);
+_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_.length,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_}
+else _=_[#],_=_[#],_=_[#],_=_[#],_=_[#],_=_[#],_=_[#],_=_[#],_=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+state:_,wheel:_,onMorePress:_,children:_}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_&&_&&_(_,{
+marginTop:0,_:1,onClick:_?void 0:(_)=>{
+if(_(_,()=>_(!0))){
+return}
+_(_.getSelectedValues())}
+,onMouseEnter:()=>_(!0),onMouseLeave:()=>_(!1),children:[!_&&_.isSubmitFocused?_(_,{
+children:_.pointer}
+):_(_,{
+children:" "}
+),_(_,{
+marginLeft:3,children:_(_,{
+children:_}
+)}
+)]}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+let _;
+if(_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_||_[#]!==_)_=_(_,{
+flexDirection:_,_:_,..._,children:[_,_]}
+),_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_,_[#]=_;
+else _=_[#];
+return _}
+

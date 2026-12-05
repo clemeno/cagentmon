@@ -1,6 +1,6 @@
 # build output; cagentmon.exe is rebuilt with cargo build --release (README)
 /target
 /cagentmon.exe
-/cagentmon.old.exe
+/cagentmon.old*.exe
 # the deployed exe's settings (README, Usage)
 /cagentmon.json

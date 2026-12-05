@@ -61,14 +61,11 @@ $shortcut.WorkingDirectory = $PSScriptRoot
 $shortcut.Save()
 Write-Host 'Start menu: cagentmon'
 
-# 5. Submit answers types the question dialog's keys only on the versions it maps (MAPPED, src/ask.rs)
+# 5. Whether Submit answers knows this Claude Code's question dialog (README, A new Claude Code version);
+# through files, as PowerShell neither waits for a windowed exe nor takes its output
 $version = (claude --version) -replace ' .*'
-$mapped  = [regex]::Matches((Select-String -Path "$PSScriptRoot\src\ask.rs" -Pattern 'const MAPPED').Line, '"([\d.]+)"') | ForEach-Object { $_.Groups[1].Value }
-if ($version -in $mapped) {
-	Write-Host "Claude Code $($version): Submit answers works"
-} else {
-	# the newest mapped version still on disk; Claude Code's updater deletes the old ones
-	$base = Get-ChildItem -Name "$HOME\.local\share\claude\versions" -ErrorAction SilentlyContinue | Where-Object { $_ -in $mapped } | Sort-Object { [version]$_ } | Select-Object -Last 1
-	$how  = $base ? "compare its dialog first: python -I -X utf8 tools/dialog-diff.py $base $version" : 'no mapped version is left on disk to compare its dialog with'
-	Write-Warning "Claude Code $version is not in MAPPED ($($mapped -join ', ')), so Submit answers stays off: add it to src/ask.rs, then rerun install.ps1; $how"
-}
+$out     = New-TemporaryFile
+$check   = Start-Process "$PSScriptRoot\cagentmon.exe" '--check-dialog', $version -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+$text    = ((Get-Content -Raw $out, "$out.err") -join '').Trim()
+Remove-Item $out, "$out.err"
+if ($check.ExitCode) { Write-Warning $text } else { Write-Host $text }

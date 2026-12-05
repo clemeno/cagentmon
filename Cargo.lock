@@ -455,6 +455,7 @@ dependencies = [
  "eframe",
  "egui_commonmark",
  "epaint",
+ "memchr",
  "png",
  "serde_json",
  "sysinfo",

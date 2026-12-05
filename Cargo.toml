@@ -17,6 +17,9 @@ egui_commonmark = { version = "0.26.0", default-features = false, features = ["p
 # eframe's own version, for its color_fonts only: Segoe UI Emoji's emoji in color, not as
 # outlines
 epaint = { version = "0.37.0", default-features = false, features = ["color_fonts"] }
+# the version other crates already build; finds the question dialog's code in Claude Code's
+# program (src/dialog.rs)
+memchr = "2.8.3"
 # the version eframe's clipboard already builds: a pasted screenshot saved for Claude Code
 png = "0.18.1"
 serde_json = "1.0.154"

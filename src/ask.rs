@@ -14,12 +14,8 @@ use serde_json::Value;
 
 use crate::act::{self, Key};
 use crate::claude::{Session, WAITING_QUESTION};
+use crate::dialog;
 
-/// The Claude Code versions whose question dialog takes the keys of `keys`.
-/// shortcut: mapped from 2.1.332's code; 2.1.334 checked against it, 2.1.336
-/// against 2.1.334, each live too; map a new version's dialog before adding it
-/// (`tools/dialog-diff.py`).
-const MAPPED: [&str; 3] = ["2.1.332", "2.1.334", "2.1.336"];
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 
 /// One question of the dialog.
@@ -135,9 +131,10 @@ pub fn answerable(a: &Asked, ss: &Session, b_fresh: bool) -> Result<(), String> 
     if ss.entrypoint != "cli" || !matches!(ss.kind.as_str(), "interactive" | "") {
         return Err("only a session at its prompt in a terminal takes typed answers: answer in its window".into());
     }
-    if !MAPPED.contains(&ss.version.as_str()) {
-        let known = MAPPED.join(", ");
-        return Err(format!("cagentmon knows the question dialog of Claude Code {known}, not {}: answer in its terminal", ss.version));
+    match dialog::known(&ss.version) {
+        None => return Err(format!("reading the question dialog of Claude Code {}…", ss.version)),
+        Some(Err(e)) => return Err(format!("{e}: answer in its terminal")),
+        Some(Ok(())) => {}
     }
     if a.questions.iter().any(|q| q.b_preview) {
         return Err("a question with previews takes other keys: answer in its terminal".into());

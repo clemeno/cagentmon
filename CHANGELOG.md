@@ -4,6 +4,24 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
+## Unreleased
+
+### Added
+
+- `install.ps1` builds and deploys cagentmon, installs claude-hud, adds the question hook and a
+  Start menu shortcut; rerun it after a `git pull` or a Claude Code update.
+- `build-debug.ps1` and `build-prod.ps1`; the latter deploys even while cagentmon runs.
+
+### Changed
+
+- Submit answers checks a new Claude Code version on its own, from its program, rather than from
+  a list of versions: one whose question dialog reads as a known one, in the same minor version,
+  takes typed answers; any other says which parts of its dialog changed. `cagentmon.exe
+  --dialog <version>` prints them, to compare with `src/dialog/`; it replaces
+  `tools/dialog-diff.py`. Only 2.1.332's dialog is known so far: 2.1.334 and 2.1.336 are no
+  longer installed here to read, so they take answers only if they read as 2.1.332. 2.1.337
+  changed its dialog.
+
 ## 0.6.1 — 2026-12-04
 
 ### Changed

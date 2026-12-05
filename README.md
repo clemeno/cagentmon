@@ -40,8 +40,9 @@ pwsh -File install.ps1
 It builds and deploys `cagentmon.exe`, installs claude-hud when it is
 missing, adds the question hook (see The graph) to
 `~/.claude/settings.json` (keeping the previous file as `settings.json.bak`),
-adds a Start menu shortcut, and warns when the installed Claude Code is
-not one that Submit answers maps. Rerun it after a `git pull` or a Claude Code
+adds a Start menu shortcut, and warns when Submit answers does not know the
+installed Claude Code's question dialog (see The graph, A new Claude Code
+version). Rerun it after a `git pull` or a Claude Code
 update: it leaves whatever is already in place as it is. After a first
 install of claude-hud, run `/hud` in a session, as the script says.
 
@@ -338,11 +339,10 @@ session's terminal, one every 350 ms; the transcript then shows the answer.
 It answers a session started in a terminal, while its session file says it
 waits on the question (`waitingFor` "input needed", not a permission
 prompt) and the hook saved that question as the wait began (other dialogs,
-an MCP server's form, say "input needed" too), and only on Claude Code
-2.1.332, 2.1.334 and 2.1.336, whose dialog cagentmon follows key
-by key: on another version, or for a question whose options have previews
-(another dialog), the cell shows the question and says to answer it in the
-terminal. The keys start from the dialog as it opened: once you have moved
+an MCP server's form, say "input needed" too), and only on a Claude Code
+whose dialog cagentmon knows key by key (below): on another version, or for
+a question whose options have previews (another dialog), the cell shows the
+question and says to answer it in the terminal. The keys start from the dialog as it opened: once you have moved
 in it in the terminal, answer there. Before each key it reads the session
 file again, and stops once the dialog has closed. From an untouched dialog,
 it never types Esc, nor reaches Cancel or "Chat about this", which would
@@ -371,6 +371,30 @@ it finds no Git Bash:
   ]
 }
 ```
+
+**A new Claude Code version** is checked on its own. The first time a
+question waits in a session of a version, cagentmon reads that version's
+program, `~/.local/share/claude/versions/<version>` (about a second), and
+finds in it the six functions the keys go through: one question, the
+dialog, the review, the select input, and the multi-select's state and
+component. Its minified names, memo slots and colors left out, it compares
+each with those of the dialogs in `KNOWN` (`src/dialog.rs`), each kept as
+`src/dialog/<version>.txt`. When all six read as in one of them, in the same
+minor version, Submit answers works on it; otherwise the cell says which
+ones changed, and so does `install.ps1` after a Claude Code update
+(`cagentmon.exe --check-dialog <version>`). cagentmon's keys must then be
+checked against the change, from Git Bash (PowerShell neither waits for the
+windowed exe nor takes its output):
+
+```sh
+cagentmon.exe --dialog 2.1.337 > new.txt
+git diff --no-index src/dialog/2.1.332.txt new.txt
+```
+
+A change only to how things look or to mouse handling keeps the keys;
+anything in key handling needs a reading, and a try in a terminal. Once
+`keys` (`src/ask.rs`) follows it, save `new.txt` as
+`src/dialog/<version>.txt`, add it to `KNOWN`, and run `install.ps1` again.
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as
@@ -465,7 +489,9 @@ pwsh -File build-prod.ps1    # target/release/cagentmon.exe, deployed as ./cagen
 ```
 
 `build-prod.ps1` deploys even while cagentmon runs: Windows locks a running
-exe but lets it be renamed, so the running one becomes `cagentmon.old.exe`.
+exe but lets it be renamed, so the running one becomes
+`cagentmon.old.<time>.exe`, which the next deploy deletes once it no longer
+runs. An exe already up to date stays as it is.
 Both scripts work from any folder.
 
 ## Release
@@ -487,12 +513,12 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 | Path | What it is |
 |---|---|
 | `cagentmon.exe` | the built tool, copied from `target/release/` by `build-prod.ps1` |
-| `cagentmon.old.exe` | the exe that `build-prod.ps1` replaced, which may still be running; not in git |
+| `cagentmon.old.<time>.exe` | an exe that `build-prod.ps1` replaced while it ran; not in git |
 | `install.ps1` | installs cagentmon and its Claude Code integration, safe to rerun (see Install) |
 | `build-debug.ps1`, `build-prod.ps1` | build the debug exe, or build the release exe and deploy it (see Build and test) |
 | `cagentmon.json` | the window's size and place, the transcripts panel's height, the followed transcripts and the toggles, written by the tool (see Usage); not in git |
 | `src/` | Rust source |
-| `tools/dialog-diff.py` | compares a new Claude Code's question dialog with a mapped version's, before adding it to `MAPPED` (`src/ask.rs`): `python -I -X utf8 tools/dialog-diff.py 2.1.334 2.1.336` |
+| `src/dialog/` | the question dialogs that Submit answers knows, one per Claude Code version they were read from (see The graph, A new Claude Code version) |
 | `CHANGELOG.md` | what changed in each release |
 | `.github/workflows/release.yml` | builds and drafts a release on a version tag |
 | `LICENSE` | the MIT license |

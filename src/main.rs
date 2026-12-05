@@ -8,6 +8,7 @@ mod act;
 mod ask;
 mod claude;
 mod config;
+mod dialog;
 mod graph;
 mod panel;
 mod paste;
@@ -174,6 +175,24 @@ fn main() -> eframe::Result {
             // Claude Code shows a hook's failure and goes on; exit code 2 would block the question
             eprintln!("cagentmon --asked: {e}");
             std::process::exit(1);
+        }
+        return Ok(());
+    }
+    // a Claude Code version's question dialog, for install.ps1 and for comparing two versions: no
+    // window, and no console in a release build, so its output shows only redirected or captured
+    if let Some(flag @ ("--dialog" | "--check-dialog")) = std::env::args().nth(1).as_deref() {
+        let version = std::env::args().nth(2).unwrap_or_default();
+        let r = match flag {
+            "--dialog" => dialog::read(&version),
+            _ => dialog::check(&version).map(|()| format!("Claude Code {version}: cagentmon knows its question dialog\n")),
+        };
+        match r {
+            // not print!, which panics on a pipe PowerShell has closed: it does not wait for a windowed exe
+            Ok(text) => _ = std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes()),
+            Err(e) => {
+                eprintln!("cagentmon {flag}: {e}");
+                std::process::exit(1);
+            }
         }
         return Ok(());
     }
