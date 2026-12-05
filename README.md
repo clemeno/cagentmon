@@ -29,11 +29,12 @@ under the same git identity as cmote.
 
 ## Install
 
-From a clone, in PowerShell 7, with Rust (see Build and test) and Claude Code
-installed:
+From a clone, with PowerShell 7 (`pwsh`), Rust (see Build and test) and
+Claude Code installed, from any shell (Git Bash would read a bare
+`./install.ps1` as a shell script):
 
-```powershell
-./install.ps1
+```sh
+pwsh -File install.ps1
 ```
 
 It builds and deploys `cagentmon.exe`, installs claude-hud when it is
@@ -456,11 +457,11 @@ Prerequisites:
   Studio Build Tools with the "Desktop development with C++" workload. rustup's
   installer offers to install them.
 
-```powershell
+```sh
 cd C:/tools/cagentmon
 cargo test
-./build-debug.ps1   # target/debug/cagentmon.exe
-./build-prod.ps1    # target/release/cagentmon.exe, deployed as ./cagentmon.exe
+pwsh -File build-debug.ps1   # target/debug/cagentmon.exe
+pwsh -File build-prod.ps1    # target/release/cagentmon.exe, deployed as ./cagentmon.exe
 ```
 
 `build-prod.ps1` deploys even while cagentmon runs: Windows locks a running
