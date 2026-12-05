@@ -352,6 +352,148 @@ mod tests {
         assert!(save("not json".as_bytes()).is_err());
     }
 
+    /// The questions of the live test, each an AskUserQuestion input.
+    const LIVE: [&str; 4] = [
+        r#"{"questions":[{"question":"Which fruit?","header":"Fruit","multiSelect":false,"options":[{"label":"Apple","description":"red"},{"label":"Banana","description":"yellow"},{"label":"Cherry","description":"dark"}]},{"question":"Which colors?","header":"Colors","multiSelect":true,"options":[{"label":"Red","description":"warm"},{"label":"Green","description":"leaf"},{"label":"Blue","description":"sky"},{"label":"Gray","description":"stone"}]}]}"#,
+        r#"{"questions":[{"question":"Which pet?","header":"Pet","multiSelect":false,"options":[{"label":"Cat","description":"purrs"},{"label":"Dog","description":"barks"},{"label":"Fish","description":"swims"}]}]}"#,
+        r#"{"questions":[{"question":"Which size?","header":"Size","multiSelect":false,"options":[{"label":"Small","description":"S"},{"label":"Medium","description":"M"},{"label":"Large","description":"L"}]}]}"#,
+        r#"{"questions":[{"question":"Which tools?","header":"Tools","multiSelect":true,"options":[{"label":"Saw","description":"cuts"},{"label":"Drill","description":"bores"},{"label":"Hammer","description":"hits"}]}]}"#,
+    ];
+
+    /// Waits up to `secs` for `ok`, or fails naming `what`.
+    fn wait(what: &str, secs: u64, mut ok: impl FnMut() -> bool) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+        while !ok() {
+            assert!(std::time::Instant::now() < end, "timed out waiting for {what}");
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    }
+
+    /// The text of the tool result that answers `id` in `session`'s transcript.
+    fn result_text(session: &str, id: &str) -> Option<String> {
+        let projects = std::env::home_dir()?.join(".claude").join("projects");
+        let log = fs::read_dir(projects).ok()?.flatten().map(|d| d.path().join(format!("{session}.jsonl"))).find(|p| p.exists())?;
+        let text = fs::read_to_string(log).ok()?;
+        let block = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| {
+            v["message"]["content"].as_array()?.iter().find(|b| b["type"] == "tool_result" && b["tool_use_id"] == id).cloned()
+        })?;
+        Some(match &block["content"] {
+            Value::String(s) => s.clone(),
+            c => c.as_array()?.iter().filter_map(|b| b["text"].as_str()).collect(),
+        })
+    }
+
+    /// Claude Code, in a console of its own, asks the questions of LIVE; each
+    /// is answered with the keys Submit answers types, and its transcript must
+    /// hold the answer picked: the try in a terminal that a new question
+    /// dialog needs (README, A new Claude Code version). It spends a few turns
+    /// of the model, and shows its console while it runs.
+    #[test]
+    #[ignore = "starts Claude Code and has its model ask questions: cargo test live -- --ignored --nocapture"]
+    fn live_answers_reach_claude_code() {
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+
+        // by header: the labels picked, and the free answer
+        let picks: std::collections::HashMap<&str, (&[&str], &str)> = [
+            ("Fruit", (&["Banana"][..], "")),
+            ("Colors", (&["Green", "Gray"][..], "Teal")),
+            ("Pet", (&[][..], "Hamster")),
+            ("Size", (&["Large"][..], "")),
+            ("Tools", (&["Saw", "Hammer"][..], "")),
+        ]
+        .into();
+        // what each answer must name, and must not
+        let answers: [(&[&str], &[&str]); 4] = [
+            (&["Banana", "Green", "Gray", "Teal"], &["Apple", "Cherry", "Red", "Blue"]),
+            (&["Hamster"], &["Cat", "Dog", "Fish"]),
+            (&["Large"], &["Small", "Medium"]),
+            (&["Saw", "Hammer"], &["Drill"]),
+        ];
+        use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows::Win32::System::Threading::{
+            CREATE_NEW_CONSOLE, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
+        };
+        use windows::core::{HSTRING, PWSTR};
+
+        let calls: String = LIVE.iter().enumerate().map(|(i, c)| format!(" {}. {c}", i + 1)).collect();
+        let prompt = format!(
+            "Automated test of the AskUserQuestion dialog. Call AskUserQuestion {} times, one call at a time, \
+             each once the previous one is answered, with exactly these inputs, in this order; call no other \
+             tool; after the last answer, reply with the single word done.{calls}",
+            LIVE.len()
+        );
+        /// Ends Claude Code however the test ends.
+        struct Kill(HANDLE);
+        impl Drop for Kill {
+            fn drop(&mut self) {
+                // SAFETY: the process handle CreateProcessW gave, closed once
+                unsafe {
+                    _ = TerminateProcess(self.0, 1);
+                    _ = CloseHandle(self.0);
+                }
+            }
+        }
+        // a console of its own and no handle inherited, or it reads no terminal and has no
+        // dialog; the prompt holds no backslash, so escaping its quotes quotes it whole
+        let mut line: Vec<u16> = format!("claude.exe --model sonnet \"{}\"\0", prompt.replace('"', "\\\"")).encode_utf16().collect();
+        let si = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let mut pi = PROCESS_INFORMATION::default();
+        // the repository, which Claude Code already trusts: a new folder would ask first
+        let dir = HSTRING::from(env!("CARGO_MANIFEST_DIR"));
+        // SAFETY: a plain process start; its thread handle is closed at once, its process handle by Kill
+        unsafe {
+            CreateProcessW(None, Some(PWSTR(line.as_mut_ptr())), None, None, false, CREATE_NEW_CONSOLE, None, &dir, &si, &mut pi)
+                .unwrap();
+            _ = CloseHandle(pi.hThread);
+        }
+        let pid = pi.dwProcessId;
+        let _kill = Kill(pi.hProcess);
+        let mut sys = System::new().unwrap();
+        sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), false, ProcessRefreshKind::nothing());
+        let start = sys.process(Pid::from_u32(pid)).unwrap().start_time();
+        let file = std::env::home_dir().unwrap().join(".claude").join("sessions").join(format!("{pid}.json"));
+        let mut v = Value::Null;
+        wait("its session file", 60, || {
+            v = fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            v["sessionId"].is_string()
+        });
+        let session = v["sessionId"].as_str().unwrap_or_default().to_string();
+        println!("Claude Code {}, session {session}", v["version"].as_str().unwrap_or("?"));
+        let mut answered: Vec<String> = Vec::new();
+        for (n, (want, unwanted)) in answers.iter().enumerate() {
+            let mut asked = None;
+            wait(&format!("question {}", n + 1), 180, || {
+                let b_waits = crate::claude::state_now(pid).is_some_and(|(s, w)| s == "waiting" && w == WAITING_QUESTION);
+                asked = saved(&session).filter(|(_, a)| b_waits && !answered.contains(&a.id));
+                asked.is_some()
+            });
+            let (_, mut a) = asked.unwrap();
+            for (q, p) in a.questions.iter().zip(&mut a.picks) {
+                let (labels, free) = picks[q.header.as_str()];
+                p.chosen = q.options.iter().map(|(label, _)| labels.contains(&label.as_str())).collect();
+                (p.b_other, p.other) = (!free.is_empty(), free.to_string());
+            }
+            // the dialog drops what is typed within 700 ms of its showing
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let plan = keys(&a.questions, &a.picks);
+            act::answer(pid, start, &plan).unwrap_or_else(|(i, e)| panic!("question {}: after {i} keys: {e}", n + 1));
+            let mut answer = String::new();
+            wait(&format!("answer {} in the transcript", n + 1), 60, || {
+                answer = result_text(&session, &a.id).unwrap_or_default();
+                !answer.is_empty()
+            });
+            println!("{}: {answer}", n + 1);
+            for w in *want {
+                assert!(answer.contains(w), "answer {} lacks {w}: {answer}", n + 1);
+            }
+            for u in *unwanted {
+                assert!(!answer.contains(u), "answer {} has {u}: {answer}", n + 1);
+            }
+            forget(&session, &a.id);
+            answered.push(a.id);
+        }
+    }
+
     #[test]
     fn a_question_needs_an_option_or_a_free_answer_with_text() {
         assert!(complete(&[picked(2, &[1], ""), picked(2, &[], "x")]));

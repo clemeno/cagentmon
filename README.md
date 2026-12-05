@@ -375,26 +375,38 @@ it finds no Git Bash:
 **A new Claude Code version** is checked on its own. The first time a
 question waits in a session of a version, cagentmon reads that version's
 program, `~/.local/share/claude/versions/<version>` (about a second), and
-finds in it the six functions the keys go through: one question, the
-dialog, the review, the select input, and the multi-select's state and
-component. Its minified names, memo slots and colors left out, it compares
-each with those of the dialogs in `KNOWN` (`src/dialog.rs`), each kept as
-`src/dialog/<version>.txt`. When all six read as in one of them, in the same
-minor version, Submit answers works on it; otherwise the cell says which
+finds in it the seven pieces of code the keys go through: one question, the
+dialog, the review, the select input, the multi-select's state and
+component, and the guard that drops a key typed too soon. Their minified
+names, memo slots and colors left out, it compares each with those of the
+dialogs in `KNOWN` (`src/dialog.rs`), each kept as
+`src/dialog/<version>.txt`. When all seven read as in one of them, in the
+same minor version, Submit answers works on it; otherwise the cell says which
 ones changed, and so does `install.ps1` after a Claude Code update
 (`cagentmon.exe --check-dialog <version>`). cagentmon's keys must then be
 checked against the change, from Git Bash (PowerShell neither waits for the
 windowed exe nor takes its output):
 
 ```sh
-cagentmon.exe --dialog 2.1.337 > new.txt
-git diff --no-index src/dialog/2.1.332.txt new.txt
+cagentmon.exe --dialog 2.1.338 > new.txt
+git diff --no-index src/dialog/2.1.337.txt new.txt
 ```
 
 A change only to how things look or to mouse handling keeps the keys;
-anything in key handling needs a reading, and a try in a terminal. Once
-`keys` (`src/ask.rs`) follows it, save `new.txt` as
-`src/dialog/<version>.txt`, add it to `KNOWN`, and run `install.ps1` again.
+anything in key handling needs a reading. Then the try in a terminal: the
+test below starts the installed Claude Code in a console of its own, has
+its model ask four questions (single and multiple choice, free answers, the
+review), types their answers as Submit answers does, and reads them back
+from the transcript. It spends a few turns of Sonnet, and takes about half
+a minute:
+
+```sh
+cargo test live -- --ignored --nocapture
+```
+
+Once `keys` (`src/ask.rs`) follows the new dialog and the test passes, save
+`new.txt` as `src/dialog/<version>.txt`, add it to `KNOWN`, and run
+`install.ps1` again.
 
 CPU is a share of the whole machine (6 cores), as in Task Manager. Memory is
 the private bytes: the commit charge a process holds, as

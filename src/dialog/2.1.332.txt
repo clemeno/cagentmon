@@ -1127,3 +1127,43 @@ flexDirection:_,_:_,..._,children:[_,_]}
 else _=_[#];
 return _}
 
+===== key guard
+class _{
+wantsEveryKey;
+last={
+input:"",_:Number.NEGATIVE_INFINITY,runFrom:0}
+;
+lastFrame;
+outlastedNo;
+constructor(_=(_)=>!1){
+this.wantsEveryKey=_}
+drops(_,_,_,_){
+let{
+frame:_,question:_}
+=_(_),_=_?.wait,_=_?.dropped===void 0?700:1000,_=_-this.last.at<_,_=_&&_===this.last.input,_=!_?_:_===this.lastFrame?this.last.runFrom:Number.NEGATIVE_INFINITY;
+if(this.last={
+input:_,_:Math.max(_,this.last.at),runFrom:_}
+,this.lastFrame=_,!_||_==="other"||this.wantsEveryKey(_.owner??null))return!1;
+let _=_===this.outlastedNo&&_?.no?.isBeingTyped()===!1,_=_&&(_||_<_(_)+700),{
+dropped:_}
+=_,_=_==="escape"||_==="way out"||_===_?.no?.key&&_!==null;
+if(this.outlastedNo=_&&_&&_.no?_:void 0,_==="way out")_.onChange(void 0);
+if(_)return!1;
+let _=_&&_==="return";
+if(!_)return _(_,void 0),_.dropped=_?_:void 0,_;
+let _=_.goBack===_&&!_?void 0:_.goBack;
+if(_||_||_!==void 0&&(_||!(_==="down"||_==="click"||_===_))||_===void 0&&_&&_.startsWith('"')){
+if(_.no?.isBeingTyped()&&_.test(_))return _.dropped=null,_.onChange(void 0),!1;
+return _(_,!_&&(_===void 0||_===_)?_:null,_==="click"?_:_),!0}
+if(_(_,void 0),_.goBack=void 0,_==="down"&&_!==void 0)return _.goBack=_.no?.goTo(),_.goBack!==void 0;
+if(_&&(_==="up"||_==="down"&&_)){
+if(_==="up")_();
+return _.goBack=_,!0}
+return!1}
+noteStrayText(_){
+let{
+frame:_,question:_}
+=_(_);
+if(_?.wait&&_&&!this.wantsEveryKey(_.wait.owner??null))_(_.wait,null)}
+}
+

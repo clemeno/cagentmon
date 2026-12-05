@@ -14,8 +14,8 @@ use memchr::memmem;
 /// minified name. Its last match lies in the bundle's source (earlier ones sit
 /// in its bytecode's string tables). A piece that opens with `({` opens an
 /// arrow function's destructured parameters; any other lies inside a
-/// `function`.
-const PARTS: [(&str, &str); 6] = [
+/// `function` or a `class`.
+const PARTS: [(&str, &str); 7] = [
     // one question, its options, and what a digit or Enter does there
     ("question", "Tab/Arrow keys to navigate"),
     // the dialog, from one question to the next
@@ -24,12 +24,18 @@ const PARTS: [(&str, &str); 6] = [
     ("select input", "({isDisabled:*=!1,jumpsGoToNo:"),
     ("multi-select state", "{options:*,defaultValue:*,onChange:*,onSubmit:*,onFocus:*,onCancel:*,isDisabled:*,submitButtonText:"),
     ("multi-select", "{isDisabled:*,refuseInput:*,visibleOptionCount:*,overflowHint:"),
+    // what drops a key typed too soon into a dialog: the pace of `act::answer` lives by it
+    ("key guard", "{wantsEveryKey;last={input:"),
 ];
 
 /// The dialogs the keys follow, as `cagentmon --dialog <version>` prints
 /// them, by version: a minor version of its own, or a part that reads as in
 /// none of them, needs the keys checked against it.
-const KNOWN: [(&str, &str); 1] = [("2.1.332", include_str!("dialog/2.1.332.txt"))];
+const KNOWN: [(&str, &str); 2] = [
+    ("2.1.332", include_str!("dialog/2.1.332.txt")),
+    // tried live: cargo test live -- --ignored
+    ("2.1.337", include_str!("dialog/2.1.337.txt")),
+];
 
 /// Props that change only how the dialog looks, left out of the comparison.
 const LOOKS: [&[u8]; 8] = [b"color", b"backgroundColor", b"dimColor", b"bold", b"italic", b"underline", b"strikethrough", b"inverse"];
@@ -139,7 +145,7 @@ fn last_match(data: &[u8], anchor: &str) -> Option<usize> {
 }
 
 /// The function at `anchor`'s last match in `data`: an arrow function whose
-/// parameters it opens, or else the innermost `function` around it.
+/// parameters it opens, or else the innermost `function` or `class` around it.
 fn function<'a>(data: &'a [u8], anchor: &str) -> Option<&'a [u8]> {
     let at = last_match(data, anchor)?;
     let from = at.saturating_sub(REACH);
@@ -151,11 +157,23 @@ fn function<'a>(data: &'a [u8], anchor: &str) -> Option<&'a [u8]> {
     let mut before = at;
     // the functions it finds first may be nested ones that end before it
     for _ in 0..1000 {
-        let start = memmem::rfind(&near[..before], b"function")?;
+        let class = memmem::rfind(&near[..before], b"class ");
+        let start = memmem::rfind(&near[..before], b"function").max(class)?;
         before = start;
-        let b_keyword = (start == 0 || !ident(near[start - 1])) && matches!(near.get(start + 8), Some(b' ' | b'(' | b'*'));
-        let params = start + memchr::memchr(b'(', &near[start..])?;
-        if let Some(end) = body_end(near, params).filter(|&end| b_keyword && end > at) {
+        if start > 0 && ident(near[start - 1]) {
+            continue;
+        }
+        let end = if Some(start) == class {
+            // `class Name{` or `class Name extends Base{`, not the word in a string
+            let brace = start + memchr::memchr(b'{', &near[start..])?;
+            let b_head = near[start + 6..brace].iter().all(|&c| ident(c) || c == b' ' || c == b'.');
+            close(near, brace).filter(|_| b_head)
+        } else if matches!(near.get(start + 8), Some(b' ' | b'(' | b'*')) {
+            body_end(near, start + memchr::memchr(b'(', &near[start..])?)
+        } else {
+            None
+        };
+        if let Some(end) = end.filter(|&end| end > at) {
             return Some(&near[start..end]);
         }
     }
@@ -320,6 +338,9 @@ mod tests {
         let arrow = br#"g({isDisabled:a});var ii=({isDisabled:t=!1,jumpsGoToNo:i=(1)})=>{if(t){return i}};"#;
         let expected = &br#"({isDisabled:t=!1,jumpsGoToNo:i=(1)})=>{if(t){return i}}"#[..];
         assert_eq!(function(arrow, "({isDisabled:*=!1,jumpsGoToNo:"), Some(expected));
+        // a class, its methods' braces counted; not the word in a string
+        let class = br#"class Qh extends gv.t{last={input:""};drops(h){let s="a class {";if(h){return 700}}}"#;
+        assert_eq!(function(class, "700"), Some(&class[..]));
         // `*` is a name, not any text
         assert_eq!(last_match(b"{a:b c,d:}", "{a:*,d:"), None);
         assert_eq!(last_match(b"{a:bc,d:} {a:,d:}", "{a:*,d:"), Some(0));

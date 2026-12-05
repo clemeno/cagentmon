@@ -18,9 +18,11 @@ written in the release commit itself, the one the tag points at.
   a list of versions: one whose question dialog reads as a known one, in the same minor version,
   takes typed answers; any other says which parts of its dialog changed. `cagentmon.exe
   --dialog <version>` prints them, to compare with `src/dialog/`; it replaces
-  `tools/dialog-diff.py`. Only 2.1.332's dialog is known so far: 2.1.334 and 2.1.336 are no
-  longer installed here to read, so they take answers only if they read as 2.1.332. 2.1.337
-  changed its dialog.
+  `tools/dialog-diff.py`. The dialogs of 2.1.332 and 2.1.337 are known: 2.1.334 and 2.1.336
+  are no longer installed here to read, so they take answers only if they read as one of them.
+- Submit answers types a question's answers on Claude Code 2.1.337 too, tried live with
+  `cargo test live -- --ignored`, which has Claude Code ask four questions in a console and
+  answers them.
 
 ## 0.6.1 — 2026-12-04
 
