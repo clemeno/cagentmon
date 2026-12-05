@@ -1,6 +1,6 @@
 [package]
 name = "cagentmon"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 description = "Live graph of the Claude sessions, their processes and subagents with their context fill, beside the plan's quotas and the PC's CPU, memory, disk and GPU load"
 
