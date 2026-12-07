@@ -281,13 +281,10 @@ turn's next step (Claude Code 2.1.334 writes it there as an attachment, not a
 user line), or as the next turn.
 
 Each cell ends on a prompt, which takes text for an interactive session
-started in a terminal. Shift+Enter or the numpad's Enter starts a new line
-in it; it grows to about 8 rows, then scrolls. (egui reads both Enters as
-one key: cagentmon tells them apart with a keyboard hook of its own window's
-thread, which sees no other program's keys. When the hook cannot be set,
-the numpad's Enter sends like the other, and the reason goes to
-`%TEMP%\cagentmon.log`.) Enter or **Send** queues its text: whenever the
-session's file says idle or busy, every queued message goes into its terminal
+started in a terminal. Shift+Enter starts a new line in it; it grows to
+about 8 rows, then scrolls. Enter, the main one or the numpad's, or **Send**
+queues its text: whenever the session's file says idle or busy, every
+queued message goes into its terminal
 as one message, each on a new line, then Enter. That is at once, while a turn or a
 compaction runs too: Claude Code holds a message typed then until it can take
 it. While a dialog waits on you in its terminal (a permission, a question),
@@ -473,14 +470,12 @@ is late or has stopped.
   menu, `src/panel.rs` the side panel.
 - `src/act.rs` does what the menu and the prompts ask outside the window:
   bring a window forward, start Windows Terminal, VS Code or Explorer, run
-  `taskkill`, type into a session's console; and it hooks the keys of
-  cagentmon's own UI thread, to tell the numpad's Enter apart.
+  `taskkill`, type into a session's console.
 - `src/transcript.rs` follows the transcripts in the panel at the bottom,
   reading each one as it grows, with each one's prompt and its queue;
   `src/paste.rs` saves the images pasted into a prompt as PNG files.
-- A panic, a window that cannot open (no OpenGL), or a keyboard hook that
-  cannot be set, is written to `%TEMP%\cagentmon.log`: the release build
-  has no console.
+- A panic or a window that cannot open (no OpenGL) is written to
+  `%TEMP%\cagentmon.log`: the release build has no console.
 
 ## Build and test
 

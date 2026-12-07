@@ -738,8 +738,8 @@ fn cell(area: Rect, i: usize, cols: usize, rows: usize) -> Rect {
     Rect::from_min_size(area.min + vec2((i % cols) as f32 * size.x, (i / cols) as f32 * size.y), size)
 }
 
-/// The prompt at the bottom of a cell: Enter or Send queues its text,
-/// Shift+Enter or the numpad's Enter breaks its line, and Ctrl+V of an
+/// The prompt at the bottom of a cell: Enter (either one) or Send queues its
+/// text, Shift+Enter breaks its line, and Ctrl+V of an
 /// image (a screenshot) queues its image. Each image's path goes into
 /// the session's prompt as soon as no dialog is open in its terminal (idle
 /// or busy); the queued messages follow, as the rest of that message.
@@ -797,16 +797,6 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
         }
         // focused before this frame: lost_focus() stays true a frame after a Tab away
         let b_focus = ui.memory(|m| m.has_focus(id));
-        // the numpad's Enter breaks the line, as Shift+Enter does
-        if b_focus && act::is_numpad_enter() {
-            ui.input_mut(|i| {
-                for e in &mut i.events {
-                    if let Event::Key { key: Key::Enter, modifiers, .. } = e {
-                        modifiers.shift = true;
-                    }
-                }
-            });
-        }
         let b_enter = b_focus && ui.input(|i| i.events.iter().any(sends));
         // egui's paste of a clipboard holding an image and no text
         let image = ui.input(|i| i.events.iter().find_map(|e| match e {
@@ -867,7 +857,7 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
 }
 
 /// Whether `e` is an Enter that sends the prompt: not Shift+Enter, which
-/// breaks its line, nor the numpad's Enter, marked as Shift+Enter.
+/// breaks its line.
 fn sends(e: &Event) -> bool {
     matches!(e, Event::Key { key: Key::Enter, pressed: true, modifiers, .. } if !modifiers.shift)
 }
@@ -1577,7 +1567,6 @@ mod tests {
     #[test]
     fn enter_sends_and_shift_enter_breaks_the_line() {
         assert!(sends(&enter(Modifiers::NONE)));
-        // the numpad's Enter comes marked as Shift+Enter
         assert!(!sends(&enter(Modifiers::SHIFT)));
         let ctx = eframe::egui::Context::default();
         let mut w = Watch::new("t".into(), PathBuf::new());

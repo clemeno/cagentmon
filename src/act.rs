@@ -1,20 +1,18 @@
 //! What the graph's right-click menu and the transcripts' prompts do outside
 //! the window: bring a session's window forward, resume an ended session or
 //! start a new one in a picked folder, open a transcript or a program's
-//! folder, end a process tree, type into a session's terminal. And a hook on
-//! the keys of cagentmon's own UI thread, to tell the numpad's Enter apart.
+//! folder, end a process tree, type into a session's terminal.
 
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use windows::Win32::Foundation::{
-    CloseHandle, E_FAIL, ERROR_CANCELLED, GENERIC_READ, GENERIC_WRITE, HWND, LPARAM, LRESULT, WPARAM,
+    CloseHandle, E_FAIL, ERROR_CANCELLED, GENERIC_READ, GENERIC_WRITE, HWND, LPARAM,
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
@@ -31,10 +29,9 @@ use windows::Win32::System::Console::{
     AttachConsole, FreeConsole, GetStdHandle, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT, KEY_EVENT_RECORD,
     KEY_EVENT_RECORD_0, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle, WriteConsoleInputW,
 };
-use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, HC_ACTION,
-    IsIconic, IsWindowVisible, SW_RESTORE, SetForegroundWindow, SetWindowsHookExW, ShowWindow, WH_KEYBOARD,
+    EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    SW_RESTORE, SetForegroundWindow, ShowWindow,
 };
 use windows::core::{BOOL, GUID, HSTRING, w};
 
@@ -148,34 +145,6 @@ pub fn pick_folder(owner: isize, from: &Path) -> Result<Option<PathBuf>, String>
 pub fn foreground() -> isize {
     // SAFETY: a plain query
     unsafe { GetForegroundWindow() }.0 as isize
-}
-
-/// Whether the last Enter pressed in cagentmon's window was the numpad's.
-static NUMPAD_ENTER: AtomicBool = AtomicBool::new(false);
-
-/// Records, at each Enter pressed in the calling thread's windows, whether it
-/// was the numpad's: egui reads both Enters as one key. Call it on the UI
-/// thread: a hook of that thread only, which sees no other program's keys.
-pub fn watch_numpad_enter() -> Result<(), String> {
-    unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-        const VK_RETURN: usize = 0x0D;
-        // the key's flags: bit 31 set on a release, bit 24 on an extended key, the numpad's Enter
-        let flags = lparam.0 as u32;
-        if code == HC_ACTION as i32 && wparam.0 == VK_RETURN && flags & (1 << 31) == 0 {
-            NUMPAD_ENTER.store(flags & (1 << 24) != 0, Ordering::Relaxed);
-        }
-        // SAFETY: the call's own arguments, passed on
-        unsafe { CallNextHookEx(None, code, wparam, lparam) }
-    }
-    // SAFETY: a function of the program, hooked on this thread for the program's lifetime
-    unsafe { SetWindowsHookExW(WH_KEYBOARD, Some(hook), None, GetCurrentThreadId()) }
-        .map(drop)
-        .map_err(|e| format!("no keyboard hook, the numpad's Enter sends like the other: {e}"))
-}
-
-/// Whether the last Enter pressed was the numpad's.
-pub fn is_numpad_enter() -> bool {
-    NUMPAD_ENTER.load(Ordering::Relaxed)
 }
 
 /// Opens a file with its default program.
