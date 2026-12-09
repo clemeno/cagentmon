@@ -1,0 +1,7 @@
+# The Rust of every cargo run in this folder, the hook, CI and the Release workflow included,
+# raised by hand: a new release's clippy lints then come with a commit, not as a CI failure on a
+# day nothing changed. rust-analyzer and rust-src: the LSP that an editor or Claude Code starts in
+# this folder runs on this toolchain too.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt", "rust-analyzer", "rust-src"]

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Before each commit, the checks CI runs (.github/workflows/ci.yml). A clone enables it
+# once with: git config core.hooksPath .githooks
+# shortcut: checks the working tree, not only what is staged; to commit part of it, first
+# git stash push --keep-index --include-untracked
+set -e
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked

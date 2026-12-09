@@ -1,6 +1,7 @@
 # Release: on a version tag, builds the portable cagentmon.exe, checksums it, and
 # attaches both to a DRAFT GitHub release for a human to review and publish. The
-# same pipeline as cmote's, Windows only: cagentmon reads Windows APIs.
+# same pipeline as cmote's, on the Rust of rust-toolchain.toml, Windows only:
+# cagentmon reads Windows APIs.
 #
 # The exe is not code-signed: SHA256SUMS is the integrity check, and SmartScreen
 # warns on a fresh download.
@@ -36,7 +37,8 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml $manifest" >&2
             exit 1
           fi
-      - uses: dtolnay/rust-toolchain@stable
+      # the version and components of rust-toolchain.toml; minimal: without the docs
+      - run: rustup toolchain install --profile minimal
       - uses: Swatinem/rust-cache@v2
       # --locked: built strictly from the committed Cargo.lock
       - run: cargo test --locked

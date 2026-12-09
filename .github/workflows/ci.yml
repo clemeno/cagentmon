@@ -1,0 +1,30 @@
+# CI: on each push to main and each pull request, the checks of the pre-commit hook
+# (.githooks/pre-commit). Windows only: cagentmon reads Windows APIs.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  # a pull request's newer push cancels its running check; each push to main, a group of its own, is checked
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: fmt, clippy, test (x86_64-pc-windows-msvc)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      # the version and components of rust-toolchain.toml; minimal: without the docs
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      # --locked: built strictly from the committed Cargo.lock
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked

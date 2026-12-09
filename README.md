@@ -491,9 +491,13 @@ is late or has stopped.
 
 Prerequisites:
 
-- Rust 1.95 or later (the minimum of eframe, egui and sysinfo; built with
-  1.100), installed with [rustup](https://rustup.rs), on its default Windows
-  toolchain `stable-x86_64-pc-windows-msvc`.
+- [rustup](https://rustup.rs), on its default Windows host,
+  `x86_64-pc-windows-msvc`. `rust-toolchain.toml` pins the Rust of every
+  cargo run in this folder, the hook, CI and the Release workflow included
+  (1.100.1, the minimum of eframe, egui and sysinfo being 1.95): rustup
+  installs it, with clippy, rustfmt, rust-analyzer and rust-src, the first
+  time cargo runs here. To move to a new Rust release, raise `channel` there
+  and fix what its clippy flags, in one commit.
 - The Microsoft C++ linker and Windows SDK that this toolchain needs: Visual
   Studio Build Tools with the "Desktop development with C++" workload. rustup's
   installer offers to install them.
@@ -503,6 +507,15 @@ cd C:/tools/cagentmon
 cargo test
 pwsh -File build-debug.ps1   # target/debug/cagentmon.exe
 pwsh -File build-prod.ps1    # target/release/cagentmon.exe, deployed as ./cagentmon.exe
+```
+
+Once per clone, turn on the pre-commit hook, which runs the CI checks
+(`cargo fmt --check`, clippy with warnings as errors, the tests) before each
+commit, and have `git blame` skip the formatting commits:
+
+```sh
+git config core.hooksPath .githooks
+git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
 `build-prod.ps1` deploys even while cagentmon runs: Windows locks a running
@@ -538,6 +551,10 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 | `src/dialog/` | the question dialogs that Submit answers knows, one per Claude Code version they were read from (see The graph, A new Claude Code version) |
 | `CHANGELOG.md` | what changed in each release |
 | `.github/workflows/release.yml` | builds and drafts a release on a version tag |
+| `.github/workflows/ci.yml` | runs the pre-commit hook's checks on each push to `main` and each pull request |
+| `.githooks/pre-commit` | `cargo fmt --check`, clippy and the tests before each commit (see Build and test) |
+| `rustfmt.toml` | the code's format: 120 columns |
+| `rust-toolchain.toml` | the Rust version and components the hook, CI and the release build use (see Build and test) || `.git-blame-ignore-revs` | the formatting commits that `git blame` skips (see Build and test) |
 | `LICENSE` | the MIT license |
 | `target/` | cargo build output, safe to delete (`cargo clean`) |
 
