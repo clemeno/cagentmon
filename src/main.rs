@@ -97,8 +97,9 @@ impl eframe::App for App {
         if let Some(p) = outer.map(|r| r.min * ppp) {
             self.config.pos = Some([p.x.round() as i32, p.y.round() as i32]);
         }
-        // the toggles as the last frame left them
+        // the toggles and the transcripts layout as the last frame left them
         self.config.b_auto_fit = self.view.b_auto_fit;
+        self.config.b_transcripts_right = self.view.b_transcripts_right;
         self.config.b_auto_compact = self.view.compact.load(std::sync::atomic::Ordering::Relaxed);
         let snap = self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
         // the first snapshot tells which of the saved transcripts still run: the others are dropped
@@ -140,22 +141,35 @@ impl eframe::App for App {
             .response
             .rect
             .width();
-        // under the graph and Trees only: the side panel keeps its full height
+        // at the bottom, under the graph and Trees only: the side panel keeps its full height;
+        // at the right, between Trees and the side panel
         if !self.view.follow.is_empty() {
-            // the saved height is at zoom 1, as the window's size; egui keeps the panel's own after its first frame
+            let b_right = self.view.b_transcripts_right;
+            // one id per layout: egui keeps each one's own size after its first frame
+            let (panel, saved) = if b_right {
+                (egui::Panel::right("transcripts_right"), &mut self.config.transcripts_width)
+            } else {
+                (egui::Panel::bottom("transcripts"), &mut self.config.transcripts)
+            };
+            // the saved size is at zoom 1, as the window's size
             let zoom = ui.ctx().zoom_factor();
-            let height = egui::Panel::bottom("transcripts")
+            let rect = panel
                 .resizable(true)
-                .default_size(self.config.transcripts / zoom)
+                .default_size(*saved / zoom)
                 .min_size(config::TRANSCRIPTS_MIN)
-                .show(ui, |ui| transcript::show(ui, &mut self.view.follow, snap.as_deref()))
+                .show(ui, |ui| {
+                    // ids apart from the panel's: a layout switch keeps each cell's scroll and prompt state
+                    let scope = egui::UiBuilder::new().scope_id(egui::Id::unique("transcripts"));
+                    ui.scope_builder(scope, |ui| transcript::show(ui, &mut self.view.follow, snap.as_deref()));
+                })
                 .response
-                .rect
-                .height();
+                .rect;
+            let length = if b_right { rect.width() } else { rect.height() };
             // zoomed out, the 120-point floor saves below it, and the file would not read it back
-            self.config.transcripts = (height * zoom).round().max(config::TRANSCRIPTS_MIN);
+            *saved = (length * zoom).round().max(config::TRANSCRIPTS_MIN);
         }
-        // between the graph and the side panel, above the transcripts; as wide as the side panel at start
+        // between the graph and the side panel or the transcripts at the right, above those at the bottom;
+        // as wide as the side panel at start
         egui::Panel::right("roots")
             .resizable(true)
             .default_size(side)
@@ -232,6 +246,7 @@ fn main() -> eframe::Result {
                 compact,
                 menu: None,
                 follow: Vec::new(),
+                b_transcripts_right: config.b_transcripts_right,
                 roots: Vec::new(),
             };
             Ok(Box::new(App {

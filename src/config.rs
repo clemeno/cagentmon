@@ -1,6 +1,6 @@
 //! What cagentmon keeps between runs, in `cagentmon.json` beside its exe, so the
 //! folder carries it when copied: the window's size and place, the transcripts
-//! panel's height, the followed transcripts and the graph's toggles.
+//! panel's layout and its size in each, the followed transcripts and the graph's toggles.
 
 use std::path::PathBuf;
 
@@ -13,20 +13,28 @@ pub const SAVE_AFTER: f64 = 1.0;
 const SIZE: [f32; 2] = [1500.0, 900.0];
 /// The smallest side read back, in points: a broken file still opens a usable window.
 const MIN_SIDE: f32 = 200.0;
-/// The transcripts panel's height at the first run, in points.
+/// The transcripts panel's height at the bottom at the first run, in points.
 const TRANSCRIPTS: f32 = 320.0;
-/// The transcripts panel's smallest height, in points.
+/// The transcripts panel's width at the right at the first run, in points.
+const TRANSCRIPTS_WIDTH: f32 = 480.0;
+/// The transcripts panel's smallest height, or width at the right, in points.
 pub const TRANSCRIPTS_MIN: f32 = 120.0;
 
-/// The window's size and the transcripts panel's height in points at zoom 1,
-/// the window's place, the followed transcripts, Auto-fit and Auto-compact.
+/// The window's size and the transcripts panel's height and width in points
+/// at zoom 1, the window's place, the transcripts panel's layout, the
+/// followed transcripts, Auto-fit and Auto-compact.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
     pub size: [f32; 2],
     /// The window's top-left corner on the desktop, in pixels: monitors may
     /// scale differently. None until the window has been seen.
     pub pos: Option<[i32; 2]>,
+    /// The transcripts panel's height at the bottom.
     pub transcripts: f32,
+    /// The transcripts panel's width at the right.
+    pub transcripts_width: f32,
+    /// The transcripts panel at the right, between Trees and the side panel, not at the bottom.
+    pub b_transcripts_right: bool,
     /// The followed transcripts' titles and paths, in the panel's order.
     pub follow: Vec<(String, PathBuf)>,
     pub b_auto_fit: bool,
@@ -39,6 +47,8 @@ impl Default for Config {
             size: SIZE,
             pos: None,
             transcripts: TRANSCRIPTS,
+            transcripts_width: TRANSCRIPTS_WIDTH,
+            b_transcripts_right: false,
             follow: Vec::new(),
             b_auto_fit: false,
             b_auto_compact: false,
@@ -74,6 +84,8 @@ fn parse(v: &Value) -> Config {
         size: [side("width", MIN_SIDE, d.size[0]), side("height", MIN_SIDE, d.size[1])],
         pos: coord("x").zip(coord("y")).map(|(x, y)| [x, y]),
         transcripts: side("transcripts_height", TRANSCRIPTS_MIN, d.transcripts),
+        transcripts_width: side("transcripts_width", TRANSCRIPTS_MIN, d.transcripts_width),
+        b_transcripts_right: v["transcripts_layout"].as_str() == Some("right"),
         follow: v["follow"].as_array().map(|a| a.iter().filter_map(watch).collect()).unwrap_or_default(),
         b_auto_fit: v["auto_fit"].as_bool().unwrap_or(d.b_auto_fit),
         b_auto_compact: v["auto_compact"].as_bool().unwrap_or(d.b_auto_compact),
@@ -87,6 +99,8 @@ fn text(c: &Config) -> String {
         "width": c.size[0],
         "height": c.size[1],
         "transcripts_height": c.transcripts,
+        "transcripts_width": c.transcripts_width,
+        "transcripts_layout": if c.b_transcripts_right { "right" } else { "bottom" },
         "follow": follow,
         "auto_fit": c.b_auto_fit,
         "auto_compact": c.b_auto_compact,
@@ -109,6 +123,8 @@ mod tests {
             // a monitor left of the main one
             pos: Some([-2400, 760]),
             transcripts: 150.0,
+            transcripts_width: 500.0,
+            b_transcripts_right: true,
             follow: vec![("cagentmon".into(), PathBuf::from(r"C:\Users\x\.claude\projects\p\1.jsonl"))],
             b_auto_fit: true,
             b_auto_compact: true,
@@ -119,6 +135,8 @@ mod tests {
             "height": "tall",
             "x": 10,
             "transcripts_height": 50,
+            "transcripts_width": "wide",
+            "transcripts_layout": "left",
             "follow": [{ "title": "no path" }, { "title": "kept", "path": "a.jsonl" }],
             "auto_fit": true,
             "auto_compact": 1,

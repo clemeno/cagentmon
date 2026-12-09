@@ -63,17 +63,19 @@ core) and 100 MB of private memory.
 
 Beside its exe, `cagentmon.json` keeps the window's width and height (in
 points at 100% zoom) and its place on the desktop (in pixels), neither
-while it is minimized or maximized; the followed transcripts panel's height
-(also at 100% zoom); the followed transcripts; and whether **Auto-fit** and
-**Auto-compact** are on. cagentmon reads it at start, and writes it a second
-after one of them changes and when it closes, so a copied folder takes them
-along. At start, the window opens where Windows puts it for a moment, then
-moves to its place, unless the monitor it was on is gone; the transcripts
-whose session or subagent still runs reopen, and the others leave the file. A
-field it lacks or cannot read takes its default: a 1500 × 900 window where
-Windows puts it, a 320-point transcripts panel, no transcript followed, both
-toggles off. When the folder is read-only, the reason the file
-was not written goes to `%TEMP%\cagentmon.log`.
+while it is minimized or maximized; the followed transcripts panel's layout,
+its height at the bottom and its width at the right (also at 100% zoom); the
+followed transcripts; and whether **Auto-fit** and **Auto-compact** are on.
+cagentmon reads it at start, and writes it a second after one of them
+changes and when it closes, so a copied folder takes them along. At start,
+the window opens where Windows puts it for a moment, then moves to its
+place, unless the monitor it was on is gone; the transcripts whose session
+or subagent still runs reopen, and the others leave the file. A field it
+lacks or cannot read takes its default: a 1500 × 900 window where Windows
+puts it, a transcripts panel at the bottom, 320 points high (480 wide at the
+right), no transcript followed, both toggles off. When the folder is
+read-only, the reason the file was not written goes to
+`%TEMP%\cagentmon.log`.
 
 ## The graph
 
@@ -148,7 +150,13 @@ Usage):
   drawn area larger or smaller, and once when turned on. With both on, a
   refresh is compacted first, then fitted to the compacted area.
 
-**Trees**, a panel between the graph and the side panel, lists each tree's
+**Transcripts**, after them, places the followed transcripts panel:
+**Bottom**, under the graph and Trees, or **Right**, between Trees and the
+side panel, at full height. Bottom at the first start, then as last left;
+each layout keeps its own size (see Usage).
+
+**Trees**, a panel between the graph and the side panel (or the transcripts
+panel, at the right), lists each tree's
 root, one per line with its border color: a session's project and name, the
 Docker VM, or a `claude.exe` with no session file. It opens as wide as the
 side panel; drag its left edge to resize it. A name too long for it ends in "…". Click one to fit the graph on
@@ -168,7 +176,7 @@ graph outlines the whole tree its session or subagent is in.
 | Item | Claude session | Subagent | Other process |
 |---|---|---|---|
 | Open | brings its window forward: VS Code's window of its folder when VS Code runs it, else its terminal's window | Open transcript: its `.jsonl` in the default program | Open file location: Explorer on its program, selected |
-| Follow transcript | follows its transcript in the panel at the bottom | same | grayed out: no transcript |
+| Follow transcript | follows its transcript in the transcripts panel | same | grayed out: no transcript |
 | Send /compact | types `/compact` and Enter into its terminal, at a second click on "Confirm: send /compact to <name>"; only for an interactive session started in a terminal, while it is idle, which its session file must still say just before the typing | grayed out: it shares its session's context | grayed out |
 | Copy title | the box's first line | same | same |
 | Copy name | the session name (`main-a5`) | the agent type | the program (`node.exe`) |
@@ -205,10 +213,12 @@ its `CLAUDE*` variables: cagentmon started from a Claude session has them,
 and a `claude` that sees them takes itself for that session's child and
 saves no transcript.
 
-**Followed transcripts** open in a panel under the graph, which appears with
-the first one and goes with the last; drag its top edge to resize it. It
-splits in equal cells of a balanced grid (1, 2 side by side, then 2 by 2,
-3 by 2, 3 by 3…), filled row by row from the top-left. Each cell shows the
+**Followed transcripts** open in a panel, under the graph and Trees or at
+the right (see **Transcripts** above), which appears with the first one and
+goes with the last; drag its top edge, or its left edge at the right, to
+resize it. It splits in equal cells of a balanced grid (1, 2 side by side,
+then 2 by 2, 3 by 2, 3 by 3…; stacked instead, 2 by 3, in a panel taller
+than wide), filled row by row from the top-left. Each cell shows the
 assistant's messages in full, the user's in full or, in Markdown mode, their
 first 3 rows (see below), each tool call
 (`[Bash] Run the tests`) and the first line of its result, from the last
@@ -471,7 +481,7 @@ is late or has stopped.
 - `src/act.rs` does what the menu and the prompts ask outside the window:
   bring a window forward, start Windows Terminal, VS Code or Explorer, run
   `taskkill`, type into a session's console.
-- `src/transcript.rs` follows the transcripts in the panel at the bottom,
+- `src/transcript.rs` follows the transcripts in their panel,
   reading each one as it grows, with each one's prompt and its queue;
   `src/paste.rs` saves the images pasted into a prompt as PNG files.
 - A panic or a window that cannot open (no OpenGL) is written to
@@ -523,7 +533,7 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 | `cagentmon.old.<time>.exe` | an exe that `build-prod.ps1` replaced while it ran; not in git |
 | `install.ps1` | installs cagentmon and its Claude Code integration, safe to rerun (see Install) |
 | `build-debug.ps1`, `build-prod.ps1` | build the debug exe, or build the release exe and deploy it (see Build and test) |
-| `cagentmon.json` | the window's size and place, the transcripts panel's height, the followed transcripts and the toggles, written by the tool (see Usage); not in git |
+| `cagentmon.json` | the window's size and place, the transcripts panel's layout and size, the followed transcripts and the toggles, written by the tool (see Usage); not in git |
 | `src/` | Rust source |
 | `src/dialog/` | the question dialogs that Submit answers knows, one per Claude Code version they were read from (see The graph, A new Claude Code version) |
 | `CHANGELOG.md` | what changed in each release |

@@ -118,8 +118,10 @@ pub struct View {
     pub compact: Arc<AtomicBool>,
     /// The box whose right-click menu is open.
     pub menu: Option<Menu>,
-    /// The transcripts followed in the panel at the bottom.
+    /// The transcripts followed in their panel.
     pub follow: Vec<Watch>,
+    /// The transcripts panel at the right, between Trees and the side panel, not at the bottom.
+    pub b_transcripts_right: bool,
     /// The list of roots beside the graph, in its order: each root's key and
     /// its last label.
     pub roots: Vec<(String, String)>,
@@ -207,7 +209,8 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
     let snap = arc.map(|a| a.as_ref());
     // none with no box: the scene would fit its empty content, zoomed in on the origin
     let fit = snap.filter(|s| !s.nodes.is_empty()).map(|s| bounds(&s.nodes, &s.rows));
-    ui.horizontal(|ui| {
+    // wrapped: a narrow graph, beside the transcripts at the right, would clip its last items
+    ui.horizontal_wrapped(|ui| {
         ui.heading("Agents");
         if let Some(s) = snap {
             let roots: Vec<usize> = (0..s.nodes.len()).filter(|&i| s.nodes[i].parent.is_none()).collect();
@@ -242,6 +245,17 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         if ui.toggle_value(&mut b_compact, "Auto-compact").on_hover_text(compact_hint).changed() {
             view.compact.store(b_compact, Ordering::Relaxed);
         }
+        ui.label("Transcripts");
+        egui::ComboBox::from_id_salt("transcripts_layout")
+            .selected_text(if view.b_transcripts_right { "Right" } else { "Bottom" })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut view.b_transcripts_right, false, "Bottom");
+                ui.selectable_value(&mut view.b_transcripts_right, true, "Right");
+            })
+            .response
+            .on_hover_text(
+                "Where the followed transcripts show: under the graph and Trees, or between Trees and the side panel",
+            );
     });
     let Some(arc) = arc else {
         ui.label("Reading…");

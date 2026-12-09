@@ -1,5 +1,5 @@
-//! Live transcripts in the panel at the bottom: each followed transcript in a
-//! cell of a balanced grid filled from the top-left, read as it grows.
+//! Live transcripts in their panel, at the bottom or at the right: each followed
+//! transcript in a cell of a balanced grid filled from the top-left, read as it grows.
 
 use std::collections::{HashSet, VecDeque};
 use std::fs::File;
@@ -725,10 +725,11 @@ fn clip(s: &str, max: usize) -> String {
 }
 
 /// Columns and rows of the balanced grid for `n` cells: as many columns as
-/// rows, or one more.
-fn grid(n: usize) -> (usize, usize) {
-    let cols = (n as f64).sqrt().ceil().max(1.0) as usize;
-    (cols, n.div_ceil(cols).max(1))
+/// rows, or one more; one more row instead in an area taller than wide (`b_tall`).
+fn grid(n: usize, b_tall: bool) -> (usize, usize) {
+    let long = (n as f64).sqrt().ceil().max(1.0) as usize;
+    let short = n.div_ceil(long).max(1);
+    if b_tall { (short, long) } else { (long, short) }
 }
 
 /// Cell `i` of a grid of `cols` by `rows` equal cells over `area`, row by
@@ -1017,7 +1018,7 @@ pub fn is_live(s: &Snapshot, path: &Path) -> bool {
 pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
     let now = ui.input(|i| i.time);
     let area = ui.available_rect_before_wrap();
-    let (cols, rows) = grid(watches.len());
+    let (cols, rows) = grid(watches.len(), area.height() > area.width());
     let mut closed = None;
     for (i, w) in watches.iter_mut().enumerate() {
         let session = w.session(snap).map_err(String::from);
@@ -1220,8 +1221,10 @@ mod tests {
 
     #[test]
     fn grid_is_balanced_and_fills_from_the_top_left() {
-        let sizes: Vec<_> = (1..=10).map(grid).collect();
+        let sizes: Vec<_> = (1..=10).map(|n| grid(n, false)).collect();
         assert_eq!(sizes, [(1, 1), (2, 1), (2, 2), (2, 2), (3, 2), (3, 2), (3, 3), (3, 3), (3, 3), (4, 3)]);
+        // a tall panel, at the right, stacks them
+        assert_eq!([grid(2, true), grid(5, true)], [(1, 2), (2, 3)]);
         let area = Rect::from_min_size(eframe::egui::pos2(0.0, 0.0), vec2(300.0, 200.0));
         // the third of 3 cells: second row, first column
         assert_eq!(cell(area, 2, 2, 2), Rect::from_min_size(eframe::egui::pos2(0.0, 100.0), vec2(150.0, 100.0)));

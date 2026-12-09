@@ -6,6 +6,12 @@ written in the release commit itself, the one the tag points at.
 
 ## Unreleased
 
+### Added
+
+- A **Transcripts** select beside Auto-compact puts the followed transcripts panel at the bottom
+  or at the right, between Trees and the side panel; `cagentmon.json` keeps the layout, and a
+  size for each. A panel taller than wide stacks its transcripts: 2 one above the other.
+
 ### Changed
 
 - The numpad's Enter sends the prompt, like the main Enter; only Shift+Enter starts a new line.
