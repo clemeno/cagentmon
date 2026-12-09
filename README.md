@@ -518,6 +518,16 @@ git config core.hooksPath .githooks
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
+To see a UI change, `screenshot.ps1` builds the debug exe, runs a copy of it
+from `target/screenshot/` with settings of its own (the deployed exe's stay
+as they are), and saves its window to `target/screenshot/cagentmon.png`. The
+copy reopens a followed transcript only if its session or subagent runs when
+it starts:
+
+```sh
+pwsh -File screenshot.ps1 -Layout right -Width 1500 -Height 900 -Follow <a running transcript's .jsonl>
+```
+
 `build-prod.ps1` deploys even while cagentmon runs: Windows locks a running
 exe but lets it be renamed, so the running one becomes
 `cagentmon.old.<time>.exe`, which the next deploy deletes once it no longer
@@ -554,7 +564,9 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 | `.github/workflows/ci.yml` | runs the pre-commit hook's checks on each push to `main` and each pull request |
 | `.githooks/pre-commit` | `cargo fmt --check`, clippy and the tests before each commit (see Build and test) |
 | `rustfmt.toml` | the code's format: 120 columns |
-| `rust-toolchain.toml` | the Rust version and components the hook, CI and the release build use (see Build and test) || `.git-blame-ignore-revs` | the formatting commits that `git blame` skips (see Build and test) |
+| `rust-toolchain.toml` | the Rust version and components the hook, CI and the release build use (see Build and test) |
+| `screenshot.ps1` | saves a debug cagentmon's window to a PNG, at a given size and transcripts layout (see Build and test) |
+| `.claude/skills/run-cagentmon/` | the Claude Code skill that takes those screenshots to check a UI change || `.git-blame-ignore-revs` | the formatting commits that `git blame` skips (see Build and test) |
 | `LICENSE` | the MIT license |
 | `target/` | cargo build output, safe to delete (`cargo clean`) |
 
