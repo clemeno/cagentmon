@@ -4,17 +4,24 @@ What changed between releases. Versions are bare `MAJOR.MINOR.PATCH`, matching t
 `Cargo.toml`. Pushing a tag builds the exe and opens a draft release, so each heading's date is
 written in the release commit itself, the one the tag points at.
 
-## Unreleased
+## 0.8.0 — 2026-12-09
 
 ### Added
 
 - A **Transcripts** select beside Auto-compact puts the followed transcripts panel at the bottom
   or at the right, between Trees and the side panel; `cagentmon.json` keeps the layout, and a
   size for each. A panel taller than wide stacks its transcripts: 2 one above the other.
+- `screenshot.ps1` saves a debug cagentmon's window to a PNG, at a given size and transcripts
+  layout, without touching the deployed exe's settings; the `run-cagentmon` Claude Code skill
+  takes those screenshots to check a UI change.
+- A pre-commit hook (`.githooks/`, enabled once per clone) and a CI workflow on each push run
+  `cargo fmt --check`, clippy with warnings as errors, and the tests.
 
 ### Changed
 
 - The numpad's Enter sends the prompt, like the main Enter; only Shift+Enter starts a new line.
+- Built with Rust 1.100.1, pinned in `rust-toolchain.toml` for every build, the release's
+  included; the code is formatted with rustfmt at 120 columns (`rustfmt.toml`).
 
 ## 0.7.0 — 2026-12-05
 
