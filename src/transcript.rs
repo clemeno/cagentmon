@@ -20,9 +20,9 @@ use serde_json::Value;
 
 use crate::claude::{self, INTERRUPT, Session, WAITING_QUESTION};
 use crate::paste::Pasted;
-use crate::{act, ask, redact};
 use crate::sample::Snapshot;
 use crate::tree::Item;
+use crate::{act, ask, redact};
 
 /// Bytes read from the end of a transcript when it starts being followed.
 /// shortcut: a single line longer than this at the end (an API request
@@ -254,7 +254,8 @@ impl Watch {
             return;
         }
         // saved as this wait began, not left by an earlier question
-        let fresh = ask::saved(&ss.id).filter(|(at, a)| *at + SAVED_SLACK >= ss.since && self.done.as_ref() != Some(&a.id));
+        let fresh =
+            ask::saved(&ss.id).filter(|(at, a)| *at + SAVED_SLACK >= ss.since && self.done.as_ref() != Some(&a.id));
         if let Some((_, a)) = fresh {
             self.fresh = Some(a.id.clone());
             if self.asked.as_ref().is_none_or(|q| q.id != a.id) {
@@ -320,7 +321,8 @@ impl Watch {
         if now - self.failed_at < RETRY {
             return;
         }
-        let paths: Vec<String> = self.images.iter().filter(|p| !p.b_typed).map(|p| p.path.display().to_string()).collect();
+        let paths: Vec<String> =
+            self.images.iter().filter(|p| !p.b_typed).map(|p| p.path.display().to_string()).collect();
         let result = if !paths.is_empty() {
             let result = paste(pid, start, &paths, false);
             let n = result.as_ref().map_or_else(|e| e.0, |_| paths.len());
@@ -512,9 +514,7 @@ fn message(v: &Value) -> Option<(bool, &Value)> {
         // a message typed during a turn that Claude Code hands over at the turn's
         // next step: no user line follows (2.1.334); a task notification queues
         // the same way, with another origin
-        "attachment"
-            if v["attachment"]["type"] == "queued_command" && v["attachment"]["origin"]["kind"] == "human" =>
-        {
+        "attachment" if v["attachment"]["type"] == "queued_command" && v["attachment"]["origin"]["kind"] == "human" => {
             Some((true, &v["attachment"]["prompt"]))
         }
         _ => None,
@@ -760,12 +760,11 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
                 1 => parts.push("1 image".into()),
                 n => parts.push(format!("{n} images")),
             }
-            ui.add(Label::new(RichText::new(format!("queued: {}", parts.join(" · "))).weak()).truncate()).on_hover_text(
-                format!(
+            ui.add(Label::new(RichText::new(format!("queued: {}", parts.join(" · "))).weak()).truncate())
+                .on_hover_text(format!(
                     "Once no dialog is open in the session's terminal (idle or busy), the images go \
                      into it, then the messages, together, each on a new line, {ATTACHING} s after the last image"
-                ),
-            );
+                ));
         });
         // a minimized window gets no frame: keep painting until the queue has gone
         ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
@@ -800,10 +799,12 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
         let b_focus = ui.memory(|m| m.has_focus(id));
         let b_enter = b_focus && ui.input(|i| i.events.iter().any(sends));
         // egui's paste of a clipboard holding an image and no text
-        let image = ui.input(|i| i.events.iter().find_map(|e| match e {
-            Event::PasteImage(image) if b_focus => Some(image.clone()),
-            _ => None,
-        }));
+        let image = ui.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                Event::PasteImage(image) if b_focus => Some(image.clone()),
+                _ => None,
+            })
+        });
         let hint = match (reach, target) {
             (Err(why), _) => why,
             (Ok(()), Err(_)) => "Prompt for the session: Enter queues it until the session takes messages",
@@ -848,7 +849,10 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
         }
         let text = w.prompt.trim();
         // a message of images alone is an empty line
-        if (send.clicked() || b_enter) && reach.is_ok() && (!text.is_empty() || (w.queued.is_empty() && !w.images.is_empty())) {
+        if (send.clicked() || b_enter)
+            && reach.is_ok()
+            && (!text.is_empty() || (w.queued.is_empty() && !w.images.is_empty()))
+        {
             w.queued.push(text.to_string());
             w.prompt.clear();
             w.send_error = None;
@@ -900,7 +904,8 @@ fn user_bubble(ui: &mut Ui, text: RichText, fill: Color32, b_whole: bool) -> (In
 /// Returns the bubble's place.
 fn user_message(ui: &mut Ui, text: &str, n: (u64, usize), whole: &mut HashSet<(u64, usize)>) -> Rect {
     let b_whole = whole.contains(&n);
-    let (shown, b_long) = user_bubble(ui, RichText::new(text).color(ui.visuals().strong_text_color()), USER_BUBBLE, b_whole);
+    let (shown, b_long) =
+        user_bubble(ui, RichText::new(text).color(ui.visuals().strong_text_color()), USER_BUBBLE, b_whole);
     let at = shown.response.rect;
     if b_long {
         let (label, hover) = if b_whole { ("▴", "Shrink this message") } else { ("▾", "Show the whole message") };
@@ -982,7 +987,8 @@ fn launcher(ui: &mut Ui, w: &mut Watch, now: f64) -> bool {
     });
     let b_typed = !folder.as_os_str().is_empty();
     let start = ui.add_enabled(b_typed && l.picking.is_none(), Button::new("Start Claude here"));
-    let start = start.on_hover_text("In a new Windows Terminal window running PowerShell; this cell then follows the session");
+    let start =
+        start.on_hover_text("In a new Windows Terminal window running PowerShell; this cell then follows the session");
     let start = start.on_disabled_hover_text("Type or pick its folder first");
     let mut started = None;
     // checked at the click only: each frame, a network path could hold the window for seconds
@@ -1051,12 +1057,11 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
         // the toggles at the right, the title truncated before them
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
-            ui.toggle_value(&mut w.b_markdown, "Markdown")
-                .on_hover_text(
-                    "On: a chat, your messages and the assistant's in bubbles, the assistant's formatted, \
+            ui.toggle_value(&mut w.b_markdown, "Markdown").on_hover_text(
+                "On: a chat, your messages and the assistant's in bubbles, the assistant's formatted, \
                      and task notifications and commands shown like tool calls. Off: the raw Markdown \
                      Claude wrote, and Claude Code's tags",
-                );
+            );
             ui.toggle_value(&mut w.b_autoscroll, "Auto-scroll").on_hover_text(
                 "On: the view follows the transcript's end. Scrolling up turns it off; \
                  scrolling back to the end turns it on again",
@@ -1136,8 +1141,8 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                             // tables, a few hundred bytes each, plus a copy of a code block's text
                             // once it was clicked; clear it if a long run grows.
                             let scope = UiBuilder::new().scope_id(Id::unique(("markdown", w.id, w.dropped + i as u64)));
-                            let max = ui.available_width() * BUBBLE_SHARE
-                                - bubble(CLAUDE_BUBBLE).total_margin().sum().x;
+                            let max =
+                                ui.available_width() * BUBBLE_SHARE - bubble(CLAUDE_BUBBLE).total_margin().sum().x;
                             bubble(CLAUDE_BUBBLE).show(ui, |ui| {
                                 ui.set_max_width(max);
                                 ui.scope_builder(scope, |ui| CommonMarkViewer::new().show(ui, &mut w.markdown, text));
@@ -1178,8 +1183,9 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                 // after the call that asks it, at the bottom while it waits for its answer
                 if let Some(a) = &mut w.asked {
                     let b_fresh = w.fresh.as_deref() == Some(a.id.as_str());
-                    let target =
-                        session.clone().and_then(|(pid, start, ss)| ask::answerable(a, ss, b_fresh).map(|()| (pid, start)));
+                    let target = session
+                        .clone()
+                        .and_then(|(pid, start, ss)| ask::answerable(a, ss, b_fresh).map(|()| (pid, start)));
                     ask::show(ui, a, target);
                 }
                 if b_jump {
@@ -1187,7 +1193,8 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                 }
             });
         // in a view at least twice as tall as its strip: else it hides the whole view
-        let strip = SHRUNK_ROWS as f32 * ui.text_style_height(&TextStyle::Body) + bubble(USER_BUBBLE).total_margin().sum().y;
+        let strip =
+            SHRUNK_ROWS as f32 * ui.text_style_height(&TextStyle::Body) + bubble(USER_BUBBLE).total_margin().sum().y;
         if let Some(text) = last_user.filter(|_| out.inner_rect.height() >= 2.0 * strip) {
             pinned(&mut ui, out.inner_rect, &text);
         }
@@ -1256,10 +1263,14 @@ mod tests {
         assert!(entries("not json").is_empty());
         // what Claude Code 2.1.334 writes in tags, shown like tool calls
         let weak = Color32::GRAY;
-        let lines = |pairs: &[(&str, Color32)]| Some(pairs.iter().map(|(s, c)| (s.to_string(), *c)).collect::<Vec<_>>());
+        let lines =
+            |pairs: &[(&str, Color32)]| Some(pairs.iter().map(|(s, c)| (s.to_string(), *c)).collect::<Vec<_>>());
         let done = "<task-notification>\n<task-id>b1</task-id>\n<status>failed</status>\n\
                     <summary>Background command \"Check\" failed with exit code 101</summary>\n</task-notification>";
-        assert_eq!(tagged(done, weak), lines(&[(r#"[task] Background command "Check" failed with exit code 101"#, ALERT)]));
+        assert_eq!(
+            tagged(done, weak),
+            lines(&[(r#"[task] Background command "Check" failed with exit code 101"#, ALERT)])
+        );
         let agent = "<task-notification>\n<status>completed</status>\n<summary>Agent \"Review\" finished</summary>\n\
                      <result>\nFixed `a &amp;&amp; b` in Vec&lt;String&gt;.\n&lt;summary&gt;quoted&lt;/summary&gt;\n</result>\n</task-notification>";
         assert_eq!(
@@ -1284,7 +1295,10 @@ mod tests {
         assert_eq!(tagged("<task-notification><status>killed</status></task-notification>", weak), None);
         // a message stays whole
         let long = "x".repeat(5000);
-        assert_eq!(entries(&format!(r#"{{"type":"assistant","message":{{"content":"{long}"}}}}"#)), [(Kind::Assistant, long)]);
+        assert_eq!(
+            entries(&format!(r#"{{"type":"assistant","message":{{"content":"{long}"}}}}"#)),
+            [(Kind::Assistant, long)]
+        );
         assert_eq!(clip("abcdef", 3), "abc…");
     }
 
@@ -1459,7 +1473,8 @@ mod tests {
         assert_eq!(w.sent, [("one\ntwo".to_string(), 10.0), ("three".to_string(), 20.0)]);
         let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
         // a tool's result, then a message typed in the terminal
-        writeln!(f, r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","content":"one two"}}]}}}}"#).unwrap();
+        writeln!(f, r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","content":"one two"}}]}}}}"#)
+            .unwrap();
         writeln!(f, r#"{{"type":"user","message":{{"content":"other"}}}}"#).unwrap();
         w.read().unwrap();
         assert_eq!(w.sent.len(), 2);

@@ -32,7 +32,10 @@ impl Pasted {
     /// shortcut: a file whose cagentmon was killed stays there; clear the folder by hand.
     pub fn new(ctx: &Context, image: Arc<ColorImage>) -> Result<Self, String> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let dir = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("cagentmon").join("pasted");
+        let dir = std::env::var_os("LOCALAPPDATA")
+            .map_or_else(std::env::temp_dir, PathBuf::from)
+            .join("cagentmon")
+            .join("pasted");
         fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         // the process id keeps two cagentmon windows apart

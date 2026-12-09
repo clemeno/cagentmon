@@ -34,8 +34,24 @@ const PHRASES: [&str; 5] = ["identified by", "mysqli_connect(", "mysqli(", "pdo(
 /// How the keys of GitHub, GitLab, Slack, AWS, Google, npm, PyPI, OpenAI and
 /// Anthropic start; 16 more characters at least make one.
 const PREFIXES: [&str; 18] = [
-    "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "AKIA",
-    "ASIA", "AIza", "npm_", "pypi-", "sk-",
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "glpat-",
+    "xoxb-",
+    "xoxp-",
+    "xoxa-",
+    "xoxr-",
+    "xoxs-",
+    "AKIA",
+    "ASIA",
+    "AIza",
+    "npm_",
+    "pypi-",
+    "sk-",
 ];
 /// The shortest run of letters and digits taken for a random key, when it mixes
 /// upper and lower case and digits: a hex hash (a commit's) is not one.
@@ -51,7 +67,8 @@ pub fn diff<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         .map(|l| {
             let (mark, text) = l.split_at(l.chars().next().map_or(0, char::len_utf8));
             // a marker line of its own: a key on one line (a JSON string) goes through `line`
-            let b_begin = text.contains("-----BEGIN") && text.contains("PRIVATE KEY") && text.trim_end().ends_with("-----");
+            let b_begin =
+                text.contains("-----BEGIN") && text.contains("PRIVATE KEY") && text.trim_end().ends_with("-----");
             let b_end = text.contains("-----END");
             let shown = match value_at(text).filter(|_| b_named) {
                 _ if b_key && !b_begin && !b_end => REDACTED.to_string(),
@@ -199,7 +216,8 @@ fn named(s: &str) -> String {
         let name = t[..sep].trim().trim_matches(['"', '\'']);
         let rest = &t[sep + if t[sep..].starts_with("=>") { 2 } else { 1 }..];
         let value = rest.trim();
-        if !name.contains(char::is_whitespace) && is_name(name) && !value.is_empty() && !value.starts_with(['"', '\'']) {
+        if !name.contains(char::is_whitespace) && is_name(name) && !value.is_empty() && !value.starts_with(['"', '\''])
+        {
             return format!("{}{REDACTED}", &s[..s.len() - rest.trim_start().len()]);
         }
     }
@@ -335,7 +353,10 @@ mod tests {
                 r#"curl -H "Authorization: Basic YWRtaW46aHVudGVyMg==" https://api.example.com"#,
                 r#"curl -H "Authorization: [REDACTED]" https://api.example.com"#,
             ),
-            ("docker run -e MYSQL_ROOT_PASSWORD=hunter2 mysql:8", "docker run -e MYSQL_ROOT_PASSWORD=[REDACTED] mysql:8"),
+            (
+                "docker run -e MYSQL_ROOT_PASSWORD=hunter2 mysql:8",
+                "docker run -e MYSQL_ROOT_PASSWORD=[REDACTED] mysql:8",
+            ),
             ("mysqldump -u root --password=hunter2 app", "mysqldump -u root --password=[REDACTED] app"),
             ("mysql -uroot -phunter2 app", "mysql -uroot -p[REDACTED] app"),
             ("curl -u admin:hunter2 https://x.test", "curl -u admin:[REDACTED] https://x.test"),
@@ -343,14 +364,20 @@ mod tests {
                 r#"  "Default": "Server=db;User Id=sa;Password=hunter2;""#,
                 r#"  "Default": "Server=db;User Id=sa;Password=[REDACTED];""#,
             ),
-            ("url=jdbc:mysql://db:3306/app?user=root&password=hunter2", "url=jdbc:mysql://db:3306/app?user=root&password=[REDACTED]"),
+            (
+                "url=jdbc:mysql://db:3306/app?user=root&password=hunter2",
+                "url=jdbc:mysql://db:3306/app?user=root&password=[REDACTED]",
+            ),
             ("<password>hunter2</password>", "<password>[REDACTED]</password>"),
             (
                 r#"<property name="connection.password">hunter2</property>"#,
                 r#"<property name="connection.password">[REDACTED]</property>"#,
             ),
             ("CREATE USER 'app'@'%' IDENTIFIED BY 'hunter2';", "CREATE USER 'app'@'%' IDENTIFIED BY '[REDACTED]';"),
-            ("$db = mysqli_connect('db', 'root', 'hunter2');", "$db = mysqli_connect('[REDACTED]', '[REDACTED]', '[REDACTED]');"),
+            (
+                "$db = mysqli_connect('db', 'root', 'hunter2');",
+                "$db = mysqli_connect('[REDACTED]', '[REDACTED]', '[REDACTED]');",
+            ),
             // the name inside a string: SQL in a call, JSON in a shell argument
             (
                 r#"mysql -e "CREATE USER 'app'@'%' IDENTIFIED BY 'hunter2'""#,
@@ -382,10 +409,19 @@ mod tests {
                 r#"DriverManager.getConnection("jdbc:mysql://db/app", "root", "hunter2");"#,
                 r#"DriverManager.getConnection("[REDACTED]", "[REDACTED]", "[REDACTED]");"#,
             ),
-            ("docker login -u ci --password hunter2 registry.test", "docker login -u ci --password [REDACTED] registry.test"),
-            ("keytool -srcstorepass changeit -deststorepass changeit", "keytool -srcstorepass [REDACTED] -deststorepass [REDACTED]"),
+            (
+                "docker login -u ci --password hunter2 registry.test",
+                "docker login -u ci --password [REDACTED] registry.test",
+            ),
+            (
+                "keytool -srcstorepass changeit -deststorepass changeit",
+                "keytool -srcstorepass [REDACTED] -deststorepass [REDACTED]",
+            ),
             ("redis-server --requirepass hunter2", "redis-server --requirepass [REDACTED]"),
-            ("curl -H 'X-Api-Key: 3f9ad1c07be24e1d' https://api.test", "curl -H 'X-Api-Key: [REDACTED]' https://api.test"),
+            (
+                "curl -H 'X-Api-Key: 3f9ad1c07be24e1d' https://api.test",
+                "curl -H 'X-Api-Key: [REDACTED]' https://api.test",
+            ),
             (
                 "$config['encryption_key'] = '9fceb02d0ae598e95dc970b74767f193';",
                 "$config['encryption_key'] = '[REDACTED]';",
@@ -420,11 +456,15 @@ mod tests {
 
     #[test]
     fn a_private_key_is_hidden_between_its_markers_or_on_its_line() {
-        let lines = ["+-----BEGIN RSA PRIVATE KEY-----", "+MIIEowIBAAKCAQEA", "+-----END RSA PRIVATE KEY-----", " fn a() {}"];
+        let lines =
+            ["+-----BEGIN RSA PRIVATE KEY-----", "+MIIEowIBAAKCAQEA", "+-----END RSA PRIVATE KEY-----", " fn a() {}"];
         let want = ["+-----BEGIN RSA PRIVATE KEY-----", "+[REDACTED]", "+-----END RSA PRIVATE KEY-----", " fn a() {}"];
         assert_eq!(diff(lines), want);
         // a key on one line, in a service account's JSON: hidden, and the next line shown
-        let json = [r#"+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----\n","#, r#"+  "client_email": "a@b.c","#];
+        let json = [
+            r#"+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----\n","#,
+            r#"+  "client_email": "a@b.c","#,
+        ];
         let want = [r#"+  "private_key": "[REDACTED]","#, r#"+  "client_email": "a@b.c","#];
         assert_eq!(diff(json), want);
         // code that looks for a key's marker hides nothing after it

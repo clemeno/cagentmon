@@ -121,7 +121,9 @@ fn from_call(id: &str, input: &Value) -> Option<Asked> {
 
 /// Whether a transcript line holds the result of the call `id`: answered, cancelled or refused.
 pub fn answers(v: &Value, id: &str) -> bool {
-    v["message"]["content"].as_array().is_some_and(|c| c.iter().any(|b| b["type"] == "tool_result" && b["tool_use_id"] == id))
+    v["message"]["content"]
+        .as_array()
+        .is_some_and(|c| c.iter().any(|b| b["type"] == "tool_result" && b["tool_use_id"] == id))
 }
 
 /// Whether cagentmon can type the answers to `a` into the terminal of `ss`
@@ -225,10 +227,11 @@ pub fn show(ui: &mut Ui, a: &mut Asked, target: Result<(u32, u64), String>) {
                 Ok(_) if !complete(&a.picks) => Some("answer each question first"),
                 Ok(_) => None,
             };
-            let submit = ui.add_enabled(why.is_none() && a.sent.is_none(), Button::new("Submit answers")).on_hover_text(
-                "Types the dialog's keys into its terminal, from where the dialog opened: \
+            let submit =
+                ui.add_enabled(why.is_none() && a.sent.is_none(), Button::new("Submit answers")).on_hover_text(
+                    "Types the dialog's keys into its terminal, from where the dialog opened: \
                  once you have moved in it there, answer there",
-            );
+                );
             if submit.clicked()
                 && let Ok((pid, start)) = target
             {
@@ -281,7 +284,9 @@ fn pick(ui: &mut Ui, q: &Question, p: &mut Pick, id: (&str, usize)) {
     ui.horizontal(|ui| {
         let other = if q.b_multi { ui.checkbox(&mut p.b_other, "") } else { ui.radio(p.b_other, "") };
         let hint = if q.b_multi { "Type something" } else { "Type something." };
-        let edit = ui.add(TextEdit::singleline(&mut p.other).id_salt(("other", id)).desired_width(f32::INFINITY).hint_text(hint));
+        let edit = ui.add(
+            TextEdit::singleline(&mut p.other).id_salt(("other", id)).desired_width(f32::INFINITY).hint_text(hint),
+        );
         // typing picks the free answer, as in the dialog
         if (other.clicked() && !q.b_multi) || (edit.changed() && !p.other.is_empty()) {
             p.b_other = true;
@@ -372,10 +377,18 @@ mod tests {
     /// The text of the tool result that answers `id` in `session`'s transcript.
     fn result_text(session: &str, id: &str) -> Option<String> {
         let projects = std::env::home_dir()?.join(".claude").join("projects");
-        let log = fs::read_dir(projects).ok()?.flatten().map(|d| d.path().join(format!("{session}.jsonl"))).find(|p| p.exists())?;
+        let log = fs::read_dir(projects)
+            .ok()?
+            .flatten()
+            .map(|d| d.path().join(format!("{session}.jsonl")))
+            .find(|p| p.exists())?;
         let text = fs::read_to_string(log).ok()?;
         let block = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| {
-            v["message"]["content"].as_array()?.iter().find(|b| b["type"] == "tool_result" && b["tool_use_id"] == id).cloned()
+            v["message"]["content"]
+                .as_array()?
+                .iter()
+                .find(|b| b["type"] == "tool_result" && b["tool_use_id"] == id)
+                .cloned()
         })?;
         Some(match &block["content"] {
             Value::String(s) => s.clone(),
@@ -435,21 +448,37 @@ mod tests {
         }
         // a console of its own and no handle inherited, or it reads no terminal and has no
         // dialog; the prompt holds no backslash, so escaping its quotes quotes it whole
-        let mut line: Vec<u16> = format!("claude.exe --model sonnet \"{}\"\0", prompt.replace('"', "\\\"")).encode_utf16().collect();
+        let mut line: Vec<u16> =
+            format!("claude.exe --model sonnet \"{}\"\0", prompt.replace('"', "\\\"")).encode_utf16().collect();
         let si = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
         let mut pi = PROCESS_INFORMATION::default();
         // the repository, which Claude Code already trusts: a new folder would ask first
         let dir = HSTRING::from(env!("CARGO_MANIFEST_DIR"));
         // SAFETY: a plain process start; its thread handle is closed at once, its process handle by Kill
         unsafe {
-            CreateProcessW(None, Some(PWSTR(line.as_mut_ptr())), None, None, false, CREATE_NEW_CONSOLE, None, &dir, &si, &mut pi)
-                .unwrap();
+            CreateProcessW(
+                None,
+                Some(PWSTR(line.as_mut_ptr())),
+                None,
+                None,
+                false,
+                CREATE_NEW_CONSOLE,
+                None,
+                &dir,
+                &si,
+                &mut pi,
+            )
+            .unwrap();
             _ = CloseHandle(pi.hThread);
         }
         let pid = pi.dwProcessId;
         let _kill = Kill(pi.hProcess);
         let mut sys = System::new().unwrap();
-        sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), false, ProcessRefreshKind::nothing());
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[Pid::from_u32(pid)]),
+            false,
+            ProcessRefreshKind::nothing(),
+        );
         let start = sys.process(Pid::from_u32(pid)).unwrap().start_time();
         let file = std::env::home_dir().unwrap().join(".claude").join("sessions").join(format!("{pid}.json"));
         let mut v = Value::Null;
@@ -463,7 +492,8 @@ mod tests {
         for (n, (want, unwanted)) in answers.iter().enumerate() {
             let mut asked = None;
             wait(&format!("question {}", n + 1), 180, || {
-                let b_waits = crate::claude::state_now(pid).is_some_and(|(s, w)| s == "waiting" && w == WAITING_QUESTION);
+                let b_waits =
+                    crate::claude::state_now(pid).is_some_and(|(s, w)| s == "waiting" && w == WAITING_QUESTION);
                 asked = saved(&session).filter(|(_, a)| b_waits && !answered.contains(&a.id));
                 asked.is_some()
             });
@@ -514,7 +544,10 @@ mod tests {
         expected.options = vec![("A".into(), "first".into()), ("B".into(), "second".into())];
         assert_eq!(a.questions, [expected]);
         assert_eq!(a.picks[0].chosen, [false, false]);
-        let result: Value = serde_json::from_str(r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}}"#).unwrap();
+        let result: Value = serde_json::from_str(
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}}"#,
+        )
+        .unwrap();
         assert!(answers(&result, "toolu_1") && !answers(&result, "toolu_2"));
         assert!(asked(&result).is_none());
     }

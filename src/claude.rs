@@ -538,7 +538,9 @@ mod tests {
         assert!(is_interrupt(list));
         assert!(is_interrupt(r#"{"type":"user","message":{"content":"[Request interrupted by user for tool use]"}}"#));
         // the words quoted inside a message, or said by the assistant, are no interruption
-        assert!(!is_interrupt(r#"{"type":"user","message":{"content":"what does [Request interrupted by user] mean?"}}"#));
+        assert!(!is_interrupt(
+            r#"{"type":"user","message":{"content":"what does [Request interrupted by user] mean?"}}"#
+        ));
         assert!(!is_interrupt(&list.replace("\"user\"", "\"assistant\"")));
     }
 
@@ -564,7 +566,8 @@ mod tests {
 
     #[test]
     fn a_turn_names_the_requested_model_and_skips_empty_turns() {
-        let one_m = r#"{"type":"assistant","requestedModel":"m[1m]","message":{"model":"m","usage":{"input_tokens":5}}}"#;
+        let one_m =
+            r#"{"type":"assistant","requestedModel":"m[1m]","message":{"model":"m","usage":{"input_tokens":5}}}"#;
         assert_eq!(parse_turn(one_m, true), Some(("m[1m]".to_string(), 5)));
         let error = r#"{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0}}}"#;
         assert_eq!(parse_turn(error, true), None);
@@ -584,7 +587,8 @@ mod tests {
         let at = UNIX_EPOCH + Duration::from_secs(1_796_199_240);
         assert_eq!(turn_over(&line("system", r#""subtype":"turn_duration""#), true), Some(Some(at)));
         // a turn cut short, a terminal's slash command output: none runs either
-        let interrupted = line("user", r#""message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}"#);
+        let interrupted =
+            line("user", r#""message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}"#);
         assert_eq!(over(&interrupted), Some(true));
         let output = line("user", r#""message":{"content":"<local-command-stdout>Compacted</local-command-stdout>"}"#);
         assert_eq!(over(&output), Some(true));

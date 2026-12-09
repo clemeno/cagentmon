@@ -1,0 +1,3 @@
+# the width the code was written to; Max lets a call or a chain fill it before rustfmt breaks it
+max_width = 120
+use_small_heuristics = "Max"

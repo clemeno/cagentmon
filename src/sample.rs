@@ -167,14 +167,11 @@ impl Sampler {
 
         // first: the status line also gives the context window size of its model
         let (quotas, quotas_at) = self.claude.quotas();
-        let claudes: HashMap<u32, u64> = procs
-            .iter()
-            .filter(|p| p.name.eq_ignore_ascii_case("claude.exe"))
-            .map(|p| (p.pid, p.start))
-            .collect();
-        let sessions = self.claude.sessions(|pid, start| {
-            claudes.get(&pid).is_some_and(|&s| start.is_none_or(|t| t.abs_diff(s) <= 1))
-        });
+        let claudes: HashMap<u32, u64> =
+            procs.iter().filter(|p| p.name.eq_ignore_ascii_case("claude.exe")).map(|p| (p.pid, p.start)).collect();
+        let sessions = self
+            .claude
+            .sessions(|pid, start| claudes.get(&pid).is_some_and(|&s| start.is_none_or(|t| t.abs_diff(s) <= 1)));
         let mut nodes = tree::forest(&procs, |p| ROOTS.iter().any(|r| p.name.eq_ignore_ascii_case(r)));
         // every session box gets its subagents, a session nested in another one's tree included
         let mut agents = Vec::new();

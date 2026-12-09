@@ -82,7 +82,8 @@ impl eframe::App for App {
         let ppp = ui.ctx().pixels_per_point();
         // the title bar, past the invisible resize border: a monitor unplugged since leaves the window where it opened
         if let Some(p) = self.place.take().filter(|&[x, y]| on_screen([x + 100, y + 15])) {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(p[0] as f32, p[1] as f32) / ppp));
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(p[0] as f32, p[1] as f32) / ppp));
         }
         // a minimized or maximized window keeps the size and place it had before
         let (inner, outer) = ui.input(|i| {
@@ -198,7 +199,8 @@ fn main() -> eframe::Result {
         let version = std::env::args().nth(2).unwrap_or_default();
         let r = match flag {
             "--dialog" => dialog::read(&version),
-            _ => dialog::check(&version).map(|()| format!("Claude Code {version}: cagentmon knows its question dialog\n")),
+            _ => dialog::check(&version)
+                .map(|()| format!("Claude Code {version}: cagentmon knows its question dialog\n")),
         };
         match r {
             // not print!, which panics on a pipe PowerShell has closed: it does not wait for a windowed exe
@@ -430,8 +432,16 @@ mod tests {
         assert_eq!(
             rows,
             [
-                "#######...", "#.....#...", "#.....#...", "#..#######", "#..#.....#",
-                "#..#.....#", "####.....#", "...#.....#", "...#.....#", "...#######",
+                "#######...",
+                "#.....#...",
+                "#.....#...",
+                "#..#######",
+                "#..#.....#",
+                "#..#.....#",
+                "####.....#",
+                "...#.....#",
+                "...#.....#",
+                "...#######",
             ]
         );
         // standing on the baseline, a pixel from the previous glyph

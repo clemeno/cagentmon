@@ -22,7 +22,10 @@ const PARTS: [(&str, &str); 7] = [
     ("questions", "(Image attached)"),
     ("review", "Review your answers"),
     ("select input", "({isDisabled:*=!1,jumpsGoToNo:"),
-    ("multi-select state", "{options:*,defaultValue:*,onChange:*,onSubmit:*,onFocus:*,onCancel:*,isDisabled:*,submitButtonText:"),
+    (
+        "multi-select state",
+        "{options:*,defaultValue:*,onChange:*,onSubmit:*,onFocus:*,onCancel:*,isDisabled:*,submitButtonText:",
+    ),
     ("multi-select", "{isDisabled:*,refuseInput:*,visibleOptionCount:*,overflowHint:"),
     // what drops a key typed too soon into a dialog: the pace of `act::answer` lives by it
     ("key guard", "{wantsEveryKey;last={input:"),
@@ -38,7 +41,8 @@ const KNOWN: [(&str, &str); 2] = [
 ];
 
 /// Props that change only how the dialog looks, left out of the comparison.
-const LOOKS: [&[u8]; 8] = [b"color", b"backgroundColor", b"dimColor", b"bold", b"italic", b"underline", b"strikethrough", b"inverse"];
+const LOOKS: [&[u8]; 8] =
+    [b"color", b"backgroundColor", b"dimColor", b"bold", b"italic", b"underline", b"strikethrough", b"inverse"];
 
 /// The short keywords, which stay as they are among the minified names.
 const KEEP: [&[u8]; 9] = [b"if", b"do", b"in", b"of", b"for", b"let", b"new", b"try", b"var"];
@@ -60,7 +64,8 @@ pub fn known(version: &str) -> Option<Result<(), String>> {
     checked.insert(version.to_string(), None);
     let v = version.to_string();
     std::thread::spawn(move || {
-        let r = std::panic::catch_unwind(|| check(&v)).unwrap_or_else(|_| Err(format!("reading Claude Code {v}'s question dialog failed")));
+        let r = std::panic::catch_unwind(|| check(&v))
+            .unwrap_or_else(|_| Err(format!("reading Claude Code {v}'s question dialog failed")));
         CHECKED.lock().unwrap_or_else(|e| e.into_inner()).insert(v, Some(r));
     });
     None
@@ -103,10 +108,13 @@ pub fn read(version: &str) -> Result<String, String> {
     }
     let path = std::env::home_dir().ok_or("no home folder")?.join(".local/share/claude/versions").join(version);
     // shortcut: reads the whole program (about 400 MB) at once; read it in pieces if memory gets tight
-    let data = std::fs::read(&path).map_err(|e| format!("cannot read Claude Code {version}'s program, {}: {e}", path.display()))?;
+    let data = std::fs::read(&path)
+        .map_err(|e| format!("cannot read Claude Code {version}'s program, {}: {e}", path.display()))?;
     let mut out = String::new();
     for (name, anchor) in PARTS {
-        let code = function(&data, anchor).ok_or_else(|| format!("Claude Code {version}'s question dialog has no {name} where cagentmon looks for it"))?;
+        let code = function(&data, anchor).ok_or_else(|| {
+            format!("Claude Code {version}'s question dialog has no {name} where cagentmon looks for it")
+        })?;
         out += &format!("===== {name}\n{}\n", normalize(code));
     }
     Ok(out)
@@ -334,7 +342,10 @@ mod tests {
     #[test]
     fn a_function_is_found_around_its_anchor() {
         let code = br#"var x=1;function A(h){let s="}";return h}function B(h){let t=`${h}}`;function C(){}if(h){return "Tab"}}var z;"#;
-        assert_eq!(function(code, "Tab"), Some(&br#"function B(h){let t=`${h}}`;function C(){}if(h){return "Tab"}}"#[..]));
+        assert_eq!(
+            function(code, "Tab"),
+            Some(&br#"function B(h){let t=`${h}}`;function C(){}if(h){return "Tab"}}"#[..])
+        );
         let arrow = br#"g({isDisabled:a});var ii=({isDisabled:t=!1,jumpsGoToNo:i=(1)})=>{if(t){return i}};"#;
         let expected = &br#"({isDisabled:t=!1,jumpsGoToNo:i=(1)})=>{if(t){return i}}"#[..];
         assert_eq!(function(arrow, "({isDisabled:*=!1,jumpsGoToNo:"), Some(expected));
@@ -358,7 +369,9 @@ mod tests {
     fn the_known_dialogs_read_as_their_programs() {
         for (version, text) in KNOWN {
             match read(version) {
-                Ok(now) => assert!(now == text, "Claude Code {version}'s dialog no longer reads as src/dialog/{version}.txt"),
+                Ok(now) => {
+                    assert!(now == text, "Claude Code {version}'s dialog no longer reads as src/dialog/{version}.txt")
+                }
                 Err(e) => eprintln!("skipped: {e}"),
             }
         }

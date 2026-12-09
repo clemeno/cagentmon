@@ -11,23 +11,21 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-use windows::Win32::Foundation::{
-    CloseHandle, E_FAIL, ERROR_CANCELLED, GENERIC_READ, GENERIC_WRITE, HWND, LPARAM,
-};
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
-};
-use windows::Win32::UI::Shell::{
-    FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
-    SIGDN_FILESYSPATH,
-};
+use windows::Win32::Foundation::{CloseHandle, E_FAIL, ERROR_CANCELLED, GENERIC_READ, GENERIC_WRITE, HWND, LPARAM};
 use windows::Win32::Globalization::{CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
 use windows::Win32::System::Console::{
     AttachConsole, FreeConsole, GetStdHandle, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT, KEY_EVENT_RECORD,
     KEY_EVENT_RECORD_0, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle, WriteConsoleInputW,
+};
+use windows::Win32::UI::Shell::{
+    FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
+    SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
@@ -98,7 +96,8 @@ pub fn start(cwd: &Path) -> Result<String, String> {
 /// shortcut: drops every CLAUDE* variable, a user's own included; read the
 /// user's environment from the registry if one is ever set there.
 fn standalone(cmd: &mut Command) -> &mut Command {
-    for (name, _) in std::env::vars_os().filter(|(n, _)| n.to_string_lossy().to_ascii_uppercase().starts_with("CLAUDE")) {
+    for (name, _) in std::env::vars_os().filter(|(n, _)| n.to_string_lossy().to_ascii_uppercase().starts_with("CLAUDE"))
+    {
         cmd.env_remove(name);
     }
     cmd
@@ -123,7 +122,8 @@ pub fn pick_folder(owner: isize, from: &Path) -> Result<Option<PathBuf>, String>
             dialog.SetOptions(dialog.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
             // else Windows opens it where it was last used
             if from.is_dir()
-                && let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(from.as_os_str()), None)
+                && let Ok(item) =
+                    SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(from.as_os_str()), None)
             {
                 _ = dialog.SetFolder(&item);
             }
@@ -222,7 +222,8 @@ pub fn paste(pid: u32, start: u64, pastes: &[String], b_enter: bool) -> Result<(
 /// end the paste or be read as a key. A space follows a final `\`: Claude
 /// Code reads `\` then Enter as a line break, not a send.
 fn bracketed(text: &str) -> String {
-    let mut body: String = text.replace("\r\n", "\n").chars().map(|c| if c.is_control() && c != '\n' { ' ' } else { c }).collect();
+    let mut body: String =
+        text.replace("\r\n", "\n").chars().map(|c| if c.is_control() && c != '\n' { ' ' } else { c }).collect();
     if body.ends_with('\\') {
         body.push(' ');
     }
@@ -408,7 +409,9 @@ fn keys(text: &str) -> Vec<INPUT_RECORD> {
     const VK_RETURN: u16 = 0x0D;
     text.encode_utf16()
         // the character is what a terminal program reads; only Enter needs its key
-        .flat_map(|c| [true, false].map(|b_down| record(b_down, if c == u16::from(b'\r') { VK_RETURN } else { 0 }, c, 0)))
+        .flat_map(|c| {
+            [true, false].map(|b_down| record(b_down, if c == u16::from(b'\r') { VK_RETURN } else { 0 }, c, 0))
+        })
         .collect()
 }
 
@@ -467,15 +470,7 @@ mod tests {
     use crate::tree::Stats;
 
     fn p(pid: u32, parent: u32, start: u64) -> Proc {
-        Proc {
-            pid,
-            parent: Some(parent),
-            start,
-            name: String::new(),
-            cmd: vec![],
-            exe: None,
-            stats: Stats::default(),
-        }
+        Proc { pid, parent: Some(parent), start, name: String::new(), cmd: vec![], exe: None, stats: Stats::default() }
     }
 
     #[test]
@@ -512,7 +507,10 @@ mod tests {
         assert_eq!(one_line("a\r\nb\x1b\x03 é"), "a  b   é");
         assert_eq!(one_line(r"in C:\tools\"), r"in C:\tools\ ");
         // SAFETY: a key event
-        let down: Vec<_> = arrow(VK_DOWN).iter().map(|r| unsafe { (r.Event.KeyEvent.wVirtualKeyCode, r.Event.KeyEvent.uChar.UnicodeChar) }).collect();
+        let down: Vec<_> = arrow(VK_DOWN)
+            .iter()
+            .map(|r| unsafe { (r.Event.KeyEvent.wVirtualKeyCode, r.Event.KeyEvent.uChar.UnicodeChar) })
+            .collect();
         assert_eq!(down, [(VK_DOWN, 0), (VK_DOWN, 0)]);
         // a line break stays in the paste; an Esc, which would end it, does not
         assert_eq!(bracketed("a\r\nb\x1bc\r"), "\x1b[200~a\nb c \x1b[201~");
@@ -538,8 +536,19 @@ mod tests {
         // SAFETY: a console of its own, with no window, reading from it: no handle inherited.
         // The test's own standard handles are set aside and set back before any assert.
         let (typed, exited, handles_after) = unsafe {
-            CreateProcessW(None, Some(PWSTR(line.as_mut_ptr())), None, None, false, NO_WINDOW, None, None, &si, &mut pi)
-                .unwrap();
+            CreateProcessW(
+                None,
+                Some(PWSTR(line.as_mut_ptr())),
+                None,
+                None,
+                false,
+                NO_WINDOW,
+                None,
+                None,
+                &si,
+                &mut pi,
+            )
+            .unwrap();
             std::thread::sleep(Duration::from_millis(500));
             // as in the windowless release build: no standard handles
             let real = std.map(|k| GetStdHandle(k).unwrap_or_default());

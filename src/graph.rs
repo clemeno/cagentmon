@@ -376,7 +376,11 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
     // a right-click on the graph's empty space: the boxes take their own
     // a fixed id: the scene's own moves as the "No Claude session" line comes or goes, closing the menu
     Popup::context_menu(&back.response).id(Id::unique("graph background menu")).show(|ui| {
-        if ui.button("New Claude session").on_hover_text("Pick its folder in a new cell of the transcripts panel").clicked() {
+        if ui
+            .button("New Claude session")
+            .on_hover_text("Pick its folder in a new cell of the transcripts panel")
+            .clicked()
+        {
             follow.push(Watch::launcher());
             ui.close();
         }
@@ -409,50 +413,52 @@ pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
     let item = |text: &str, border: Color32| Button::new(text).stroke(Stroke::new(BORDER, border)).truncate();
     // full width, text on the left, as a menu's items
     let column = egui::Layout::top_down_justified(egui::Align::LEFT);
-    egui::ScrollArea::vertical().show(ui, |ui| ui.with_layout(column, |ui| {
-        // egui offsets each button state's own border width to keep its size, not
-        // that of the border drawn here: none for all, or a hovered item resizes
-        let w = &mut ui.visuals_mut().widgets;
-        for state in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
-            state.bg_stroke.width = 0.0;
-        }
-        for (key, label) in roots.iter_mut() {
-            let popup = node_id(key).with("root menu");
-            let Some(&i) = now.get(key.as_str()) else {
-                let resp = ui.add(item(label, Color32::BLACK));
-                let resp = resp.on_hover_text(format!("Ended: {label}"));
-                if let Some(m) = menu.as_mut().filter(|m| &m.key == key) {
-                    // a right-click here takes over its menu opened from the graph
-                    if resp.secondary_clicked() {
-                        m.popup = popup;
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        ui.with_layout(column, |ui| {
+            // egui offsets each button state's own border width to keep its size, not
+            // that of the border drawn here: none for all, or a hovered item resizes
+            let w = &mut ui.visuals_mut().widgets;
+            for state in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+                state.bg_stroke.width = 0.0;
+            }
+            for (key, label) in roots.iter_mut() {
+                let popup = node_id(key).with("root menu");
+                let Some(&i) = now.get(key.as_str()) else {
+                    let resp = ui.add(item(label, Color32::BLACK));
+                    let resp = resp.on_hover_text(format!("Ended: {label}"));
+                    if let Some(m) = menu.as_mut().filter(|m| &m.key == key) {
+                        // a right-click here takes over its menu opened from the graph
+                        if resp.secondary_clicked() {
+                            m.popup = popup;
+                        }
+                        if m.popup == popup {
+                            let (last, at) = (m.last.clone(), m.at);
+                            context_menu(&resp, popup, &last, at, false, menu, follow);
+                        }
                     }
-                    if m.popup == popup {
-                        let (last, at) = (m.last.clone(), m.at);
-                        context_menu(&resp, popup, &last, at, false, menu, follow);
-                    }
+                    continue;
+                };
+                let c = card(ui, s, i);
+                let name = match s.nodes[i].item {
+                    Item::Proc(p) => s.sessions.get(&s.procs[p].pid).map(|ss| ss.name.as_str()),
+                    Item::Agent(_) => None,
+                };
+                // one line, truncated: a new label moves nothing
+                *label = name.map_or(c.title.clone(), |n| format!("{}  {n}", c.title));
+                let resp = ui.add(item(label, c.border));
+                let resp = resp.on_hover_text(format!("{}\n\nClick: fit the graph on this tree", c.hover));
+                if resp.clicked() {
+                    *scene = tree_rect(&s.nodes, &s.rows, i);
+                    *b_auto_fit = false;
+                    compact.store(false, Ordering::Relaxed);
                 }
-                continue;
-            };
-            let c = card(ui, s, i);
-            let name = match s.nodes[i].item {
-                Item::Proc(p) => s.sessions.get(&s.procs[p].pid).map(|ss| ss.name.as_str()),
-                Item::Agent(_) => None,
-            };
-            // one line, truncated: a new label moves nothing
-            *label = name.map_or(c.title.clone(), |n| format!("{}  {n}", c.title));
-            let resp = ui.add(item(label, c.border));
-            let resp = resp.on_hover_text(format!("{}\n\nClick: fit the graph on this tree", c.hover));
-            if resp.clicked() {
-                *scene = tree_rect(&s.nodes, &s.rows, i);
-                *b_auto_fit = false;
-                compact.store(false, Ordering::Relaxed);
+                if resp.secondary_clicked() {
+                    *menu = Some(Menu::new(popup, arc, i, place(s.nodes[i].depth, s.rows[i])));
+                }
+                context_menu(&resp, popup, s, i, true, menu, follow);
             }
-            if resp.secondary_clicked() {
-                *menu = Some(Menu::new(popup, arc, i, place(s.nodes[i].depth, s.rows[i])));
-            }
-            context_menu(&resp, popup, s, i, true, menu, follow);
-        }
-    }));
+        })
+    });
 }
 
 /// The area of the tree under root `root`, with Fit's margin.
@@ -506,7 +512,8 @@ fn context_menu(
             follow.push(Watch::new(name, path.to_path_buf()));
             ui.close();
         }
-        let label = if m.b_compact_confirm { format!("Confirm: send /compact to {}", t.name) } else { "Send /compact".into() };
+        let label =
+            if m.b_compact_confirm { format!("Confirm: send /compact to {}", t.name) } else { "Send /compact".into() };
         let compact = ui.add_enabled(t.compact.is_ok(), Button::new(label));
         let compact = match t.compact {
             Err(why) => compact.on_disabled_hover_text(why),
@@ -526,7 +533,9 @@ fn context_menu(
             }
         }
         ui.separator();
-        for (label, text) in [("Copy title", Some(title)), ("Copy name", Some(t.name)), ("Copy pid", t.pid.map(|p| p.to_string()))] {
+        for (label, text) in
+            [("Copy title", Some(title)), ("Copy name", Some(t.name)), ("Copy pid", t.pid.map(|p| p.to_string()))]
+        {
             if ui.add_enabled(text.is_some(), Button::new(label)).clicked() {
                 ui.ctx().copy_text(text.unwrap_or_default());
                 ui.close();
@@ -601,7 +610,9 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
             let (open_label, open): (_, Option<Action<'_>>) = match s.sessions.get(&p.pid) {
                 Some(ss) if b_alive => ("Open", Some(Box::new(|| act::open_session(&s.procs, p.pid, &ss.cwd)))),
                 Some(ss) => ("Resume", Some(Box::new(|| act::resume(&ss.id, &ss.cwd)))),
-                None => ("Open file location", p.exe.as_deref().map(|e| Box::new(|| act::show_in_folder(e)) as Action<'_>)),
+                None => {
+                    ("Open file location", p.exe.as_deref().map(|e| Box::new(|| act::show_in_folder(e)) as Action<'_>))
+                }
             };
             let b_vm = p.name.to_ascii_lowercase().starts_with("vmmem");
             Target {
@@ -693,7 +704,8 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
         let ctx_at = pos2(right, rect.top() + 6.0);
         let drawn = sharp_text(&painter, zoom, ctx_at, Align2::RIGHT_TOP, &fill, FontId::monospace(12.0), color);
         title_end = drawn.left() - 6.0;
-        let window = c.window.map_or("an unknown window (no status line seen for this model yet)".into(), |w| w.to_string());
+        let window =
+            c.window.map_or("an unknown window (no status line seen for this model yet)".into(), |w| w.to_string());
         hover += &format!("\nContext: {} tokens of {window}, {}", c.tokens, c.model);
     }
     let title_clip = Rect::from_min_max(rect.min, pos2(title_end, rect.bottom()));
@@ -710,7 +722,15 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
 /// `Painter::text` in the scene, laid out at its size on screen when `zoom`
 /// is past 100%: the scene zooms by scaling finished meshes, which would
 /// stretch glyphs drawn for 100% into a blur (egui #4813).
-fn sharp_text(painter: &Painter, zoom: f32, pos: Pos2, anchor: Align2, text: &str, font: FontId, color: Color32) -> Rect {
+fn sharp_text(
+    painter: &Painter,
+    zoom: f32,
+    pos: Pos2,
+    anchor: Align2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+) -> Rect {
     if zoom <= 1.0 {
         return painter.text(pos, anchor, text, font, color);
     }
@@ -768,7 +788,11 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             let (border, line3, state) = if a.b_interrupted {
                 let secs = a.last_write.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let keep = age(INTERRUPTED_KEEP);
-                (DIMMED_AGENT, at("interrupted", secs), format!("Interrupted mid-turn: it leaves the graph {keep} after."))
+                (
+                    DIMMED_AGENT,
+                    at("interrupted", secs),
+                    format!("Interrupted mid-turn: it leaves the graph {keep} after."),
+                )
             } else {
                 let line3 = format!("last write {quiet} ago, runs inside claude.exe");
                 (breathing(ui, AGENT), line3, format!("Transcript last written {quiet} ago"))
@@ -813,7 +837,11 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 ss.id,
                 ss.entrypoint,
                 ss.cwd,
-                if ss.b_compacting { "\nCompacting: busy since after its transcript's last line, where no turn runs" } else { "" }
+                if ss.b_compacting {
+                    "\nCompacting: busy since after its transcript's last line, where no turn runs"
+                } else {
+                    ""
+                }
             ),
             cpu: t.cpu,
             ctx: ss.ctx.as_ref(),
@@ -904,7 +932,15 @@ mod tests {
             let painter = ui.painter();
             for zoom in [1.0, 1.3, 2.0] {
                 let font = FontId::monospace(11.0);
-                rects.push(sharp_text(painter, zoom, pos2(100.0, 10.0), Align2::RIGHT_TOP, "ctx 42%", font, Color32::WHITE));
+                rects.push(sharp_text(
+                    painter,
+                    zoom,
+                    pos2(100.0, 10.0),
+                    Align2::RIGHT_TOP,
+                    "ctx 42%",
+                    font,
+                    Color32::WHITE,
+                ));
             }
         });
         // no renderer takes the font atlas it drew: dropping it unhandled panics

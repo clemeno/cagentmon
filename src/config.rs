@@ -74,9 +74,8 @@ pub fn save(c: &Config) -> std::io::Result<()> {
 
 fn parse(v: &Value) -> Config {
     let d = Config::default();
-    let side = |k: &str, min: f32, d: f32| {
-        v[k].as_f64().map(|x| x as f32).filter(|x| x.is_finite() && *x >= min).unwrap_or(d)
-    };
+    let side =
+        |k: &str, min: f32, d: f32| v[k].as_f64().map(|x| x as f32).filter(|x| x.is_finite() && *x >= min).unwrap_or(d);
     let coord = |k: &str| v[k].as_i64().and_then(|x| i32::try_from(x).ok());
     // an entry without its title or path is left out
     let watch = |w: &Value| Some((w["title"].as_str()?.to_string(), PathBuf::from(w["path"].as_str()?)));

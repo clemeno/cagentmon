@@ -74,10 +74,7 @@ pub struct Node {
 pub fn forest(procs: &[Proc], is_root: impl Fn(&Proc) -> bool) -> Vec<Node> {
     let by_pid: HashMap<u32, usize> = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
     let parent_of = |i: usize| {
-        procs[i]
-            .parent
-            .and_then(|pp| by_pid.get(&pp).copied())
-            .filter(|&j| j != i && procs[j].start <= procs[i].start)
+        procs[i].parent.and_then(|pp| by_pid.get(&pp).copied()).filter(|&j| j != i && procs[j].start <= procs[i].start)
     };
     let mut kids = vec![Vec::new(); procs.len()];
     for i in 0..procs.len() {
@@ -100,8 +97,7 @@ pub fn forest(procs: &[Proc], is_root: impl Fn(&Proc) -> bool) -> Vec<Node> {
         }
         false
     };
-    let mut roots: Vec<usize> =
-        (0..procs.len()).filter(|&i| is_root(&procs[i]) && !has_root_ancestor(i)).collect();
+    let mut roots: Vec<usize> = (0..procs.len()).filter(|&i| is_root(&procs[i]) && !has_root_ancestor(i)).collect();
     roots.sort_by_key(|&i| (procs[i].start, procs[i].pid));
 
     let mut nodes = Vec::new();
@@ -228,11 +224,7 @@ pub fn label(name: &str, cmd: &[String]) -> String {
         .position(|a| a == "-c" || a.eq_ignore_ascii_case("/c"))
         .and_then(|c| args.get(c + 1))
         .map(|c| c.lines().next().unwrap_or("").to_string())
-        .or_else(|| {
-            args.iter()
-                .find(|a| !is_flag(a))
-                .map(|a| a.rsplit(['/', '\\']).next().unwrap_or(a).to_string())
-        });
+        .or_else(|| args.iter().find(|a| !is_flag(a)).map(|a| a.rsplit(['/', '\\']).next().unwrap_or(a).to_string()));
     match hint {
         Some(h) if !h.is_empty() => format!("{name}  {h}"),
         _ => name.to_string(),
@@ -265,10 +257,7 @@ mod tests {
         let nodes = forest(&procs, is_claude);
         let order: Vec<_> = nodes.iter().map(|n| (n.item, n.depth)).collect();
         // children oldest first
-        assert_eq!(
-            order,
-            [(Item::Proc(0), 0), (Item::Proc(1), 1), (Item::Proc(2), 2), (Item::Proc(3), 2)]
-        );
+        assert_eq!(order, [(Item::Proc(0), 0), (Item::Proc(1), 1), (Item::Proc(2), 2), (Item::Proc(3), 2)]);
         assert_eq!(nodes[1].children, [2, 3]);
     }
 
@@ -383,10 +372,7 @@ mod tests {
     #[test]
     fn label_shows_what_the_process_runs() {
         let cmd = |s: &[&str]| s.iter().map(|a| a.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            label("node.exe", &cmd(&["node", "--max-old", r"C:\x\tsserver.js"])),
-            "node.exe  tsserver.js"
-        );
+        assert_eq!(label("node.exe", &cmd(&["node", "--max-old", r"C:\x\tsserver.js"])), "node.exe  tsserver.js");
         assert_eq!(label("bash.exe", &cmd(&["bash", "-c", "cargo build\nls"])), "bash.exe  cargo build");
         assert_eq!(label("cmd.exe", &cmd(&["cmd", "/d", "/s", "/c", "npx x"])), "cmd.exe  npx x");
         assert_eq!(label("bash.exe", &cmd(&["bash", "/c/tools/run.sh"])), "bash.exe  run.sh");

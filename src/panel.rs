@@ -112,7 +112,8 @@ fn used_of(ui: &mut Ui, used: u64, total: u64, b_alert: bool) {
 fn bar(ui: &mut Ui, fraction: f32, text: String, b_alert: bool) {
     let fraction = fraction.clamp(0.0, 1.0);
     let color = graph::ctx_color((fraction * 100.0).round());
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ui.spacing().interact_size.y), Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), ui.spacing().interact_size.y), Sense::hover());
     // what egui's ProgressBar tells a screen reader
     response.widget_info(|| {
         let mut info = egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, ui.is_enabled(), &text);
