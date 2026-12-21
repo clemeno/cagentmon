@@ -1,0 +1,14 @@
+# How each verb's illustration moves, on a busy session's card in cagentmon and in gallery.html.
+# One line per motion: its name, a colon, then the file names (no .svg) of the verbs it moves.
+# A verb on no line bobs. The whole picture moves, zoomed to 110% in a square that clips it:
+#   bob     up 3% and back, 2.4 s
+#   bounce  hops 4.5% up, 0.8 s
+#   sway    rocks 2.5° each way about its center, 2.4 s
+#   shake   jitters sideways 1.5% for 0.36 s, then rests, 1.2 s
+#   pulse   swells to 116% and back, 1.6 s
+#   drift   glides 4% left and right, 3.2 s
+bounce: beboppin boogieing bootstrapping catapulting flibbertigibbeting frolicking galloping hullaballooing jitterbugging pouncing razzle-dazzling razzmatazzing scampering shenaniganing shimmying skedaddling sock-hopping tomfoolering zigzagging
+sway: billowing choreographing composing ebbing fluttering grooving gusting harmonizing improvising lollygagging dilly-dallying noodling orchestrating spinning swirling topsy-turvying twisting undulating unfurling vibing waddling whirlpooling whirring wibbling
+shake: befuddling bloviating boondoggling churning crunching determining discombobulating fiddle-faddling finagling flummoxing forging gesticulating honking julienning kerfuffling kneading pontificating recombobulating smooshing thundering whisking wrangling zesting
+pulse: accomplishing actualizing beaming channeling crystallizing effecting enchanting envisioning fermenting generating germinating hatching ideating imagining incubating infusing ionizing leavening manifesting metamorphosing nucleating photosynthesizing prestidigitating proofing quantumizing sprouting sublimating transfiguring transmogrifying transmuting
+drift: gallivanting herding hyperspacing meandering moonwalking moseying orbiting perambulating schlepping scurrying slithering spelunking swooping wandering

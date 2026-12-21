@@ -17,3 +17,4 @@ One anime/manga illustration per Claude Code spinner verb, the 175 of `docs/spin
   accents `#e07a3f #d94f4f #d94f6b #f2b134 #c98a3f #5aa45a #4f9dd3 #7fb3d3 #7a5fd3`.
 
 `python -I check.py` checks every verb has a valid file and rebuilds `gallery.html`.
+`motions.txt` says how each verb's picture moves, on a busy session's card and in `gallery.html`.
