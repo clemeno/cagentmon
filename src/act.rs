@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -322,9 +322,30 @@ fn type_into(pid: u32, batches: &[Vec<INPUT_RECORD>]) -> Result<(), String> {
     in_console(pid, "type into", || unsafe { write_keys(batches) })
 }
 
+/// The flag that makes cagentmon print the lines of a console and exit, `cagentmon --screen <pid>`.
+pub const SCREEN: &str = "--screen";
+
 /// The lines the console of `pid` shows now, top to bottom, without their
 /// trailing blanks: what a terminal session draws only there, its spinner.
+/// A child cagentmon reads them: Windows ends every process attached to a
+/// console that closes, whatever its control handler returns, and the
+/// sampler would attach every 2 s.
 pub fn screen(pid: u32) -> Result<Vec<String>, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("cannot find cagentmon itself: {e}"))?;
+    let out = Command::new(exe)
+        .args([SCREEN, &pid.to_string()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot read its terminal: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect())
+}
+
+/// `screen`'s reading, in the child: attached to the console of `pid` meanwhile.
+pub fn read_screen_of(pid: u32) -> Result<Vec<String>, String> {
     // SAFETY: the console is attached while it reads
     in_console(pid, "read", || unsafe { read_screen() })
 }
@@ -332,7 +353,7 @@ pub fn screen(pid: u32) -> Result<Vec<String>, String> {
 /// Runs `f` attached to the console of `pid`, then attached to none; `what`
 /// it does there names its failure.
 fn in_console<T>(pid: u32, what: &str, f: impl FnOnce() -> windows::core::Result<T>) -> Result<T, String> {
-    // a process has one console at a time: one at a time, the sampler's reading, the prompt's or an answer's typing
+    // a process has one console at a time: one typing at a time, the prompt's or an answer's
     static CONSOLE: Mutex<()> = Mutex::new(());
     let _one = CONSOLE.lock().unwrap_or_else(|e| e.into_inner());
     let std = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
@@ -606,7 +627,8 @@ mod tests {
             let typed = type_into(pi.dwProcessId, &line(&format!("echo typed> \"{}\"", out.display())))
                 .and_then(|()| type_into(pi.dwProcessId, &line("echo ✽ Caramelizing… (1s)")));
             std::thread::sleep(Duration::from_millis(300));
-            let verb = screen(pi.dwProcessId).map(|lines| claude::spinner_verb(&lines));
+            // in this process: a child would be the test harness, not cagentmon
+            let verb = read_screen_of(pi.dwProcessId).map(|lines| claude::spinner_verb(&lines));
             let typed = typed.and_then(|()| type_into(pi.dwProcessId, &line("exit")));
             let handles_after = std.map(|k| GetStdHandle(k).unwrap_or_default());
             for (k, h) in std.into_iter().zip(real) {

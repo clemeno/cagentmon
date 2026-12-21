@@ -212,6 +212,19 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    // act::screen's child, reading a session's terminal: no window
+    if std::env::args().nth(1).as_deref() == Some(act::SCREEN) {
+        let pid = std::env::args().nth(2).unwrap_or_default();
+        let lines = pid.parse().map_err(|_| format!("not a PID: {pid}")).and_then(act::read_screen_of);
+        match lines {
+            Ok(lines) => _ = std::io::Write::write_all(&mut std::io::stdout(), lines.join("\n").as_bytes()),
+            Err(e) => {
+                eprintln!("cagentmon {}: {e}", act::SCREEN);
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     // with no console in a release build, a panic or a failed start would leave no trace
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
