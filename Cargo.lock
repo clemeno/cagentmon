@@ -466,10 +466,10 @@ version = "0.8.0"
 dependencies = [
  "eframe",
  "egui_commonmark",
- "egui_extras",
  "epaint",
  "memchr",
  "png 0.18.1",
+ "resvg",
  "serde_json",
  "sysinfo",
  "windows",
@@ -837,7 +837,6 @@ dependencies = [
  "itertools",
  "log",
  "profiling",
- "resvg",
 ]
 
 [[package]]

@@ -11,20 +11,18 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use eframe::egui::{
     self, Align2, Button, Color32, FontId, Id, Painter, Popup, PopupCloseBehavior, Pos2, Rect, Response, Sense, Shape,
-    Stroke, StrokeKind, Ui, emath::TSTransform, epaint::TextShape, load::TexturePoll, pos2, vec2,
+    Stroke, StrokeKind, Ui, emath::TSTransform, epaint::TextShape, pos2, vec2,
 };
 
 use crate::claude::{Context, INTERRUPTED_KEEP};
 use crate::sample::Snapshot;
 use crate::transcript::Watch;
 use crate::tree::{self, Item, Node, Stats};
-use crate::{act, age, at, since, size, started};
+use crate::{act, age, art, at, since, size, started};
 
 const NODE: egui::Vec2 = vec2(300.0, 74.0);
 /// The side of a session's spinner verb illustration, on its box's left, above the CPU bar.
 const ART: f32 = 60.0;
-/// Each spinner verb's illustration under its file stem, from `resources/ing_illu_v3` (build.rs).
-static ILLUSTRATIONS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/illustrations.rs"));
 /// The box's corner radius and border width.
 const RADIUS: f32 = 6.0;
 const BORDER: f32 = 1.5;
@@ -697,14 +695,13 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     let left = if card.b_verb_room { ART + 14.0 } else { 8.0 };
     let at = |row: f32| rect.min + vec2(left, 5.0 + row * 16.0);
     let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
-    if let Some((stem, svg)) = card.verb.and_then(illustration) {
+    if let Some((stem, svg)) = card.verb.and_then(art::illustration) {
         let square = Rect::from_min_size(rect.min + vec2(6.0, 4.0), egui::Vec2::splat(ART));
-        // rasterized at its size on screen, in quarter steps as `sharp_text`, so it stays sharp when zoomed
+        // drawn at its size on screen, in quarter steps as `sharp_text`, so it stays sharp when zoomed
         let z = ((zoom * 4.0).ceil() / 4.0).max(1.0);
-        let image = egui::Image::from_bytes(format!("bytes://{stem}.svg"), svg);
-        if let Ok(TexturePoll::Ready { texture }) = image.load_for_size(ui.ctx(), square.size() * z) {
-            let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
-            painter.image(texture.id, square, uv, Color32::WHITE);
+        let px = (ART * z * ui.ctx().pixels_per_point()).round() as u32;
+        if let Some(texture) = art::texture(ui.ctx(), stem, svg, px) {
+            painter.image(texture, square, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
         }
     }
     let mut title_end = rect.right();
@@ -906,14 +903,6 @@ fn figures(s: &Stats) -> String {
     out
 }
 
-/// The illustration of a spinner `verb` and its file stem: the verb in lower
-/// case with only its a-z, 0-9 and hyphens (Flambéing, `flambing`).
-fn illustration(verb: &str) -> Option<(&'static str, &'static [u8])> {
-    let stem: String =
-        verb.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-').collect();
-    ILLUSTRATIONS.iter().find(|(s, _)| *s == stem).copied()
-}
-
 /// The last two folders of a session's working directory, as claude-sessions.ps1 shows them.
 fn project(cwd: &str) -> String {
     let parts: Vec<&str> = cwd.rsplit(['\\', '/']).filter(|p| !p.is_empty()).take(2).collect();
@@ -932,18 +921,6 @@ mod tests {
 
     fn nodes(depths: &[usize]) -> Vec<Node> {
         depths.iter().map(|&depth| Node { item: Item::Proc(0), parent: None, depth, children: vec![] }).collect()
-    }
-
-    #[test]
-    fn a_spinner_verb_finds_its_illustration_by_file_stem() {
-        // the 175 verbs of docs/spinner-verbs.md, each checked by resources/ing_illu_v3/check.py
-        assert_eq!(ILLUSTRATIONS.len(), 175);
-        assert_eq!(illustration("Flambéing").map(|i| i.0), Some("flambing"));
-        assert_eq!(illustration("Beboppin'").map(|i| i.0), Some("beboppin"));
-        assert_eq!(illustration("Dilly-dallying").map(|i| i.0), Some("dilly-dallying"));
-        assert!(illustration("Caramelizing").is_some_and(|i| i.1.starts_with(b"<svg")));
-        // a verb added by the spinnerVerbs setting
-        assert_eq!(illustration("Refactoring"), None);
     }
 
     #[test]

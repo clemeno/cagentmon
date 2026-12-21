@@ -1,5 +1,5 @@
 //! Embeds one illustration per Claude Code spinner verb, `resources/ing_illu_v3/<verb>.svg`,
-//! as the table `graph::ILLUSTRATIONS` includes: (file stem, SVG bytes), by name.
+//! as the table `art::ILLUSTRATIONS` includes: (file stem, SVG text), by name.
 
 use std::path::Path;
 use std::{env, fs};
@@ -15,6 +15,6 @@ fn main() {
         .collect();
     svgs.sort();
     let rows: String =
-        svgs.iter().map(|p| format!("({:?}, include_bytes!({:?}).as_slice()),\n", p.file_stem().unwrap(), p)).collect();
+        svgs.iter().map(|p| format!("({:?}, include_str!({:?})),\n", p.file_stem().unwrap(), p)).collect();
     fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("illustrations.rs"), format!("&[\n{rows}]")).unwrap();
 }

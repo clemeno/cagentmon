@@ -9,11 +9,11 @@
 <path d="M190 440 h220 v-120 q0 -20 -20 -20 h-180 q-20 0 -20 20 z" fill="#d94f4f" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
 <path d="M370 306 C390 330 392 400 380 436 L404 436 V320 Z" fill="#b23a3a"/>
 <path d="M190 340 h-26 M410 340 h26" stroke="#1a1a1a" stroke-width="14" stroke-linecap="round"/>
-<path d="M200 300 C200 270 400 260 404 290 L196 312 Z" fill="#d94f4f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round" transform="rotate(-8 300 290)"/>
+<g><animateTransform attributeName="transform" type="rotate" values="0 196 312;-5 196 312;0 196 312;-3 196 312;0 196 312;0 196 312" keyTimes="0;0.1;0.2;0.3;0.4;1" dur="1.2s" repeatCount="indefinite"/><path d="M200 300 C200 270 400 260 404 290 L196 312 Z" fill="#d94f4f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round" transform="rotate(-8 300 290)"/>
 <circle cx="296" cy="262" r="10" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="3"/>
-<path d="M210 304 q20 -10 40 0" stroke="#f2b134" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M210 304 q20 -10 40 0" stroke="#f2b134" stroke-width="5" fill="none" stroke-linecap="round"/></g>
 <g fill="#f2b134" stroke="#1a1a1a" stroke-width="2"><circle cx="230" cy="294" r="6"/><circle cx="380" cy="282" r="5"/></g>
-<path d="M250 230 c-10 -20 10 -30 0 -50 c-10 -20 10 -30 0 -50 M350 220 c-10 -20 10 -30 0 -50 c-10 -20 10 -30 0 -50" stroke="#9aa0a6" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 4;0 -6;0 4" dur="1.2s" repeatCount="indefinite"/><path d="M250 230 c-10 -20 10 -30 0 -50 c-10 -20 10 -30 0 -50 M350 220 c-10 -20 10 -30 0 -50 c-10 -20 10 -30 0 -50" stroke="#9aa0a6" stroke-width="4" fill="none" stroke-linecap="round"/></g>
 <g transform="translate(480 440)">
 <path d="M-50 30 C-60 -10 -20 -30 20 -24 C50 -20 60 10 50 30 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
 <path d="M-50 30 C-70 20 -80 0 -66 -10" stroke="#1a1a1a" stroke-width="10" fill="none" stroke-linecap="round"/>

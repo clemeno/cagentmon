@@ -17,4 +17,9 @@ One anime/manga illustration per Claude Code spinner verb, the 175 of `docs/spin
   accents `#e07a3f #d94f4f #d94f6b #f2b134 #c98a3f #5aa45a #4f9dd3 #7fb3d3 #7a5fd3`.
 
 `python -I check.py` checks every verb has a valid file and rebuilds `gallery.html`.
-`motions.txt` says how each verb's picture moves, on a busy session's card and in `gallery.html`.
+- Motion: the part that shows the verb happening moves (a whisk circles, a lid rattles), wrapped as
+  `<g><animateTransform attributeName="transform" type="rotate|translate|scale" values="…" keyTimes="…" dur="…s" repeatCount="indefinite"/>…</g>`,
+  keyTimes optional; a rotation names its pivot (`values="-7 300 474;7 300 474;-7 300 474"`); one `dur` per file, at most 4 s.
+  Browsers play it in `gallery.html`; cagentmon plays the same form on a busy session's card (`src/art.rs`).
+
+`python -I frames.py out.png <verb>…` renders frames across one cycle, as cagentmon plays them, to check a motion by eye.

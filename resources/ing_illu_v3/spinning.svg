@@ -8,13 +8,13 @@
 <g transform="translate(210 456) rotate(60) scale(1.3)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
 <g transform="translate(390 456) rotate(-60) scale(1.3)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
 <ellipse cx="300" cy="474" rx="50" ry="6" fill="#ece6d8"/>
-<path d="M300 474 L278 440 H322 Z" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
+<g><animateTransform attributeName="transform" type="rotate" values="-7 300 474;7 300 474;-7 300 474" dur="0.6s" repeatCount="indefinite"/><path d="M300 474 L278 440 H322 Z" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
 <path d="M232 412 C232 380 368 380 368 412 C368 436 330 446 300 446 C270 446 232 436 232 412 Z" fill="#d94f4f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
 <path d="M240 404 C260 420 340 420 360 404" stroke="#f2b134" stroke-width="8" fill="none"/>
 <path d="M248 424 C270 436 330 436 352 424" stroke="#4f9dd3" stroke-width="7" fill="none"/>
 <ellipse cx="300" cy="392" rx="54" ry="12" fill="#f08a8a" stroke="#1a1a1a" stroke-width="3.5"/>
 <path d="M300 392 V366" stroke="#1a1a1a" stroke-width="14" stroke-linecap="round"/>
-<path d="M300 392 V366" stroke="#8a5a2f" stroke-width="8" stroke-linecap="round"/>
+<path d="M300 392 V366" stroke="#8a5a2f" stroke-width="8" stroke-linecap="round"/></g>
 <path d="M200 380 a110 30 0 0 1 60 -24 M400 380 a110 30 0 0 0 -60 -24 M196 430 a110 30 0 0 0 40 20 M404 430 a110 30 0 0 1 -40 20" stroke="#1a1a1a" stroke-width="3.5" fill="none" stroke-linecap="round"/>
 <path d="M160 328 Q161.68 338.32 172 340 Q161.68 341.68 160 352 Q158.32 341.68 148 340 Q158.32 338.32 160 328 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M450 320 Q451.4 328.6 460 330 Q451.4 331.4 450 340 Q448.6 331.4 440 330 Q448.6 328.6 450 320 Z" fill="#d94f4f" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
