@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500">
+<rect x="0" y="0" width="500" height="500" fill="#7fb3d3"/>
+<path d="M0 400 Q140 340 280 392 Q400 430 500 388 L500 500 L0 500 z" fill="#4a8a4a"/>
+<path d="M0 400 Q140 340 280 392 Q400 430 500 388 L500 416 Q400 456 280 420 Q140 372 0 428 z" fill="#3d733d"/>
+<rect x="352" y="330" width="88" height="70" fill="#e3e3e3" stroke="#1a1a1a" stroke-width="5"/>
+<path d="M342 332 L396 292 L450 332 z" fill="#d94f4f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<rect x="382" y="356" width="28" height="26" fill="#f2b134" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M396 356 v26 M382 369 h28" stroke="#1a1a1a" stroke-width="3"/>
+<ellipse cx="130" cy="120" rx="95" ry="48" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="6"/>
+<ellipse cx="250" cy="96" rx="110" ry="56" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="6"/>
+<ellipse cx="380" cy="126" rx="95" ry="46" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="6"/>
+<path d="M60 150 q70 30 140 8 q80 26 150 -2 q60 20 110 -4" stroke="#7d848c" stroke-width="10" fill="none" stroke-linecap="round"/>
+<path d="M40 130 q30 18 66 14 M300 148 q60 18 120 2" stroke="#7d848c" stroke-width="8" fill="none" stroke-linecap="round"/>
+<path d="M236 150 L196 272 L232 266 L188 396 L286 254 L248 258 L292 150 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<path d="M368 158 L348 224 L368 220 L342 296 L392 214 L372 218 L394 158 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M90 190 l-16 40 M140 200 l-16 40 M440 196 l-16 40 M470 240 l-12 32 M60 250 l-14 34 M120 280 l-14 34" stroke="#4f9dd3" stroke-width="5" stroke-linecap="round"/>
+<path d="M200 200 l-12 30 M300 210 l-12 30 M330 320 l-12 30" stroke="#4f9dd3" stroke-width="5" stroke-linecap="round"/>
+<path d="M164 412 l10 -16 M186 416 l10 -16" stroke="#3d733d" stroke-width="4" stroke-linecap="round"/>
+<circle cx="188" cy="404" r="4" fill="#f2b134"/>
+<circle cx="298" cy="404" r="3.5" fill="#ffffff"/>
+</svg>

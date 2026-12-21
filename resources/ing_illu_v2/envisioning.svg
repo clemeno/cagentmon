@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500">
+<rect width="500" height="500" fill="#cfe8f5"/>
+<rect y="420" width="500" height="80" fill="#5aa45a"/>
+<path d="M60 90 q20 -18 44 0 q22 -14 38 6 q-40 10 -82 -6 z" fill="#ffffff"/>
+<circle cx="240" cy="225" r="7" fill="#ffffff" stroke="#1a1a1a" stroke-width="4"/>
+<circle cx="266" cy="199" r="10" fill="#ffffff" stroke="#1a1a1a" stroke-width="4"/>
+<circle cx="292" cy="176" r="13" fill="#ffffff" stroke="#1a1a1a" stroke-width="4"/>
+<ellipse cx="345" cy="140" rx="95" ry="72" fill="#ffffff" stroke="#1a1a1a" stroke-width="6"/>
+<path d="M315 100 h60 v22 q0 30 -30 36 q-30 -6 -30 -36 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M315 106 q-20 8 -2 28 M375 106 q20 8 2 28" stroke="#c98a3f" stroke-width="5" fill="none"/>
+<path d="M345 158 v14 M330 178 h30 M326 178 l-4 12 h46 l-4 -12" stroke="#1a1a1a" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M185 358 L185 428 M215 358 L215 428" stroke="#4f9dd3" stroke-width="16" stroke-linecap="round"/>
+<ellipse cx="183" cy="436" rx="14" ry="7" fill="#2b2b2b"/>
+<ellipse cx="217" cy="436" rx="14" ry="7" fill="#2b2b2b"/>
+<path d="M226 302 L248 318 L226 290" stroke="#7a5fd3" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="224" cy="288" r="8" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M172 300 L160 342" stroke="#7a5fd3" stroke-width="12" stroke-linecap="round"/>
+<circle cx="158" cy="348" r="8" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M170 285 L230 285 L226 360 L174 360 Z" fill="#7a5fd3" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<ellipse cx="200" cy="255" rx="28" ry="31" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="6"/>
+<path d="M172 251 q0 -35 28 -35 q28 0 28 35 l-8 -12 l-40 0 z" fill="#4a3b32" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="204" cy="248" rx="4" ry="6" fill="#1a1a1a"/>
+<ellipse cx="218" cy="248" rx="4" ry="6" fill="#1a1a1a"/>
+<path d="M206 268 q8 6 16 0" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="224" cy="262" r="5" fill="#f0917d"/>
+<path d="M440 80 l0 -16 M432 72 l16 0" stroke="#f2b134" stroke-width="4" stroke-linecap="round"/>
+<path d="M430 230 l0 -14 M423 223 l14 0" stroke="#f2b134" stroke-width="4" stroke-linecap="round"/>
+<path d="M255 120 l0 -14 M248 113 l14 0" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+<path d="M90 430 l10 -14 M110 432 l10 -14" stroke="#4a914a" stroke-width="4" stroke-linecap="round"/>
+</svg>

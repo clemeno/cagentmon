@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500">
+<rect width="500" height="500" fill="#f2ede0"/>
+<rect y="420" width="500" height="80" fill="#d0d0d0"/>
+<path d="M0 456 h500" stroke="#9aa0a6" stroke-width="4"/>
+<ellipse cx="250" cy="424" rx="92" ry="9" fill="#b8bec2"/>
+<ellipse cx="405" cy="462" rx="40" ry="7" fill="#b8bec2"/>
+<rect x="166" y="300" width="168" height="116" fill="#c98a3f" stroke="#1a1a1a" stroke-width="6"/>
+<circle cx="250" cy="272" r="24" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="5"/>
+<path d="M232 256 L228 232 L248 246 Z" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M268 256 L272 232 L252 246 Z" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M233 250 L231 240 L241 247 Z" fill="#f0917d"/>
+<path d="M267 250 L269 240 L259 247 Z" fill="#f0917d"/>
+<circle cx="242" cy="270" r="3.5" fill="#1a1a1a"/>
+<circle cx="258" cy="270" r="3.5" fill="#1a1a1a"/>
+<path d="M246 278 L254 278 L250 283 Z" fill="#d94f6b"/>
+<path d="M250 283 q-4 5 -8 3 M250 283 q4 5 8 3" stroke="#1a1a1a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+<path d="M228 276 h-14 M228 282 h-13 M272 276 h14 M272 282 h13" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="170" y="292" width="160" height="12" rx="4" fill="#8a5a2f" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M166 300 L118 272 L170 278 Z" fill="#b3762f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M334 300 L382 272 L330 278 Z" fill="#b3762f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M332 292 q26 -6 22 -28 q-2 -12 -14 -14" stroke="#9aa0a6" stroke-width="7" fill="none" stroke-linecap="round"/>
+<path d="M372 390 L366 448 M418 390 L424 448" stroke="#4a3b32" stroke-width="15" stroke-linecap="round"/>
+<ellipse cx="362" cy="454" rx="13" ry="7" fill="#2b2b2b"/>
+<ellipse cx="428" cy="454" rx="13" ry="7" fill="#2b2b2b"/>
+<path d="M379 290 L431 290 L427 392 L383 392 Z" fill="#f5f5f5" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<path d="M395 290 L405 306 L415 290" stroke="#1a1a1a" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M383 298 Q356 302 334 300" stroke="#f5f5f5" stroke-width="11" fill="none" stroke-linecap="round"/>
+<circle cx="330" cy="300" r="8" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5"/>
+<path d="M427 298 L446 326 L432 348" stroke="#f5f5f5" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="429" cy="353" r="7" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5"/>
+<ellipse cx="405" cy="255" rx="26" ry="29" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="6"/>
+<path d="M380 251 q0 -32 25 -32 q25 0 25 32 l-6 -9 l-38 0 z" fill="#4a3b32" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<circle cx="396" cy="258" r="4" fill="#1a1a1a"/>
+<circle cx="414" cy="258" r="4" fill="#1a1a1a"/>
+<ellipse cx="405" cy="274" rx="4.5" ry="5.5" fill="#a83a50"/>
+<circle cx="386" cy="266" r="5" fill="#f0917d"/>
+<circle cx="424" cy="266" r="5" fill="#f0917d"/>
+<path d="M136 158 q0 -24 22 -24 q22 0 22 20 q0 13 -13 18 q-5 4 -5 11" stroke="#7a5fd3" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="162" cy="196" r="5" fill="#7a5fd3"/>
+<circle cx="390" cy="140" r="7" fill="#d94f4f" stroke="#1a1a1a" stroke-width="3"/>
+<ellipse cx="390" cy="140" rx="28" ry="10" fill="none" stroke="#4f9dd3" stroke-width="3" transform="rotate(-30 390 140)"/>
+<ellipse cx="390" cy="140" rx="28" ry="10" fill="none" stroke="#4f9dd3" stroke-width="3" transform="rotate(30 390 140)"/>
+<circle cx="412" cy="130" r="3.5" fill="#f2b134"/>
+<circle cx="368" cy="150" r="3.5" fill="#f2b134"/>
+<path d="M440 226 l0 -14 M433 219 l14 0" stroke="#f2b134" stroke-width="4" stroke-linecap="round"/>
+<path d="M300 120 l0 -12 M294 114 l12 0" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+<path d="M100 340 l0 -12 M94 334 l12 0" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+</svg>

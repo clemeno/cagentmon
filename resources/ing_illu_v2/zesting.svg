@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500">
+<ellipse cx="250" cy="455" rx="110" ry="14" fill="#e3e3e3"/>
+<path d="M210 214 L184 282 L206 330 M290 214 L322 268 L302 318" stroke="#7fb3d3" stroke-width="15" stroke-linecap="round" fill="none"/>
+<circle cx="208" cy="336" r="11" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4"/>
+<circle cx="304" cy="324" r="11" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M204 204 q46 -14 92 0 l10 120 q-56 14 -112 0 z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<ellipse cx="232" cy="366" rx="50" ry="32" transform="rotate(-15 232 366)" fill="#f2b134" stroke="#1a1a1a" stroke-width="6"/>
+<polygon points="278,344 298,332 286,356" fill="#f2b134" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M304 322 L276 348" stroke="#d94f4f" stroke-width="12" stroke-linecap="round"/>
+<ellipse cx="268" cy="358" rx="14" ry="8" transform="rotate(40 268 358)" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M260 350 l-6 -4 M266 344 l-6 -4 M272 338 l-6 -4" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<path d="M282 330 q12 -18 32 -14 q14 4 10 18 q-4 12 -18 8 M318 292 q12 -14 30 -8 M300 262 q8 -12 24 -10" stroke="#e07a3f" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M356 300 Q358 306 364 308 Q358 310 356 316 Q354 310 348 308 Q354 306 356 300 Z" stroke="#1a1a1a" stroke-width="3" fill="none"/>
+<path d="M160 292 Q162 298 168 300 Q162 302 160 308 Q158 302 152 300 Q158 298 160 292 Z" stroke="#1a1a1a" stroke-width="3" fill="none"/>
+<ellipse cx="250" cy="150" rx="48" ry="50" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="6"/>
+<path d="M202 148 q2 -56 48 -56 q46 0 48 56 l-12 -18 l-10 12 l-12 -16 l-10 14 l-10 -12 z" fill="#4a3b32" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="232" cy="158" rx="4" ry="6" fill="#1a1a1a"/>
+<ellipse cx="268" cy="158" rx="4" ry="6" fill="#1a1a1a"/>
+<path d="M222 144 l16 4 M278 144 l-16 4" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<circle cx="250" cy="186" r="4" stroke="#1a1a1a" stroke-width="3" fill="none"/>
+</svg>

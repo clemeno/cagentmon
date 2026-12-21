@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500">
+<rect x="0" y="0" width="500" height="500" fill="#cfe8f5"/>
+<circle cx="414" cy="84" r="30" fill="#f7e9c4" stroke="#1a1a1a" stroke-width="5"/>
+<circle cx="404" cy="76" r="5" fill="#e5d6a4"/>
+<circle cx="424" cy="94" r="7" fill="#e5d6a4"/>
+<path d="M80 63 l0 14 M73 70 l14 0" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+<path d="M180 43 l0 14 M173 50 l14 0" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+<path d="M320 103 l0 14 M313 110 l14 0" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+<path d="M356 206 h12 l-12 12 h12" stroke="#6f757a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M384 178 h9 l-9 9 h9" stroke="#6f757a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M20 402 Q140 372 260 370 Q380 368 484 336" stroke="#8a5a2f" stroke-width="12" stroke-linecap="round" fill="none"/>
+<path d="M120 386 q-8 -22 14 -26 q8 18 -14 26 z" fill="#5aa45a" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M392 336 q22 -14 34 4 q-18 12 -34 -4 z" fill="#5aa45a" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M196 330 L148 348 L200 356 Z" fill="#c98a3f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<circle cx="306" cy="258" r="28" fill="#e07a3f" stroke="#1a1a1a" stroke-width="6"/>
+<ellipse cx="240" cy="320" rx="60" ry="48" fill="#e07a3f" stroke="#1a1a1a" stroke-width="6"/>
+<path d="M332 252 L358 259 L332 267 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M302 252 q7 6 14 0" stroke="#1a1a1a" stroke-width="4" stroke-linecap="round" fill="none"/>
+<circle cx="318" cy="270" r="5" fill="#f0917d"/>
+<path d="M204 310 q44 -20 86 6 q-34 34 -86 -6 z" fill="#c98a3f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M238 364 L234 376 M264 364 L260 376" stroke="#c98a3f" stroke-width="5" stroke-linecap="round"/>
+</svg>

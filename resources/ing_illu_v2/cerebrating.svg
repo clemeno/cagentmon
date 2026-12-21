@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500">
+<rect width="500" height="430" fill="#cfe8f5"/>
+<rect y="430" width="500" height="70" fill="#e3e3e3"/>
+<ellipse cx="200" cy="432" rx="56" ry="8" fill="#d0d0d0"/>
+<path d="M188 350 L184 424 M212 350 L216 424" stroke="#2b2b2b" stroke-width="17" stroke-linecap="round"/>
+<ellipse cx="180" cy="428" rx="14" ry="7" fill="#2b2b2b"/>
+<ellipse cx="220" cy="428" rx="14" ry="7" fill="#2b2b2b"/>
+<path d="M172 262 L228 262 L224 354 L176 354 Z" fill="#5aa45a" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<path d="M176 280 q-14 30 26 44" stroke="#5aa45a" stroke-width="12" fill="none" stroke-linecap="round"/>
+<circle cx="204" cy="324" r="8" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M222 276 L246 254 M246 254 L232 238" stroke="#5aa45a" stroke-width="12" fill="none" stroke-linecap="round"/>
+<circle cx="230" cy="234" r="8" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M228 230 L220 222" stroke="#f7c8a0" stroke-width="6" stroke-linecap="round"/>
+<ellipse cx="200" cy="230" rx="32" ry="34" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="6"/>
+<path d="M168 226 q0 -38 32 -38 q32 0 32 38 l-8 -13 l-48 0 z" fill="#4a3b32" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="206" cy="224" rx="4" ry="6" fill="#1a1a1a"/>
+<ellipse cx="222" cy="222" rx="4" ry="6" fill="#1a1a1a"/>
+<path d="M208 246 q8 5 14 -1" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="256" cy="192" r="5" fill="#ffffff" stroke="#1a1a1a" stroke-width="4"/>
+<circle cx="280" cy="166" r="8" fill="#ffffff" stroke="#1a1a1a" stroke-width="4"/>
+<circle cx="306" cy="140" r="11" fill="#ffffff" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M310 120 q-16 -30 18 -40 q8 -26 42 -20 q24 -20 48 0 q34 -6 36 28 q16 24 -14 36 q-4 26 -38 24 q-22 18 -46 2 q-34 8 -42 -16 z" fill="#ffffff" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<path d="M340 108 q-8 -22 14 -28 q6 -16 26 -10 q16 -10 28 4 q20 2 16 22 q8 16 -10 22 q-4 16 -24 12 q-16 10 -28 -2 q-20 2 -22 -20 z" fill="#f0917d" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M356 96 q8 6 4 14 M378 86 q-6 10 4 16 M394 100 q-10 4 -6 14 M366 118 q10 -2 16 6" stroke="#d94f6b" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M330 68 l-9 -9 M412 64 l9 -9 M322 132 l-11 4 M420 134 l11 4" stroke="#f2b134" stroke-width="4" stroke-linecap="round"/>
+</svg>

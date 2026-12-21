@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500">
+<rect width="500" height="420" fill="#cfe8f5"/>
+<rect y="420" width="500" height="80" fill="#5aa45a"/>
+<ellipse cx="250" cy="434" rx="76" ry="10" fill="#4a8a4a"/>
+<path d="M204 348 L204 384 Q204 392 212 392 L240 392 Q246 392 246 386 L240 348 Z" fill="#8a5a2f" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<path d="M260 348 L260 384 Q260 392 268 392 L296 392 Q302 392 302 386 L296 348 Z" fill="#8a5a2f" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<rect x="200" y="342" width="48" height="11" rx="5" fill="#f2b134" stroke="#1a1a1a" stroke-width="4"/>
+<rect x="256" y="342" width="48" height="11" rx="5" fill="#f2b134" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M226 300 L221 346 M272 300 L277 346" stroke="#4f9dd3" stroke-width="16" stroke-linecap="round"/>
+<path d="M212 232 L272 244 L266 306 L214 298 Z" fill="#d94f4f" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<path d="M220 252 L205 334 M268 256 L297 334" stroke="#d94f4f" stroke-width="12" stroke-linecap="round"/>
+<circle cx="203" cy="342" r="9" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4"/>
+<circle cx="299" cy="342" r="9" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4"/>
+<ellipse cx="230" cy="204" rx="30" ry="32" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="6"/>
+<path d="M200 200 q0 -36 30 -36 q30 0 30 36 l-8 -12 l-44 0 z" fill="#4a3b32" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<ellipse cx="222" cy="204" rx="4" ry="5" fill="#1a1a1a"/>
+<ellipse cx="242" cy="202" rx="4" ry="5" fill="#1a1a1a"/>
+<path d="M216 222 l6 5 l7 -5 l7 5 l6 -5" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M264 172 q9 13 0 18 q-9 -5 0 -18 z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="3"/>
+<path d="M180 258 l-14 -6 M178 280 l-15 0 M180 302 l-14 6 M312 262 l14 -6 M314 284 l15 0 M312 306 l14 6" stroke="#1a1a1a" stroke-width="4" stroke-linecap="round"/>
+<path d="M216 402 q-7 9 -3 16 M284 402 q7 9 3 16" stroke="#7fb3d3" stroke-width="4" fill="none" stroke-linecap="round"/>
+</svg>
