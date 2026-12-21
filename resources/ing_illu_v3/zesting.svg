@@ -6,18 +6,18 @@
 <path d="M150 470 C150 560 220 590 300 590 C380 590 450 560 450 470 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
 <ellipse cx="300" cy="470" rx="150" ry="22" fill="#e3e6ea" stroke="#1a1a1a" stroke-width="5"/>
 <g fill="#f2b134" stroke="#1a1a1a" stroke-width="1.5"><path d="M250 466 q6 -6 12 0 M290 470 q6 -6 12 0 M330 464 q6 -6 12 0 M270 476 q6 -6 12 0"/></g>
-<g transform="rotate(-30 330 380)">
+<g><animateTransform attributeName="transform" type="rotate" values="-4 386 430;4 386 430;-4 386 430" dur="1s" repeatCount="indefinite"/><g transform="rotate(-30 330 380)">
 <rect x="250" y="370" width="200" height="24" rx="4" fill="#c9ced2" stroke="#1a1a1a" stroke-width="4"/>
 <path d="M262 382 h170" stroke="#6f757a" stroke-width="3" stroke-dasharray="4 6"/>
 <rect x="450" y="372" width="70" height="20" rx="8" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="3"/>
-</g>
+</g></g>
 <ellipse cx="300" cy="390" rx="48" ry="36" fill="#f2b134" stroke="#1a1a1a" stroke-width="5" transform="rotate(-20 300 390)"/>
 <path d="M330 370 C346 386 340 410 320 420" stroke="#d99a26" stroke-width="5" fill="none"/>
 <path d="M268 372 q10 -10 22 -12" stroke="#f8e08a" stroke-width="5" fill="none" stroke-linecap="round"/>
-<g fill="none" stroke="#f2b134" stroke-width="4" stroke-linecap="round"><path d="M320 420 q-4 10 4 16 M300 430 q6 10 -2 18 M286 424 q-6 12 2 20"/></g>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;0 8;0 0" dur="1s" repeatCount="indefinite"/><g fill="none" stroke="#f2b134" stroke-width="4" stroke-linecap="round"><path d="M320 420 q-4 10 4 16 M300 430 q6 10 -2 18 M286 424 q-6 12 2 20"/></g></g>
 <path d="M214 430 C200 410 220 390 254 392" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M214 430 C200 410 220 390 254 392" stroke="#5aa45a" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <g transform="translate(262 392) rotate(90) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
-<path d="M386 430 C430 410 460 350 462 318" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M386 430 C430 410 460 350 462 318" stroke="#5aa45a" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<g transform="translate(464 304) rotate(30) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
+<g><animateTransform attributeName="transform" type="rotate" values="-4 386 430;4 386 430;-4 386 430" dur="1s" repeatCount="indefinite"/><path d="M386 430 C430 410 460 350 462 318" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M386 430 C430 410 460 350 462 318" stroke="#5aa45a" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(464 304) rotate(30) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g></g>
 <path d="M140 350 Q141.4 358.6 150 360 Q141.4 361.4 140 370 Q138.6 361.4 130 360 Q138.6 358.6 140 350 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 </svg>

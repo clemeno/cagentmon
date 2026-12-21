@@ -9,7 +9,7 @@
 <path d="M310 410 v-50" stroke-width="4"/><path d="M310 360 l24 8 l-24 8 z" fill="#d94f4f"/>
 <path d="M222 480 v-50" stroke-width="4"/><path d="M222 430 l24 8 l-24 8 z" fill="#4f9dd3"/>
 </g>
-<g transform="translate(360 420) rotate(18) scale(0.6) translate(-300 -300)">
+<g><animateTransform attributeName="transform" type="translate" values="-25 0;25 0;-25 0" dur="2s" repeatCount="indefinite"/><g><animateTransform attributeName="transform" type="rotate" values="-8 329 536;8 329 536;-8 329 536" dur="2s" repeatCount="indefinite"/><g transform="translate(360 420) rotate(18) scale(0.6) translate(-300 -300)">
 <path d="M190 480 L430 520" stroke="#1a1a1a" stroke-width="14" stroke-linecap="round"/>
 <path d="M190 480 L430 520" stroke="#d94f4f" stroke-width="8" stroke-linecap="round"/>
 <path d="M288 330 L250 400 L270 470" stroke="#1a1a1a" stroke-width="32" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M288 330 L250 400 L270 470" stroke="#2b2b2b" stroke-width="24" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -27,7 +27,7 @@
 <path d="M338 230 L390 270 L420 300" stroke="#1a1a1a" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M338 230 L390 270 L420 300" stroke="#4f9dd3" stroke-width="22" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M420 300 L470 440" stroke="#1a1a1a" stroke-width="6" stroke-linecap="round"/>
 <g transform="translate(420 302) rotate(160) scale(1)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
-</g>
+</g></g></g>
 <g fill="#ffffff" stroke="#c9ced2" stroke-width="3"><circle cx="440" cy="560" r="12"/><circle cx="460" cy="540" r="8"/></g>
 <circle cx="500" cy="100" r="40" fill="#f2b134" stroke="#1a1a1a" stroke-width="5"/>
 </svg>
