@@ -15,7 +15,7 @@
 <path d="M60 340 H540" stroke="#a86f2f" stroke-width="11" stroke-linecap="round"/>
 <g id="h">
 <g transform="translate(170 296)">
-<path d="M-50 -20 C-70 -50 -66 -76 -52 -84 C-46 -64 -36 -50 -30 -40 Z" fill="#c98a3f" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
+<g transform="translate(0 40)"><g><animateTransform attributeName="transform" type="scale" values="1 1;1.04 1.06;1 1" dur="2s" repeatCount="indefinite"/><g transform="translate(-0 -40)"><path d="M-50 -20 C-70 -50 -66 -76 -52 -84 C-46 -64 -36 -50 -30 -40 Z" fill="#c98a3f" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
 <ellipse cx="0" cy="0" rx="54" ry="42" fill="#c98a3f" stroke="#1a1a1a" stroke-width="5"/>
 <path d="M-26 -6 C-10 20 20 24 34 6" stroke="#a86f2f" stroke-width="4" fill="none"/>
 <circle cx="40" cy="-38" r="24" fill="#c98a3f" stroke="#1a1a1a" stroke-width="4"/>
@@ -23,11 +23,11 @@
 <path d="M62 -40 l14 4 l-14 6 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M60 -30 q4 12 -4 14 q-6 -6 0 -14" fill="#d94f4f" stroke="#1a1a1a" stroke-width="2"/>
 <path d="M38 -40 q6 4 12 0" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/>
-<path d="M-10 40 l-4 8 M10 40 l4 8" stroke="#e07a3f" stroke-width="5" stroke-linecap="round"/>
+<path d="M-10 40 l-4 8 M10 40 l4 8" stroke="#e07a3f" stroke-width="5" stroke-linecap="round"/></g></g></g>
 </g>
 </g>
 <g transform="translate(300 296)">
-<path d="M-50 -20 C-70 -50 -66 -76 -52 -84 C-46 -64 -36 -50 -30 -40 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
+<g transform="translate(0 40)"><g><animateTransform attributeName="transform" type="scale" values="1.04 1.06;1 1;1.04 1.06" dur="2s" repeatCount="indefinite"/><g transform="translate(-0 -40)"><path d="M-50 -20 C-70 -50 -66 -76 -52 -84 C-46 -64 -36 -50 -30 -40 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
 <ellipse cx="0" cy="0" rx="54" ry="42" fill="#ffffff" stroke="#1a1a1a" stroke-width="5"/>
 <path d="M-26 -6 C-10 20 20 24 34 6" stroke="#c9ced2" stroke-width="4" fill="none"/>
 <circle cx="40" cy="-38" r="24" fill="#ffffff" stroke="#1a1a1a" stroke-width="4"/>
@@ -35,19 +35,19 @@
 <path d="M62 -40 l14 4 l-14 6 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M60 -30 q4 12 -4 14 q-6 -6 0 -14" fill="#d94f4f" stroke="#1a1a1a" stroke-width="2"/>
 <path d="M38 -40 q6 4 12 0" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/>
-<path d="M-10 40 l-4 8 M10 40 l4 8" stroke="#e07a3f" stroke-width="5" stroke-linecap="round"/>
+<path d="M-10 40 l-4 8 M10 40 l4 8" stroke="#e07a3f" stroke-width="5" stroke-linecap="round"/></g></g></g>
 </g>
 <g transform="translate(430 300) scale(0.9)">
-<path d="M-50 -20 C-70 -50 -66 -76 -52 -84 C-46 -64 -36 -50 -30 -40 Z" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
+<g transform="translate(0 40)"><g><animateTransform attributeName="transform" type="scale" values="1 1;1.04 1.06;1 1" dur="2s" repeatCount="indefinite"/><g transform="translate(-0 -40)"><path d="M-50 -20 C-70 -50 -66 -76 -52 -84 C-46 -64 -36 -50 -30 -40 Z" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
 <ellipse cx="0" cy="0" rx="54" ry="42" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="5"/>
 <path d="M-26 -6 C-10 20 20 24 34 6" stroke="#555b60" stroke-width="4" fill="none"/>
 <circle cx="40" cy="-38" r="24" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="4"/>
 <path d="M28 -58 q4 -12 10 -4 q4 -12 10 -2 q6 -8 8 4 z" fill="#d94f4f" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M62 -40 l14 4 l-14 6 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M38 -40 q6 4 12 0" stroke="#ffffff" stroke-width="3" fill="none" stroke-linecap="round"/>
-<path d="M-10 40 l-4 8 M10 40 l4 8" stroke="#e07a3f" stroke-width="5" stroke-linecap="round"/>
+<path d="M-10 40 l-4 8 M10 40 l4 8" stroke="#e07a3f" stroke-width="5" stroke-linecap="round"/></g></g></g>
 </g>
-<g fill="none" stroke="#1a1a1a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<g><animateTransform attributeName="transform" type="translate" values="0 4;4 -8;0 4" dur="2s" repeatCount="indefinite"/><g fill="none" stroke="#1a1a1a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
 <path d="M360 210 h14 l-14 16 h14"/><path d="M384 180 h18 l-18 20 h18"/><path d="M414 140 h24 l-24 26 h24"/>
-</g>
+</g></g>
 </svg>
