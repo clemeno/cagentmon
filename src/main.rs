@@ -229,6 +229,8 @@ fn main() -> eframe::Result {
         Box::new(|cc| {
             // the colors are chosen for a dark background: white figures vanish on a light one
             cc.egui_ctx.set_theme(egui::Theme::Dark);
+            // the spinner verbs' SVGs on the sessions' boxes
+            egui_extras::install_image_loaders(&cc.egui_ctx);
             for font in windows_fonts() {
                 cc.egui_ctx.add_font(font);
             }

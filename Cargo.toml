@@ -14,6 +14,9 @@ eframe = { version = "0.37.0", default-features = false, features = ["accesskit"
 # default too. egui_commonmark installs whatever loaders egui_extras is built with, so it
 # reads and downloads nothing as long as no crate turns on egui_extras's file or http feature
 egui_commonmark = { version = "0.26.0", default-features = false, features = ["pulldown_cmark"] }
+# the version egui_commonmark already builds, for its SVG loader (resvg): a busy session's
+# spinner verb drawn on its box, from resources/ing_illu_v3; still no file or http loader
+egui_extras = { version = "0.37.0", default-features = false, features = ["svg"] }
 # eframe's own version, for its color_fonts only: Segoe UI Emoji's emoji in color, not as
 # outlines
 epaint = { version = "0.37.0", default-features = false, features = ["color_fonts"] }

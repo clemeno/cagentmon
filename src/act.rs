@@ -1,7 +1,7 @@
 //! What the graph's right-click menu and the transcripts' prompts do outside
 //! the window: bring a session's window forward, resume an ended session or
 //! start a new one in a picked folder, open a transcript or a program's
-//! folder, end a process tree, type into a session's terminal.
+//! folder, end a process tree, type into a session's terminal or read it.
 
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
@@ -11,7 +11,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-use windows::Win32::Foundation::{CloseHandle, E_FAIL, ERROR_CANCELLED, GENERIC_READ, GENERIC_WRITE, HWND, LPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, E_FAIL, ERROR_CANCELLED, GENERIC_READ, GENERIC_WRITE, HANDLE, HWND, LPARAM,
+};
 use windows::Win32::Globalization::{CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -20,8 +22,9 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
 use windows::Win32::System::Console::{
-    AttachConsole, FreeConsole, GetStdHandle, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT, KEY_EVENT_RECORD,
-    KEY_EVENT_RECORD_0, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle, WriteConsoleInputW,
+    AttachConsole, CONSOLE_SCREEN_BUFFER_INFO, COORD, FreeConsole, GetConsoleScreenBufferInfo, GetStdHandle,
+    INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT, KEY_EVENT_RECORD, KEY_EVENT_RECORD_0, ReadConsoleOutputCharacterW,
+    STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle, WriteConsoleInputW,
 };
 use windows::Win32::UI::Shell::{
     FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
@@ -31,7 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     SW_RESTORE, SetForegroundWindow, ShowWindow,
 };
-use windows::core::{BOOL, GUID, HSTRING, w};
+use windows::core::{BOOL, GUID, HSTRING, PCWSTR, w};
 
 use crate::claude;
 use crate::tree::Proc;
@@ -315,19 +318,33 @@ fn is_same_process(pid: u32, start: u64) -> Result<bool, String> {
 /// there, 150 ms apart: a session started in a terminal reads them as typed
 /// at its prompt, after any text already there.
 fn type_into(pid: u32, batches: &[Vec<INPUT_RECORD>]) -> Result<(), String> {
-    // a process has one console at a time: one typing at a time, the prompt's or an answer's
+    // SAFETY: the console is attached while it writes
+    in_console(pid, "type into", || unsafe { write_keys(batches) })
+}
+
+/// The lines the console of `pid` shows now, top to bottom, without their
+/// trailing blanks: what a terminal session draws only there, its spinner.
+pub fn screen(pid: u32) -> Result<Vec<String>, String> {
+    // SAFETY: the console is attached while it reads
+    in_console(pid, "read", || unsafe { read_screen() })
+}
+
+/// Runs `f` attached to the console of `pid`, then attached to none; `what`
+/// it does there names its failure.
+fn in_console<T>(pid: u32, what: &str, f: impl FnOnce() -> windows::core::Result<T>) -> Result<T, String> {
+    // a process has one console at a time: one at a time, the sampler's reading, the prompt's or an answer's typing
     static CONSOLE: Mutex<()> = Mutex::new(());
     let _one = CONSOLE.lock().unwrap_or_else(|e| e.into_inner());
     let std = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
-    // SAFETY: plain console calls; the input handle is closed before the console is left
+    // SAFETY: plain console calls
     unsafe {
         let saved = std.map(|k| GetStdHandle(k).unwrap_or_default());
         // a process has one console at a time: leave ours (the release build has none)
         _ = FreeConsole();
         let result = AttachConsole(pid).map_err(|e| format!("cannot reach its terminal: {e}")).and_then(|()| {
-            let typed = write_keys(batches);
+            let done = f();
             _ = FreeConsole();
-            typed.map_err(|e| format!("cannot type into its terminal: {e}"))
+            done.map_err(|e| format!("cannot {what} its terminal: {e}"))
         });
         // AttachConsole pointed the standard handles at the session's console, and
         // FreeConsole closed them without resetting them: the programs Open starts
@@ -339,19 +356,27 @@ fn type_into(pid: u32, batches: &[Vec<INPUT_RECORD>]) -> Result<(), String> {
     }
 }
 
-/// Writes each batch into the attached console's input, 150 ms apart.
-unsafe fn write_keys(batches: &[Vec<INPUT_RECORD>]) -> windows::core::Result<()> {
-    // SAFETY: the caller attached a console; the handle is closed on every path
+/// The attached console's `CONIN$` or `CONOUT$`, for reading and writing.
+unsafe fn open(name: PCWSTR) -> windows::core::Result<HANDLE> {
+    // SAFETY: the caller attached a console and closes the handle
     unsafe {
-        let input = CreateFileW(
-            w!("CONIN$"),
+        CreateFileW(
+            name,
             GENERIC_READ.0 | GENERIC_WRITE.0,
             FILE_SHARE_READ | FILE_SHARE_WRITE,
             None,
             OPEN_EXISTING,
             FILE_FLAGS_AND_ATTRIBUTES(0),
             None,
-        )?;
+        )
+    }
+}
+
+/// Writes each batch into the attached console's input, 150 ms apart.
+unsafe fn write_keys(batches: &[Vec<INPUT_RECORD>]) -> windows::core::Result<()> {
+    // SAFETY: the caller attached a console; the handle is closed on every path
+    unsafe {
+        let input = open(w!("CONIN$"))?;
         let mut n = 0;
         let mut typed = Ok(());
         for (i, batch) in batches.iter().enumerate() {
@@ -365,6 +390,28 @@ unsafe fn write_keys(batches: &[Vec<INPUT_RECORD>]) -> windows::core::Result<()>
         }
         _ = CloseHandle(input);
         typed
+    }
+}
+
+/// The lines of the attached console's window, read one by one: a wide
+/// character shifts no other line.
+unsafe fn read_screen() -> windows::core::Result<Vec<String>> {
+    // SAFETY: the caller attached a console; the handle is closed on every path
+    unsafe {
+        let output = open(w!("CONOUT$"))?;
+        let mut info = CONSOLE_SCREEN_BUFFER_INFO::default();
+        let read = GetConsoleScreenBufferInfo(output, &mut info).map(|()| {
+            let mut line = vec![0; usize::try_from(info.dwSize.X).unwrap_or(0)];
+            (info.srWindow.Top..=info.srWindow.Bottom)
+                .map(|y| {
+                    let mut n = 0;
+                    _ = ReadConsoleOutputCharacterW(output, &mut line, COORD { X: 0, Y: y }, &mut n);
+                    String::from_utf16_lossy(&line[..n as usize]).trim_end().to_owned()
+                })
+                .collect()
+        });
+        _ = CloseHandle(output);
+        read
     }
 }
 
@@ -518,8 +565,8 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "starts a hidden cmd.exe and types into its console: cargo test -- --ignored"]
-    fn type_into_reaches_a_program_reading_its_console() {
+    #[ignore = "starts a hidden cmd.exe, types into its console and reads it: cargo test -- --ignored"]
+    fn type_into_reaches_a_program_reading_its_console_and_screen_reads_it() {
         use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
         use windows::Win32::System::Threading::{
             CREATE_NO_WINDOW as NO_WINDOW, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
@@ -535,7 +582,7 @@ mod tests {
         let std = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
         // SAFETY: a console of its own, with no window, reading from it: no handle inherited.
         // The test's own standard handles are set aside and set back before any assert.
-        let (typed, exited, handles_after) = unsafe {
+        let (typed, verb, exited, handles_after) = unsafe {
             CreateProcessW(
                 None,
                 Some(PWSTR(line.as_mut_ptr())),
@@ -557,7 +604,10 @@ mod tests {
             }
             let line = |text: &str| [keys(text), keys("\r")];
             let typed = type_into(pi.dwProcessId, &line(&format!("echo typed> \"{}\"", out.display())))
-                .and_then(|()| type_into(pi.dwProcessId, &line("exit")));
+                .and_then(|()| type_into(pi.dwProcessId, &line("echo ✽ Caramelizing… (1s)")));
+            std::thread::sleep(Duration::from_millis(300));
+            let verb = screen(pi.dwProcessId).map(|lines| claude::spinner_verb(&lines));
+            let typed = typed.and_then(|()| type_into(pi.dwProcessId, &line("exit")));
             let handles_after = std.map(|k| GetStdHandle(k).unwrap_or_default());
             for (k, h) in std.into_iter().zip(real) {
                 _ = SetStdHandle(k, h);
@@ -567,9 +617,10 @@ mod tests {
             _ = TerminateProcess(pi.hProcess, 1);
             _ = CloseHandle(pi.hProcess);
             _ = CloseHandle(pi.hThread);
-            (typed, exited, handles_after)
+            (typed, verb, exited, handles_after)
         };
         typed.unwrap();
+        assert_eq!(verb.unwrap().as_deref(), Some("Caramelizing"), "the echoed spinner line, read off its console");
         assert!(exited, "cmd read the typed exit");
         assert!(handles_after.iter().all(|h| h.is_invalid()), "the standard handles are back to none");
         assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), "typed");

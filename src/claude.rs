@@ -66,6 +66,9 @@ pub struct Session {
     /// read a session file field instead if one comes.
     pub b_compacting: bool,
     pub ctx: Option<Context>,
+    /// The verb of its spinner, "Caramelizing", read off its terminal while
+    /// busy: no file records it.
+    pub verb: Option<String>,
 }
 
 impl Session {
@@ -107,6 +110,21 @@ impl Session {
             _ => Err("the session is busy: available once it is idle"),
         }
     }
+}
+
+/// The verb of Claude Code's spinner on a terminal's `lines`, as in
+/// `✽ Caramelizing… (1m 57s · ↓ 12.1k tokens)`: the lowest line of a mark,
+/// a space, one capitalized word and an ellipsis ending it or before " (".
+/// A todo in progress takes the verb's place with its own words.
+pub fn spinner_verb(lines: &[String]) -> Option<String> {
+    lines.iter().rev().find_map(|line| {
+        let mut chars = line.trim_start().chars();
+        let mark = chars.next()?;
+        let (word, after) = chars.as_str().strip_prefix(' ')?.split_once('…')?;
+        let b_word =
+            word.starts_with(char::is_uppercase) && word.chars().all(|c| c.is_alphabetic() || matches!(c, '-' | '\''));
+        (!mark.is_alphanumeric() && b_word && (after.is_empty() || after.starts_with(" ("))).then(|| word.to_owned())
+    })
 }
 
 /// A subagent still running inside a session's process.
@@ -240,7 +258,7 @@ impl Claude {
                 let b_compacting = status == "busy"
                     && tail.and_then(|t| t.turn_over_at).is_some_and(|at| since > at)
                     && SystemTime::now().duration_since(since).unwrap_or_default() >= COMPACT_AFTER;
-                let session = Session {
+                let mut session = Session {
                     name: text(&v, "name"),
                     cwd: text(&v, "cwd"),
                     status,
@@ -253,7 +271,11 @@ impl Claude {
                     b_compacting,
                     ctx,
                     id,
+                    verb: None,
                 };
+                if session.status == "busy" && !session.b_compacting && session.has_prompt().is_ok() {
+                    session.verb = crate::act::screen(pid).ok().and_then(|lines| spinner_verb(&lines));
+                }
                 (pid, session)
             })
             .collect()
@@ -605,6 +627,21 @@ mod tests {
     }
 
     #[test]
+    fn the_spinner_verb_is_its_lowest_line_of_a_mark_and_one_word() {
+        let verb = |screen: &str| spinner_verb(&screen.lines().map(String::from).collect::<Vec<_>>());
+        // as read off a session's console, under a command cut short and above a tip
+        let screen =
+            "     public static class Con {…\n\n✽ Caramelizing… (1m 57s · ↓ 12.1k tokens)\n  ⎿ \u{a0}Tip: Use /btw…";
+        assert_eq!(verb(screen).as_deref(), Some("Caramelizing"));
+        assert_eq!(verb("· Beboppin'…\n✻ Flambéing…").as_deref(), Some("Flambéing"));
+        assert_eq!(verb("✢ Dilly-dallying… (3s)").as_deref(), Some("Dilly-dallying"));
+        // a todo in progress, a subagent still running, typed text, an idle screen
+        for screen in ["✶ Running tests… (2s)", "  ⎿  Running…", "❯ Wait… what", "❯ ", ""] {
+            assert_eq!(verb(screen), None, "{screen}");
+        }
+    }
+
+    #[test]
     fn a_transcript_timestamp_reads_as_utc() {
         assert_eq!(parse_utc("1970-01-01T00:00:00.000Z"), Some(UNIX_EPOCH));
         let ms = |s: u64, ms: u64| Some(UNIX_EPOCH + Duration::from_millis(s * 1000 + ms));
@@ -629,6 +666,7 @@ mod tests {
             since: SystemTime::UNIX_EPOCH,
             b_compacting,
             ctx: None,
+            verb: None,
         };
         assert_eq!(session("cli", "interactive", "idle", false).takes_typing(), Ok(()));
         assert_eq!(session("cli", "", "idle", false).takes_typing(), Ok(()));
