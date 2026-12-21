@@ -6,19 +6,19 @@
 <path d="M470 420 L540 380 L520 430 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
 <path d="M330 440 C380 420 440 430 460 476 C410 480 356 476 330 440 Z" fill="#e3e6ea" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
 <path d="M360 450 q30 4 60 18 M370 462 q30 4 60 12" stroke="#c9ced2" stroke-width="3" fill="none"/>
-<path d="M296 440 C270 380 250 330 244 270" stroke="#1a1a1a" stroke-width="52" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M296 440 C270 380 250 330 244 270" stroke="#ffffff" stroke-width="44" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<g><animateTransform attributeName="transform" type="rotate" values="0 296 440;-4 296 440;0 296 440" dur="0.6s" repeatCount="indefinite"/><path d="M296 440 C270 380 250 330 244 270" stroke="#1a1a1a" stroke-width="52" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M296 440 C270 380 250 330 244 270" stroke="#ffffff" stroke-width="44" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <ellipse cx="238" cy="236" rx="40" ry="36" fill="#ffffff" stroke="#1a1a1a" stroke-width="6"/>
 <path d="M220 230 L140 200 L210 254 Z" fill="#e07a3f" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
-<path d="M210 254 L150 280 L222 266 Z" fill="#c9622f" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<g><animateTransform attributeName="transform" type="rotate" values="0 210 254;12 210 254;0 210 254" dur="0.6s" repeatCount="indefinite"/><path d="M210 254 L150 280 L222 266 Z" fill="#c9622f" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/></g>
 <path d="M170 222 l30 16 l-26 16" fill="#a83a50"/>
 <circle cx="246" cy="224" r="10" fill="#1a1a1a"/>
 <circle cx="242" cy="220" r="3.5" fill="#ffffff"/>
-<path d="M228 204 L262 212" stroke="#1a1a1a" stroke-width="5" stroke-linecap="round"/>
-<g fill="none" stroke="#1a1a1a" stroke-width="5" stroke-linecap="round">
+<path d="M228 204 L262 212" stroke="#1a1a1a" stroke-width="5" stroke-linecap="round"/></g>
+<g transform="translate(150 235)"><g><animateTransform attributeName="transform" type="scale" values="0.9 0.9;1.1 1.1;0.9 0.9" dur="0.6s" repeatCount="indefinite"/><g transform="translate(-150 -235)"><g fill="none" stroke="#1a1a1a" stroke-width="5" stroke-linecap="round">
 <path d="M120 200 a40 40 0 0 0 0 70"/>
 <path d="M96 180 a64 64 0 0 0 0 110"/>
 <path d="M72 160 a90 90 0 0 0 0 150"/>
-</g>
+</g></g></g></g>
 <path d="M140 100 l14 22 l20 -26 l6 30 l28 -8 l-16 24" stroke="#d94f4f" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M330 140 Q331.4 148.6 340 150 Q331.4 151.4 330 160 Q328.6 151.4 320 150 Q328.6 148.6 330 140 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M520 292 Q521.12 298.88 528 300 Q521.12 301.12 520 308 Q518.88 301.12 512 300 Q518.88 298.88 520 292 Z" fill="#e07a3f" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
