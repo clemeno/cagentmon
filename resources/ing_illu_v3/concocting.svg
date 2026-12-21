@@ -15,13 +15,13 @@
 <path d="M392 410 C410 470 400 510 360 530 C410 520 436 480 432 410 Z" fill="#444444"/>
 <ellipse cx="300" cy="400" rx="150" ry="24" fill="#5aa45a" stroke="#1a1a1a" stroke-width="6"/>
 <path d="M200 398 q10 -18 24 -6 M330 396 q12 -16 26 -4 M270 404 q10 -14 22 -2" stroke="#8cc88c" stroke-width="4" fill="none" stroke-linecap="round"/>
-<circle cx="230" cy="370" r="12" fill="#8cc88c" stroke="#1a1a1a" stroke-width="3"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 4;0 -10;0 4" dur="1.2s" repeatCount="indefinite"/><circle cx="230" cy="370" r="12" fill="#8cc88c" stroke="#1a1a1a" stroke-width="3"/>
 <circle cx="360" cy="360" r="16" fill="#8cc88c" stroke="#1a1a1a" stroke-width="3"/>
-<circle cx="300" cy="330" r="10" fill="#8cc88c" stroke="#1a1a1a" stroke-width="3"/>
-<path d="M380 300 L330 390" stroke="#1a1a1a" stroke-width="14" stroke-linecap="round"/>
+<circle cx="300" cy="330" r="10" fill="#8cc88c" stroke="#1a1a1a" stroke-width="3"/></g>
+<g><animateTransform attributeName="transform" type="rotate" values="-6 386 410;6 386 410;-6 386 410" dur="1.2s" repeatCount="indefinite"/><path d="M380 300 L330 390" stroke="#1a1a1a" stroke-width="14" stroke-linecap="round"/>
 <path d="M380 300 L330 390" stroke="#a86f2f" stroke-width="8" stroke-linecap="round"/>
 <path d="M386 410 C420 380 420 330 392 300" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M386 410 C420 380 420 330 392 300" stroke="#2b2b2b" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<g transform="translate(384 296) rotate(20) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
+<g transform="translate(384 296) rotate(20) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g></g>
 <path d="M150 250 q20 -20 40 -8 q-10 22 -40 8 z" fill="#d94f6b" stroke="#1a1a1a" stroke-width="3.5"/>
 <path d="M156 254 v20 h22 v-22" fill="#f2ede0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
 <circle cx="160" cy="246" r="3" fill="#ffffff"/>

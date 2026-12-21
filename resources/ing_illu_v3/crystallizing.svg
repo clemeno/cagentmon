@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
 <rect width="600" height="600" fill="#ffffff"/>
 <ellipse cx="450" cy="528" rx="150" ry="14" fill="#ece6d8"/>
-<path d="M420 480 L410 260 L450 196 L490 260 L480 480 Z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<g transform="translate(450 480)"><g><animateTransform attributeName="transform" type="scale" values="1 0.95;1 1.03;1 0.95" dur="1.5s" repeatCount="indefinite"/><g transform="translate(-450 -480)"><path d="M420 480 L410 260 L450 196 L490 260 L480 480 Z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
 <path d="M450 196 L490 260 L480 480 L450 480 Z" fill="#5f93b3"/>
 <path d="M450 196 L450 480 M420 260 L450 280 L490 260" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M426 300 L430 420" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+<path d="M426 300 L430 420" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/></g></g></g>
 <path d="M376 490 L350 350 L374 306 L404 340 L414 490 Z" fill="#7a5fd3" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
 <path d="M374 306 L404 340 L414 490 L384 490 Z" fill="#5f47b0"/>
 <path d="M500 490 L514 336 L544 304 L566 344 L540 490 Z" fill="#7a5fd3" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
@@ -20,9 +20,9 @@
 <g transform="translate(340 366) rotate(90) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
 <path d="M356 366 l22 -10 M354 352 l18 -22 M358 380 l20 8" stroke="#7fb3d3" stroke-width="4" stroke-linecap="round"/>
 <g fill="none" stroke="#7fb3d3" stroke-width="3.5" stroke-linecap="round">
-<path d="M380 150 v36 M364 159 l32 18 M364 177 l32 -18"/>
-<path d="M540 180 v28 M528 187 l24 14 M528 201 l24 -14"/>
-<path d="M300 230 v24 M290 236 l20 12 M290 248 l20 -12"/>
+<g><animateTransform attributeName="transform" type="rotate" values="0 380 168;60 380 168" dur="1.5s" repeatCount="indefinite"/><path d="M380 150 v36 M364 159 l32 18 M364 177 l32 -18"/></g>
+<g><animateTransform attributeName="transform" type="rotate" values="0 540 194;60 540 194" dur="1.5s" repeatCount="indefinite"/><path d="M540 180 v28 M528 187 l24 14 M528 201 l24 -14"/></g>
+<g><animateTransform attributeName="transform" type="rotate" values="0 300 242;60 300 242" dur="1.5s" repeatCount="indefinite"/><path d="M300 230 v24 M290 236 l20 12 M290 248 l20 -12"/></g>
 </g>
 <path d="M470 128 Q471.68 138.32 482 140 Q471.68 141.68 470 152 Q468.32 141.68 458 140 Q468.32 138.32 470 128 Z" fill="#cfe8f5" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M330 462 Q331.12 468.88 338 470 Q331.12 471.12 330 478 Q328.88 471.12 322 470 Q328.88 468.88 330 462 Z" fill="#7a5fd3" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>

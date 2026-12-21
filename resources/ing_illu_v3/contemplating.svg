@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
 <rect width="600" height="600" fill="#ffffff"/>
-<path d="M150 66 A62 62 0 1 0 196 168 A50 50 0 1 1 150 66 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<g><animateTransform attributeName="transform" type="rotate" values="-4 150 120;4 150 120;-4 150 120" dur="3s" repeatCount="indefinite"/><path d="M150 66 A62 62 0 1 0 196 168 A50 50 0 1 1 150 66 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/></g>
 <path d="M230 60 Q231.4 68.6 240 70 Q231.4 71.4 230 80 Q228.6 71.4 220 70 Q228.6 68.6 230 60 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M70 192 Q71.12 198.88 78 200 Q71.12 201.12 70 208 Q68.88 201.12 62 200 Q68.88 198.88 70 192 Z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M480 78 Q481.68 88.32 492 90 Q481.68 91.68 480 102 Q478.32 91.68 468 90 Q478.32 88.32 480 78 Z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
@@ -12,7 +12,7 @@
 <path d="M214 420 C224 476 300 476 372 444" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M214 420 C224 476 300 476 372 444" stroke="#4f9dd3" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M392 446 C412 390 372 344 338 330" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M392 446 C412 390 372 344 338 330" stroke="#4f9dd3" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <g transform="translate(330 322) rotate(-20) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
-<circle cx="232" cy="200" r="5" fill="#9aa0a6"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;-4 -6;0 0" dur="3s" repeatCount="indefinite"/><circle cx="232" cy="200" r="5" fill="#9aa0a6"/>
 <circle cx="214" cy="176" r="7" fill="#9aa0a6"/>
-<circle cx="190" cy="148" r="9" fill="#9aa0a6"/>
+<circle cx="190" cy="148" r="9" fill="#9aa0a6"/></g>
 </svg>
