@@ -13,19 +13,19 @@
 <path d="M60 230 L170 200 L210 220 L230 300 L140 320 L70 300 Z M400 220 L520 240 L540 320 L430 330 L390 300 Z" fill="#9aa0a6" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
 <path d="M150 210 q-6 -40 -40 -50 q-4 30 14 44 M480 236 q6 -44 40 -56 q4 30 -14 48" fill="#5aa45a" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
 <path d="M250 200 Q246 250 254 300 L330 296 Q336 250 332 206 Z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
-<path d="M268 210 v80 M290 206 v88 M312 208 v84" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 -6;0 6" dur="0.6s" repeatCount="indefinite"/><path d="M268 210 v80 M290 206 v88 M312 208 v84" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/></g>
 <path d="M238 296 Q232 380 244 470 L350 470 Q360 380 342 290 Z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
-<path d="M258 304 v150 M282 300 v164 M306 300 v160 M328 302 v150" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
-<path d="M234 300 q-14 -12 0 -20 q10 -12 24 -4 q12 -10 26 0 q14 -10 28 0 q14 -8 26 4 q14 6 2 20 z" fill="#ffffff" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
-<path d="M222 476 q-16 -14 0 -24 q10 -14 28 -6 q14 -12 30 0 q16 -12 32 0 q18 -8 28 6 q16 8 0 24 z" fill="#ffffff" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
-<circle cx="214" cy="440" r="6" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 -6;0 6" dur="0.6s" repeatCount="indefinite"/><path d="M258 304 v150 M282 300 v164 M306 300 v160 M328 302 v150" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/></g>
+<g transform="translate(290 290)"><g><animateTransform attributeName="transform" type="scale" values="1 1;1.08 1.15;1 1" dur="0.6s" repeatCount="indefinite"/><g transform="translate(-290 -290)"><path d="M234 300 q-14 -12 0 -20 q10 -12 24 -4 q12 -10 26 0 q14 -10 28 0 q14 -8 26 4 q14 6 2 20 z" fill="#ffffff" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/></g></g></g>
+<g transform="translate(300 468)"><g><animateTransform attributeName="transform" type="scale" values="1 1;1.08 1.15;1 1" dur="0.6s" repeatCount="indefinite"/><g transform="translate(-300 -468)"><path d="M222 476 q-16 -14 0 -24 q10 -14 28 -6 q14 -12 30 0 q16 -12 32 0 q18 -8 28 6 q16 8 0 24 z" fill="#ffffff" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/></g></g></g>
+<g><animateTransform attributeName="transform" type="translate" values="0 4;0 -8;0 4" dur="0.6s" repeatCount="indefinite"/><circle cx="214" cy="440" r="6" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5"/>
 <circle cx="380" cy="436" r="7" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5"/>
 <circle cx="200" cy="414" r="4" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5"/>
-<circle cx="392" cy="410" r="4" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="392" cy="410" r="4" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5"/></g>
 <path d="M290 120 q-10 30 0 80" stroke="#7fb3d3" stroke-width="0"/>
 <path d="M270 120 q2 40 -2 80 M296 116 v84 M318 120 q-2 40 2 80" stroke="#7fb3d3" stroke-width="0"/>
 <path d="M262 110 Q258 160 262 206 L322 204 Q326 160 320 114 Z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
-<path d="M280 120 v80 M302 118 v82" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 -6;0 6" dur="0.6s" repeatCount="indefinite"/><path d="M280 120 v80 M302 118 v82" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/></g>
 <path d="M430 170 Q431.4 178.6 440 180 Q431.4 181.4 430 190 Q428.6 181.4 420 180 Q428.6 178.6 430 170 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M160 371 Q161.26 378.74 169 380 Q161.26 381.26 160 389 Q158.74 381.26 151 380 Q158.74 378.74 160 371 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 </svg>

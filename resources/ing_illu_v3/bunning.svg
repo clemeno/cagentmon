@@ -10,12 +10,12 @@
 <ellipse cx="300" cy="450" rx="130" ry="20" fill="#f2ede0" stroke="#1a1a1a" stroke-width="5"/>
 <path d="M200 446 q0 -34 38 -34 q38 0 38 34 z M262 452 q0 -38 40 -38 q40 0 40 38 z M326 446 q0 -34 38 -34 q38 0 38 34 z" fill="#ffffff" stroke="#1a1a1a" stroke-width="4.5" stroke-linejoin="round"/>
 <path d="M228 420 q10 6 20 0 M292 420 q10 6 20 0 M354 420 q10 6 20 0" stroke="#c9ced2" stroke-width="3" fill="none" stroke-linecap="round"/>
-<path d="M232 396 q-14 -20 0 -40 q14 -20 0 -40 M300 392 q-14 -20 0 -40 q14 -20 0 -40" stroke="#c9ced2" stroke-width="6" fill="none" stroke-linecap="round"/>
-<g transform="rotate(-28 470 330)">
+<g><animateTransform attributeName="transform" type="translate" values="0 6;0 -8;0 6" dur="1.2s" repeatCount="indefinite"/><path d="M232 396 q-14 -20 0 -40 q14 -20 0 -40 M300 392 q-14 -20 0 -40 q14 -20 0 -40" stroke="#c9ced2" stroke-width="6" fill="none" stroke-linecap="round"/></g>
+<g><animateTransform attributeName="transform" type="rotate" values="0 436 344;-8 436 344;0 436 344" dur="1.2s" repeatCount="indefinite"/><g transform="rotate(-28 470 330)">
 <path d="M380 344 q90 -50 180 0 v14 h-180 z" fill="#e0b070" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
 <path d="M404 332 q66 -30 132 0" stroke="#c98a3f" stroke-width="4" fill="none"/>
 <rect x="456" y="304" width="28" height="12" rx="5" fill="#c98a3f" stroke="#1a1a1a" stroke-width="3"/>
-</g>
+</g></g>
 <path d="M372 396 C410 400 430 380 436 352" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M372 396 C410 400 430 380 436 352" stroke="#d94f4f" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <g transform="translate(436 344) rotate(10) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
 <path d="M228 396 C190 410 172 440 170 470" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M228 396 C190 410 172 440 170 470" stroke="#d94f4f" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>

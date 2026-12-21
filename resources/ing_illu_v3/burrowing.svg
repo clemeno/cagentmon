@@ -14,16 +14,16 @@
 <path d="M380 300 q16 -10 30 0 q14 10 30 0" stroke="#1a1a1a" stroke-width="12" fill="none" stroke-linecap="round"/>
 <path d="M380 300 q16 -10 30 0 q14 10 30 0" stroke="#f08a9a" stroke-width="7" fill="none" stroke-linecap="round"/>
 <circle cx="440" cy="300" r="2" fill="#1a1a1a"/>
-<ellipse cx="400" cy="440" rx="66" ry="40" fill="#555b60" stroke="#1a1a1a" stroke-width="6"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;8 -3;0 0" dur="0.8s" repeatCount="indefinite"/><ellipse cx="400" cy="440" rx="66" ry="40" fill="#555b60" stroke="#1a1a1a" stroke-width="6"/>
 <path d="M360 470 q40 12 80 -4 q-20 10 -50 10 z" fill="#3d4246"/>
 <ellipse cx="452" cy="446" rx="30" ry="26" fill="#555b60" stroke="#1a1a1a" stroke-width="6"/>
 <ellipse cx="484" cy="452" rx="12" ry="9" fill="#f08a9a" stroke="#1a1a1a" stroke-width="3.5"/>
 <path d="M460 438 q4 -4 8 0" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/>
 <path d="M488 438 l20 -6 M490 448 l22 0" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
 <path d="M472 474 q14 12 30 6 q-4 -16 -22 -16 z M430 478 q4 16 22 18 q2 -16 -12 -22 z" fill="#f08a9a" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
-<path d="M502 480 l8 4 M500 488 l8 6 M452 494 l2 8 M444 494 l-2 8" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
-<circle cx="520" cy="440" r="6" fill="#a86f2f" stroke="#1a1a1a" stroke-width="2.5"/>
+<path d="M502 480 l8 4 M500 488 l8 6 M452 494 l2 8 M444 494 l-2 8" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/></g>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;10 -12;0 0" dur="0.8s" repeatCount="indefinite"/><circle cx="520" cy="440" r="6" fill="#a86f2f" stroke="#1a1a1a" stroke-width="2.5"/>
 <circle cx="532" cy="470" r="5" fill="#a86f2f" stroke="#1a1a1a" stroke-width="2.5"/>
 <circle cx="514" cy="410" r="4" fill="#a86f2f" stroke="#1a1a1a" stroke-width="2.5"/>
-<path d="M512 424 l14 -6 M522 456 l14 2" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/>
+<path d="M512 424 l14 -6 M522 456 l14 2" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"/></g>
 </svg>
