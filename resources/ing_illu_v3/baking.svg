@@ -24,6 +24,7 @@
 <path d="M360 548 q0 -12 14 -12 h22 q10 0 12 12 v6 h-48 z M414 548 q0 -12 14 -12 h22 q10 0 12 12 v6 h-48 z" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/>
 <path d="M372 456 L368 540 L400 540 L404 456 Z M418 456 L422 540 L454 540 L450 456 Z" fill="#6f757a" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
 <path d="M438 460 L448 460 L452 538 L440 538 Z" fill="#555b60"/>
+<g transform="translate(410 155.5) scale(1.1)"><path d="M-11 38 L-11 100 L11 100 L11 38 Z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5"/><path d="M-11 40 L11 40 L11 52 Q0 58 -11 52 Z" fill="#e8a87c"/></g>
 <path d="M372 228 C360 238 354 272 352 330 L348 400 L472 400 L468 330 C466 272 460 238 448 228 L430 220 L390 220 Z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
 <path d="M448 236 C458 270 462 330 466 396 L448 396 C446 330 444 270 436 232 Z" fill="#5f93b3"/>
 <path d="M384 264 L436 264 L440 332 L380 332 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
@@ -52,10 +53,9 @@
 <path d="M276 246 q-10 -14 0 -28 q10 -14 0 -28 M310 236 q-10 -14 0 -28 q10 -14 0 -28 M346 244 q-10 -14 0 -28 q10 -14 0 -28" stroke="#c9ced2" stroke-width="4" fill="none" stroke-linecap="round"/>
 <path d="M240 214 q2 14 16 16 q-14 2 -16 16 q-2 -14 -16 -16 q14 -2 16 -16 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M330 176 q2 10 12 12 q-10 2 -12 12 q-2 -10 -12 -12 q10 -2 12 -12 z" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
-<g transform="translate(410 150) scale(1.1)">
+<g transform="translate(410 155.5) scale(1.1)">
 <path d="M40 -40 C76 -52 92 -20 82 22 C76 8 66 -2 50 -8 Z" fill="#4a3b32" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
-<path d="M-11 38 L-11 66 L11 66 L11 38 Z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5"/>
-<path d="M-11 40 L11 40 L11 52 Q0 58 -11 52 Z" fill="#e8a87c"/>
+
 <path d="M-38 -18 C-38 18 -18 44 0 50 C18 44 38 18 38 -18 C38 -52 -38 -52 -38 -18 Z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
 <path d="M-36 -12 C-20 -2 20 -2 36 -12 L36 -4 C20 6 -20 6 -36 -4 Z" fill="#e8a87c"/>
 <path d="M-29 6 q12 -9 24 -1 q1 13 -11 15 q-12 -1 -13 -14 z" fill="#ffffff"/>
