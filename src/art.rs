@@ -12,7 +12,7 @@ use resvg::{tiny_skia, usvg};
 /// Each spinner verb's illustration under its file stem (build.rs).
 static ILLUSTRATIONS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/illustrations.rs"));
 /// Frames drawn per second of an animation.
-const FPS: f32 = 20.0;
+pub const FPS: f32 = 30.0;
 /// How an animated part starts: its `<g>`, then the animation saying how it moves.
 const ANIM: &str = r#"<g><animateTransform attributeName="transform" type=""#;
 /// Sets of frames kept, one set per illustration and size shown.

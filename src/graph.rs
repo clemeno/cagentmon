@@ -766,7 +766,7 @@ fn sharp_text(
 /// `color`, fading in and out once per `BREATH` seconds; it repaints while
 /// a box breathes.
 fn breathing(ui: &Ui, color: Color32) -> Color32 {
-    ui.ctx().request_repaint_after(Duration::from_millis(50));
+    ui.ctx().request_repaint_after(Duration::from_secs_f32(1.0 / art::FPS));
     let phase = (ui.input(|i| i.time) % BREATH / BREATH) as f32 * TAU;
     color.gamma_multiply(0.6 + 0.4 * phase.sin())
 }
