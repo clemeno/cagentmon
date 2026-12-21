@@ -15,7 +15,7 @@
 <circle cx="108" cy="358" r="6" fill="#ffffff" stroke="#1a1a1a" stroke-width="2"/>
 <circle cx="150" cy="362" r="5" fill="#ffffff" stroke="#1a1a1a" stroke-width="2"/>
 <circle cx="176" cy="356" r="4" fill="#ffffff" stroke="#1a1a1a" stroke-width="2"/>
-<path d="M96 330 q-10 -16 0 -32 q10 -16 0 -32 M136 324 q-10 -16 0 -32 q10 -16 0 -32 M178 330 q-10 -16 0 -32 q10 -16 0 -32" stroke="#c9ced2" stroke-width="5" fill="none" stroke-linecap="round"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 3;0 -6;0 3" dur="1.2s" repeatCount="indefinite"/><path d="M96 330 q-10 -16 0 -32 q10 -16 0 -32 M136 324 q-10 -16 0 -32 q10 -16 0 -32 M178 330 q-10 -16 0 -32 q10 -16 0 -32" stroke="#c9ced2" stroke-width="5" fill="none" stroke-linecap="round"/></g>
 <path d="M380 470 q0 -50 80 -50 q80 0 80 50 z" fill="#cfe8f5" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
 <ellipse cx="460" cy="422" rx="78" ry="12" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="4"/>
 <rect x="408" y="408" width="20" height="18" rx="3" fill="#ffffff" stroke="#1a1a1a" stroke-width="3" transform="rotate(-12 418 417)"/>
@@ -24,14 +24,14 @@
 <path d="M436 420 q14 -12 30 -2 M466 426 q12 -10 26 0" stroke="#5aa45a" stroke-width="4" fill="none" stroke-linecap="round"/>
 <path d="M200 300 Q300 200 410 320" stroke="#9aa0a6" stroke-width="3" fill="none" stroke-dasharray="3 10" stroke-linecap="round"/>
 <path d="M214 400 C200 450 220 480 260 470" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M214 400 C200 450 220 480 260 470" stroke="#ffffff" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M386 400 C400 440 376 470 340 456" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M386 400 C400 440 376 470 340 456" stroke="#ffffff" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;-6 8;0 0" dur="1.2s" repeatCount="indefinite"/><path d="M386 400 C400 440 376 470 340 456" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M386 400 C400 440 376 470 340 456" stroke="#ffffff" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
 <g transform="translate(262 466) rotate(-60) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
-<path d="M340 440 L392 370 M352 446 L404 378" stroke="#1a1a1a" stroke-width="9" stroke-linecap="round"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;-6 8;0 0" dur="1.2s" repeatCount="indefinite"/><path d="M340 440 L392 370 M352 446 L404 378" stroke="#1a1a1a" stroke-width="9" stroke-linecap="round"/>
 <path d="M340 440 L392 370 M352 446 L404 378" stroke="#c9ced2" stroke-width="4" stroke-linecap="round"/>
 <g transform="translate(342 452) rotate(40) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
 <circle cx="404" cy="356" r="12" fill="#5aa45a" stroke="#1a1a1a" stroke-width="3.5"/>
 <circle cx="416" cy="346" r="10" fill="#5aa45a" stroke="#1a1a1a" stroke-width="3.5"/>
 <circle cx="392" cy="346" r="9" fill="#5aa45a" stroke="#1a1a1a" stroke-width="3.5"/>
 <path d="M398 360 l-2 14 M406 362 l2 12" stroke="#3d7a3d" stroke-width="5" stroke-linecap="round"/>
-<path d="M398 384 q-4 8 0 12 q4 -4 0 -12 z M414 380 q-4 8 0 12 q4 -4 0 -12 z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="2"/>
+<path d="M398 384 q-4 8 0 12 q4 -4 0 -12 z M414 380 q-4 8 0 12 q4 -4 0 -12 z" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="2"/></g>
 </svg>

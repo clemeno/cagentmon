@@ -18,10 +18,10 @@
 <path d="M392 290 Q393.4 298.6 402 300 Q393.4 301.4 392 310 Q390.6 301.4 382 300 Q390.6 298.6 392 290 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M362 344 Q363.12 350.88 370 352 Q363.12 353.12 362 360 Q360.88 353.12 354 352 Q360.88 350.88 362 344 Z" fill="#7a5fd3" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <g transform="rotate(-18 466 176)">
-<path d="M466 176 q-40 -50 -68 -24 q-6 34 68 24 z M466 176 q40 -50 68 -24 q6 34 -68 24 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<g transform="translate(466 176)"><g><animateTransform attributeName="transform" type="scale" values="1 1;0.35 1;1 1" dur="0.6s" repeatCount="indefinite"/><g transform="translate(-466 -176)"><path d="M466 176 q-40 -50 -68 -24 q-6 34 68 24 z M466 176 q40 -50 68 -24 q6 34 -68 24 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
 <path d="M466 176 q-34 34 -50 22 q0 -20 50 -22 z M466 176 q34 34 50 22 q0 -20 -50 -22 z" fill="#e07a3f" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
 <circle cx="426" cy="156" r="7" fill="#ffffff" stroke="#1a1a1a" stroke-width="2"/>
-<circle cx="506" cy="156" r="7" fill="#ffffff" stroke="#1a1a1a" stroke-width="2"/>
+<circle cx="506" cy="156" r="7" fill="#ffffff" stroke="#1a1a1a" stroke-width="2"/></g></g></g>
 <ellipse cx="466" cy="178" rx="6" ry="20" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="3"/>
 <path d="M462 160 q-8 -20 -20 -24 M470 160 q8 -20 20 -24" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/>
 </g>

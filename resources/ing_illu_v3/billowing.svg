@@ -3,12 +3,12 @@
 <path d="M60 112 Q300 150 540 112" stroke="#1a1a1a" stroke-width="3" fill="none"/>
 <path d="M54 96 V560 M546 96 V560" stroke="#1a1a1a" stroke-width="14" stroke-linecap="round"/>
 <path d="M54 96 V560 M546 96 V560" stroke="#8a5a2f" stroke-width="8" stroke-linecap="round"/>
-<path d="M210 126 Q330 140 440 124 C500 180 540 270 512 352 Q470 326 432 354 Q384 324 344 362 Q300 326 262 350 C268 280 240 200 210 126 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<g transform="translate(210 126)"><g><animateTransform attributeName="transform" type="scale" values="1 1;1.1 1;1 1" dur="1.6s" repeatCount="indefinite"/><g transform="translate(-210 -126)"><path d="M210 126 Q330 140 440 124 C500 180 540 270 512 352 Q470 326 432 354 Q384 324 344 362 Q300 326 262 350 C268 280 240 200 210 126 Z" fill="#ffffff" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
 <path d="M330 140 C380 200 420 270 432 350 Q450 290 412 200 C400 170 380 150 330 140 Z M262 140 C290 200 300 280 300 340 Q310 280 300 210 C292 180 280 160 262 140 Z" fill="#e3e6ea"/>
 <path d="M440 130 C470 190 492 260 488 330" stroke="#c9ced2" stroke-width="4" fill="none" stroke-linecap="round"/>
 <rect x="204" y="114" width="12" height="24" rx="2" fill="#c98a3f" stroke="#1a1a1a" stroke-width="3"/>
-<rect x="434" y="112" width="12" height="24" rx="2" fill="#c98a3f" stroke="#1a1a1a" stroke-width="3"/>
-<path d="M80 200 q40 -10 80 0 M70 240 q50 -12 100 0 M96 280 q30 -6 60 0" stroke="#7fb3d3" stroke-width="4" fill="none" stroke-linecap="round"/>
+<rect x="434" y="112" width="12" height="24" rx="2" fill="#c98a3f" stroke="#1a1a1a" stroke-width="3"/></g></g></g>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;12 0;0 0" dur="1.6s" repeatCount="indefinite"/><path d="M80 200 q40 -10 80 0 M70 240 q50 -12 100 0 M96 280 q30 -6 60 0" stroke="#7fb3d3" stroke-width="4" fill="none" stroke-linecap="round"/></g>
 <ellipse cx="160" cy="552" rx="90" ry="12" fill="#ece6d8"/>
 <path d="M70 500 h100 l-10 50 h-80 z" fill="#c98a3f" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
 <path d="M78 516 h86 M82 532 h78" stroke="#8a5a2f" stroke-width="3"/>
