@@ -18,12 +18,12 @@
 <path d="M262 494 l4 -8 M276 496 l4 -8" stroke="#1a1a1a" stroke-width="2.5" stroke-linecap="round"/>
 <path d="M386 420 C420 380 430 330 424 300" stroke="#1a1a1a" stroke-width="38" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M386 420 C420 380 430 330 424 300" stroke="#7fb3d3" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <g transform="translate(424 288) rotate(0) scale(1.2)"><path d="M-10 -4 q0 -11 10 -11 q10 0 10 11 v6 q0 11 -10 11 q-10 0 -10 -11 z" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/><path d="M-10 -1 q-9 -1 -9 6 q1 6 9 4" fill="#f7c8a0" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/><path d="M-3 -14 v7 M3 -14 v7" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round"/></g>
-<path d="M430 300 L452 420" stroke="#1a1a1a" stroke-width="2.5"/>
-<circle cx="454" cy="440" r="24" fill="#d94f4f" stroke="#1a1a1a" stroke-width="5"/>
-<circle cx="454" cy="440" r="10" fill="#b23a3a" stroke="#1a1a1a" stroke-width="3"/>
+<g transform="translate(430 300)"><g><animateTransform attributeName="transform" type="scale" values="1 1;0.67 0.67;1 1" dur="0.8s" repeatCount="indefinite"/><g transform="translate(-430 -300)"><path d="M430 300 L452 420" stroke="#1a1a1a" stroke-width="2.5"/></g></g></g>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;-4 -40;0 0" dur="0.8s" repeatCount="indefinite"/><circle cx="454" cy="440" r="24" fill="#d94f4f" stroke="#1a1a1a" stroke-width="5"/>
+<circle cx="454" cy="440" r="10" fill="#b23a3a" stroke="#1a1a1a" stroke-width="3"/></g>
 <path d="M486 420 q10 20 0 40 M498 410 q14 30 0 60" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/>
-<path d="M500 500 q0 -24 22 -24 q12 0 12 12 l14 -4 l-6 12 q14 20 -16 26 q-26 2 -26 -22 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
-<circle cx="526" cy="486" r="2.5" fill="#1a1a1a"/>
+<g><animateTransform attributeName="transform" type="rotate" values="-6 524 490;6 524 490;-6 524 490" dur="0.8s" repeatCount="indefinite"/><path d="M500 500 q0 -24 22 -24 q12 0 12 12 l14 -4 l-6 12 q14 20 -16 26 q-26 2 -26 -22 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="526" cy="486" r="2.5" fill="#1a1a1a"/></g>
 <path d="M190 120 q12 -10 24 0 M222 92 q12 -10 24 0" stroke="#9aa0a6" stroke-width="4" fill="none" stroke-linecap="round"/>
 <circle cx="370" cy="110" r="22" fill="#ffffff" stroke="#1a1a1a" stroke-width="4"/>
 <path d="M370 110 V96 M370 110 L380 116" stroke="#1a1a1a" stroke-width="3.5" stroke-linecap="round"/>
