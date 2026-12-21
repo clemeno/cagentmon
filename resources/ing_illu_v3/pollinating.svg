@@ -16,8 +16,8 @@
 <g fill="#6b4226"><circle cx="436" cy="466" r="4"/><circle cx="458" cy="470" r="4"/><circle cx="444" cy="490" r="4"/><circle cx="466" cy="492" r="4"/></g>
 <path d="M170 380 C200 300 240 280 260 270 M360 280 C400 300 430 360 440 420" stroke="#f2b134" stroke-width="4" fill="none" stroke-dasharray="3 10" stroke-linecap="round"/>
 <g transform="translate(310 240) rotate(-8)">
-<ellipse cx="-14" cy="-44" rx="30" ry="22" fill="#cfe8f5" stroke="#1a1a1a" stroke-width="4" transform="rotate(-20 -14 -44)"/>
-<ellipse cx="22" cy="-44" rx="30" ry="22" fill="#ffffff" stroke="#1a1a1a" stroke-width="4" transform="rotate(20 22 -44)"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;0 -8;0 0" dur="1s" repeatCount="indefinite"/><g transform="translate(4 -26)"><g><animateTransform attributeName="transform" type="scale" values="1 1;1 0.4;1 1" dur="1s" repeatCount="indefinite"/><g transform="translate(-4 26)"><ellipse cx="-14" cy="-44" rx="30" ry="22" fill="#cfe8f5" stroke="#1a1a1a" stroke-width="4" transform="rotate(-20 -14 -44)"/>
+<ellipse cx="22" cy="-44" rx="30" ry="22" fill="#ffffff" stroke="#1a1a1a" stroke-width="4" transform="rotate(20 22 -44)"/></g></g></g>
 <ellipse cx="10" cy="0" rx="56" ry="38" fill="#f2b134" stroke="#1a1a1a" stroke-width="5"/>
 <path d="M0 -36 C-8 -10 -8 14 0 36 M26 -34 C18 -10 18 14 26 34" stroke="#2b2b2b" stroke-width="12" fill="none"/>
 <path d="M64 0 l16 4 l-16 6" fill="#2b2b2b" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/>
@@ -29,9 +29,9 @@
 <path d="M-54 8 q6 6 12 0" stroke="#1a1a1a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
 <ellipse cx="-66" cy="4" rx="5" ry="3" fill="#f4a48c"/><ellipse cx="-28" cy="4" rx="5" ry="3" fill="#f4a48c"/>
 <path d="M-10 36 l-6 16 M10 38 l0 16 M30 36 l6 14" stroke="#1a1a1a" stroke-width="4" stroke-linecap="round"/>
-<circle cx="-14" cy="56" r="8" fill="#f8e08a" stroke="#1a1a1a" stroke-width="2.5"/>
+<circle cx="-14" cy="56" r="8" fill="#f8e08a" stroke="#1a1a1a" stroke-width="2.5"/></g>
 </g>
-<g fill="#f8e08a" stroke="#1a1a1a" stroke-width="1.5"><circle cx="210" cy="300" r="4"/><circle cx="240" cy="276" r="3"/><circle cx="400" cy="320" r="4"/><circle cx="420" cy="360" r="3"/></g>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;4 -6;0 0" dur="1s" repeatCount="indefinite"/><g fill="#f8e08a" stroke="#1a1a1a" stroke-width="1.5"><circle cx="210" cy="300" r="4"/><circle cx="240" cy="276" r="3"/><circle cx="400" cy="320" r="4"/><circle cx="420" cy="360" r="3"/></g></g>
 <path d="M520 150 Q521.4 158.6 530 160 Q521.4 161.4 520 170 Q518.6 161.4 510 160 Q518.6 158.6 520 150 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M90 211 Q91.26 218.74 99 220 Q91.26 221.26 90 229 Q88.74 221.26 81 220 Q88.74 218.74 90 211 Z" fill="#f08aa0" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
 </svg>
