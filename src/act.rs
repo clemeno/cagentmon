@@ -4,6 +4,7 @@
 //! folder, end a process tree, type into a session's terminal or read it.
 
 use std::collections::HashMap;
+use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -318,44 +319,92 @@ fn is_same_process(pid: u32, start: u64) -> Result<bool, String> {
 /// there, 150 ms apart: a session started in a terminal reads them as typed
 /// at its prompt, after any text already there.
 fn type_into(pid: u32, batches: &[Vec<INPUT_RECORD>]) -> Result<(), String> {
-    // SAFETY: the console is attached while it writes
-    in_console(pid, "type into", || unsafe { write_keys(batches) })
+    // one typing at a time, the prompt's or an answer's: their keys would mix
+    static TYPING: Mutex<()> = Mutex::new(());
+    let _one = TYPING.lock().unwrap_or_else(|e| e.into_inner());
+    in_child(TYPE, pid, &encode(batches)).map(drop)
 }
-
-/// The flag that makes cagentmon print the lines of a console and exit, `cagentmon --screen <pid>`.
-pub const SCREEN: &str = "--screen";
 
 /// The lines the console of `pid` shows now, top to bottom, without their
 /// trailing blanks: what a terminal session draws only there, its spinner.
-/// A child cagentmon reads them: Windows ends every process attached to a
-/// console that closes, whatever its control handler returns, and the
-/// sampler would attach every 2 s.
 pub fn screen(pid: u32) -> Result<Vec<String>, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("cannot find cagentmon itself: {e}"))?;
-    let out = Command::new(exe)
-        .args([SCREEN, &pid.to_string()])
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot read its terminal: {e}"))?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect())
+    Ok(in_child(SCREEN, pid, "")?.lines().map(String::from).collect())
 }
 
-/// `screen`'s reading, in the child: attached to the console of `pid` meanwhile.
-pub fn read_screen_of(pid: u32) -> Result<Vec<String>, String> {
-    // SAFETY: the console is attached while it reads
-    in_console(pid, "read", || unsafe { read_screen() })
+/// The flags of `in_child`: cagentmon prints the lines of a console, or types
+/// the key batches of its standard input into it (`encode`), then exits.
+pub const SCREEN: &str = "--screen";
+pub const TYPE: &str = "--type";
+
+/// Runs `cagentmon <flag> <pid>` with `input` on its standard input, and
+/// returns its output. A child does what attaches to a session's console:
+/// Windows ends every process attached to a console that closes, whatever its
+/// control handler returns, and the sampler reads a busy one every 2 s.
+fn in_child(flag: &str, pid: u32, input: &str) -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("cannot find cagentmon itself: {e}"))?;
+    let mut child = Command::new(exe)
+        .args([flag, &pid.to_string()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot reach its terminal: {e}"))?;
+    // all of it, then closed: the child reads its input to the end before it writes anything
+    let sent = child.stdin.take().map_or(Ok(()), |mut stdin| stdin.write_all(input.as_bytes()));
+    let out = child.wait_with_output().map_err(|e| format!("cannot reach its terminal: {e}"))?;
+    let error = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+    if !error.is_empty() {
+        return Err(error);
+    }
+    if !out.status.success() {
+        // a terminal that closed meanwhile ends the child with no message
+        return Err(format!("its terminal is gone ({})", out.status));
+    }
+    sent.map_err(|e| format!("cannot reach its terminal: {e}"))?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// What a child started by `in_child` does in the console of `pid`, as
+/// `main` runs it: its output, or why it failed.
+pub fn run_child(flag: &str, pid: u32) -> Result<String, String> {
+    if flag == SCREEN {
+        // SAFETY: the console is attached while it reads
+        return Ok(in_console(pid, "read", || unsafe { read_screen() })?.join("\n"));
+    }
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input).map_err(|e| format!("cannot read the keys: {e}"))?;
+    let batches = decode(&input)?;
+    // SAFETY: the console is attached while it writes
+    in_console(pid, "type into", || unsafe { write_keys(&batches) }).map(|()| String::new())
+}
+
+/// Key batches as text, one batch a line, each key `down,vk,char,state`.
+fn encode(batches: &[Vec<INPUT_RECORD>]) -> String {
+    let key = |r: &INPUT_RECORD| {
+        // SAFETY: `record` makes only key events
+        let k = unsafe { r.Event.KeyEvent };
+        let c = unsafe { k.uChar.UnicodeChar };
+        format!("{},{},{c},{} ", k.bKeyDown.0, k.wVirtualKeyCode, k.dwControlKeyState)
+    };
+    batches.iter().map(|b| b.iter().map(key).collect::<String>() + "\n").collect()
+}
+
+/// The key batches of `encode`'s text.
+fn decode(text: &str) -> Result<Vec<Vec<INPUT_RECORD>>, String> {
+    let key = |k: &str| {
+        let n: Vec<u32> = k.split(',').map(str::parse).collect::<Result<_, _>>().ok()?;
+        let [down, vk, c, state] = n[..] else { return None };
+        Some(record(down != 0, u16::try_from(vk).ok()?, u16::try_from(c).ok()?, state))
+    };
+    text.lines()
+        .map(|line| line.split_whitespace().map(|k| key(k).ok_or_else(|| format!("not a key: {k}"))).collect())
+        .collect()
 }
 
 /// Runs `f` attached to the console of `pid`, then attached to none; `what`
 /// it does there names its failure.
 fn in_console<T>(pid: u32, what: &str, f: impl FnOnce() -> windows::core::Result<T>) -> Result<T, String> {
-    // a process has one console at a time: one typing at a time, the prompt's or an answer's
-    static CONSOLE: Mutex<()> = Mutex::new(());
-    let _one = CONSOLE.lock().unwrap_or_else(|e| e.into_inner());
     let std = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
     // SAFETY: plain console calls
     unsafe {
@@ -587,7 +636,7 @@ mod tests {
 
     #[test]
     #[ignore = "starts a hidden cmd.exe, types into its console and reads it: cargo test -- --ignored"]
-    fn type_into_reaches_a_program_reading_its_console_and_screen_reads_it() {
+    fn a_child_types_into_a_program_reading_its_console_and_reads_its_screen() {
         use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
         use windows::Win32::System::Threading::{
             CREATE_NO_WINDOW as NO_WINDOW, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
@@ -623,13 +672,17 @@ mod tests {
             for k in std {
                 _ = SetStdHandle(k, HANDLE::default());
             }
-            let line = |text: &str| [keys(text), keys("\r")];
-            let typed = type_into(pi.dwProcessId, &line(&format!("echo typed> \"{}\"", out.display())))
-                .and_then(|()| type_into(pi.dwProcessId, &line("echo ✽ Caramelizing… (1s)")));
+            // what run_child does, in this process: a child would be the test harness, not cagentmon
+            let pid = pi.dwProcessId;
+            let type_line = |text: &str| {
+                let batches = decode(&encode(&[keys(text), keys("\r")]))?;
+                in_console(pid, "type into", || write_keys(&batches))
+            };
+            let typed = type_line(&format!("echo typed> \"{}\"", out.display()))
+                .and_then(|()| type_line("echo ✽ Caramelizing… (1s)"));
             std::thread::sleep(Duration::from_millis(300));
-            // in this process: a child would be the test harness, not cagentmon
-            let verb = read_screen_of(pi.dwProcessId).map(|lines| claude::spinner_verb(&lines));
-            let typed = typed.and_then(|()| type_into(pi.dwProcessId, &line("exit")));
+            let verb = in_console(pid, "read", || read_screen()).map(|lines| claude::spinner_verb(&lines));
+            let typed = typed.and_then(|()| type_line("exit"));
             let handles_after = std.map(|k| GetStdHandle(k).unwrap_or_default());
             for (k, h) in std.into_iter().zip(real) {
                 _ = SetStdHandle(k, h);
@@ -647,6 +700,15 @@ mod tests {
         assert!(handles_after.iter().all(|h| h.is_invalid()), "the standard handles are back to none");
         assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), "typed");
         std::fs::remove_file(&out).unwrap();
+    }
+
+    #[test]
+    fn key_batches_go_to_the_child_and_back_as_they_were() {
+        let batches = [keys("é\\\r"), arrow(VK_DOWN), Vec::new()];
+        let text = encode(&batches);
+        assert_eq!(encode(&decode(&text).unwrap()), text);
+        assert_eq!(decode(&text).unwrap().len(), 3);
+        assert!(decode("1,2,3").err().is_some_and(|e| e.contains("1,2,3")));
     }
 
     #[test]
