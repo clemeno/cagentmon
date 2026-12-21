@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<rect width="600" height="600" fill="#ffffff"/>
+<path d="M0 480 C150 456 450 456 600 480 V600 H0 Z" fill="#8cc88c" stroke="#1a1a1a" stroke-width="6" stroke-linejoin="round"/>
+<ellipse cx="400" cy="530" rx="150" ry="34" fill="#7fb3d3" stroke="#1a1a1a" stroke-width="5"/>
+<path d="M320 530 q20 -8 40 0 M420 540 q20 -8 40 0" stroke="#cfe8f5" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M40 60 C120 80 200 140 250 220" stroke="#9aa0a6" stroke-width="4" fill="none" stroke-dasharray="10 10" stroke-linecap="round"/>
+<path d="M90 140 l40 20 M60 180 l50 20 M130 100 l30 20" stroke="#1a1a1a" stroke-width="4" stroke-linecap="round"/>
+<g transform="translate(470 470)"><ellipse cx="0" cy="0" rx="14" ry="4" fill="#5aa45a" stroke="#1a1a1a" stroke-width="2"/><ellipse cx="-4" cy="-6" rx="8" ry="4" fill="#cfe8f5" stroke="#1a1a1a" stroke-width="1.5"/><ellipse cx="4" cy="-6" rx="8" ry="4" fill="#cfe8f5" stroke="#1a1a1a" stroke-width="1.5"/></g>
+<g transform="translate(310 300) rotate(35) scale(1.3)">
+<path d="M-70 0 L-140 -26 L-110 0 L-140 26 Z" fill="#3a7fb0" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M-10 -10 C-40 -60 -100 -90 -150 -90 C-110 -60 -70 -30 -40 -6 Z" fill="#3a7fb0" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M-80 0 C-60 -26 40 -30 70 -6 C80 0 80 8 70 12 C40 30 -60 24 -80 0 Z" fill="#4f9dd3" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M-50 8 C-20 20 40 20 66 10 C40 24 -30 26 -50 8 Z" fill="#ffffff"/>
+<circle cx="64" cy="-4" r="22" fill="#4f9dd3" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M58 10 C66 18 78 16 84 8 C76 4 66 6 58 10 Z" fill="#d94f4f"/>
+<path d="M84 -4 l16 4 l-16 4 z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
+<ellipse cx="70" cy="-8" rx="5" ry="6" fill="#1a1a1a"/><circle cx="68" cy="-10" r="2" fill="#ffffff"/>
+<path d="M0 10 C-20 50 -70 80 -120 90 C-80 60 -50 40 -30 14 Z" fill="#3a7fb0" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/>
+</g>
+<path d="M520 150 Q521.4 158.6 530 160 Q521.4 161.4 520 170 Q518.6 161.4 510 160 Q518.6 158.6 520 150 Z" fill="#f2b134" stroke="#1a1a1a" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>
