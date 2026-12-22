@@ -1,6 +1,6 @@
 # ing_illu_v3
 
-One anime/manga illustration per Claude Code spinner verb, the 175 of `docs/spinner-verbs.md`.
+One anime/manga illustration per Claude Code spinner verb, the 187 of `docs/spinner-verbs.md`.
 `../ing_illu_v2` holds the drafts they replace.
 
 - File: the verb lowercased, every char outside `[a-z0-9-]` removed (Flambéing → `flambing.svg`).

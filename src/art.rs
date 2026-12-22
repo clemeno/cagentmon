@@ -147,8 +147,8 @@ mod tests {
 
     #[test]
     fn a_spinner_verb_finds_its_illustration_by_file_stem() {
-        // the 175 verbs of docs/spinner-verbs.md, each checked by resources/ing_illu_v3/check.py
-        assert_eq!(ILLUSTRATIONS.len(), 175);
+        // the 187 verbs of docs/spinner-verbs.md, each checked by resources/ing_illu_v3/check.py
+        assert_eq!(ILLUSTRATIONS.len(), 187);
         assert_eq!(illustration("Flambéing").map(|i| i.0), Some("flambing"));
         assert_eq!(illustration("Beboppin'").map(|i| i.0), Some("beboppin"));
         assert_eq!(illustration("Dilly-dallying").map(|i| i.0), Some("dilly-dallying"));
