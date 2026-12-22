@@ -98,7 +98,7 @@ height for its own minute.
 
 | Box | Border | Lines |
 |---|---|---|
-| Claude session | green and breathing when busy, steady green while it waits on you (a permission, a question), gray when idle, orange and breathing while compacting | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
+| Claude session | green and breathing when busy, steady green while it waits on you (a permission, a question), gray when idle, orange and breathing while compacting on `/compact`, gold and breathing while compacting by itself | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
 | Subagent | purple, breathing | agent type and context fill; its task description; when its transcript last grew |
 | Subagent interrupted | dim purple | as a subagent, with "interrupted" and when instead of the last write; it leaves the graph 2 minutes after |
 | Docker VM | blue | its own figures |
@@ -116,20 +116,27 @@ the last status line of that session; `[1m]` at the end of the requested model
 is known, the box shows the tokens alone (`ctx 199k`). Hover for the exact
 figures and the model.
 
-**Compacting** shows as an orange border that fades in and out every 3
-seconds, and "compacting for" in place of "busy for". Claude Code records no
-compaction in progress, so cagentmon infers it: the session has been busy for
-3 seconds, since after the last line of its transcript, and that line ends
-where no turn runs: the line that closed the last turn, an interruption, or a
-slash command's output. A prompt writes its line at once; `/compact` writes
-its lines only once done. A background agent keeps a session busy after its
-turn closed, but busy since before that line, so it does not count.
+**Compacting** shows as a border that fades in and out every 3 seconds:
+orange on `/compact`, with "compacting for" in place of "busy for"; gold when
+Claude Code compacts by itself, in the middle of a turn or in a session idle
+for long (its `idleCompaction` setting), with "compacting, busy for" and the
+time since the turn began. Claude Code records no compaction in progress, so
+cagentmon reads it off the session's terminal, where the spinner says
+"Compacting conversation…", right under the `/compact` typed if there is one.
+
+When no spinner says it, as in VS Code, where there is no terminal to read, it
+infers a `/compact`: the session has been busy for 3 seconds, since after the
+last line of its transcript, and that line ends where no turn runs: the line
+that closed the last turn, an interruption, or a slash command's output. A
+prompt writes its line at once; `/compact` writes its lines only once done. A
+background agent keeps a session busy after its turn closed, but busy since
+before that line, so it does not count.
 
 A busy session's box shows the animated illustration of its spinner's verb
 under its text, across its width inside the border, or that of "Waiting for
 API response" while the API does not answer, or of "Compacting conversation"
-while it compacts. It takes 5 rows then, which its children share, and one row
-again once no spinner shows.
+while it compacts by itself, or of `/compact` while that runs. It takes 5 rows
+then, which its children share, and one row again once no spinner shows.
 
 The last line of text of every box is when it started, on the PC's clock, then how
 long ago: `started 2026-12-02 09:14 (12 min)`.
@@ -594,10 +601,10 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
   need its process name added to `ROOTS` in `src/sample.rs`.
 - Without administrator rights, the Docker VM's memory may read low, and its
   start time reads "started at an unknown time".
-- Compacting is inferred, as Claude Code writes nothing while it runs: an
-  automatic compaction in the middle of a turn shows as busy, and so does a
-  `/compact` typed after a finished turn in a VS Code session with no Stop
-  hook, where such a turn ends on no line of its own. A long `!` shell
+- With no terminal to read, compacting is inferred, as Claude Code writes
+  nothing while it runs: an automatic compaction in the middle of a turn shows
+  as busy, and so does a `/compact` typed after a finished turn in a VS Code
+  session with no Stop hook, where such a turn ends on no line of its own. A long `!` shell
   command typed at a session's prompt, or a slow prompt hook, may show as
   compacting.
 

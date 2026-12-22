@@ -307,6 +307,38 @@ def combobulating():
 	return pastel('#ffe0b8', '#ffd1dc', 'stars') + who + table(420) + glow(300, 450, 180, '#ffffff', .7, .2, 2) + arms + G(jig, 300, 460, 1.15) + show(burst(300, 460, 190, cyc=8) + focus('#ffffff', 300, 460), (.67, .73)) + show(sparkles((180, 380, 1.4), (430, 390, 1.6), (300, 340, 1.1), cyc=4), (.7, .95))
 
 
+def _chat(k):
+	"""A pile of `k` chat messages, 40 high each, standing on 0,0."""
+	out = ''
+	for i in range(k):
+		side, c, ink = (1, '#ff9d5c', '#fff1dc') if i % 2 else (-1, '#ffffff', '#b9bfd6')
+		out += P(f'M{side * 84} {-40 * i - 26} L{side * 138} {-40 * i - 4} L{side * 70} {-40 * i - 6} Z', c, INK, 3.6) + R(-110 + side * 14, -40 * i - 38, 220, 36, c, INK, 3.6, r=15)
+		out += L(f'M{side * 14 - 88} {-40 * i - 26} h{120 + i * 31 % 50} M{side * 14 - 88} {-40 * i - 14} h{70 + i * 47 % 80}', ink, 5)
+	return out
+
+
+@scene(3)
+def compact():
+	# two bounces shut the suitcase, it holds, and bursts open again
+	t = [0, .1, .2, .25, .34, .44, .49, .54, .8, .88, 1]
+	gap = [90, 94, 46, 54, 58, 0, 5, 0, 0, 104, 90]
+	hop = [0, 44, 0, 0, 52, 0, 0, 0, 0, 40, 0]
+	lift = lambda body: M('t', [(0, -g) for g in gap], body, times=t)
+	c = '#5b8fe0'
+	inside = G(M('s', [(1 + (90 - g) * .002, max(.04, g / 96)) for g in gap], G(_chat(3), 0, 0, .82), times=t), 300, 474)
+	base = R(126, 466, 348, 104, lin(lt(c, .15), dk(c, .2)), INK, 3.8, r=16) + R(126, 466, 348, 14, lt(c, .4), INK, 3.4, r=6) + L('M262 512 V500 Q262 492 270 492 H330 Q338 492 338 500 V512', INK, 13) + L('M262 512 V500 Q262 492 270 492 H330 Q338 492 338 500 V512', '#ffd34f', 6)
+	base += ''.join(R(x, 480, 22, 90, '#8a5540', INK, 3.4) for x in (168, 410)) + star(228, 540, 15, '#ffd34f') + heart(372, 540, .9, '#ff8fb0', 1)
+	top = lift(R(120, 424, 360, 46, lin(lt(c, .3), c), INK, 3.8, r=16) + ''.join(R(x, 424, 22, 46, '#8a5540', INK, 3.4) for x in (168, 410)) + L('M206 437 H330', '#ffffff', 5, .6))
+	locks = show(''.join(R(x, 456, 26, 26, '#ffd34f', INK, 3.4, r=5) + C(x + 13, 470, 3.4, INK) for x in (166, 408)), (.44, .82))
+	arms_ = lambda side: A([(side * 62, 226)] * 5 + [(side * 62, 226), (side * 130, 180), (side * 150, 30), (side * 150, 30), (side * 156, 84), (side * 62, 226)], grip='flat', times=t)
+	kick = lambda side: leg(side, [(side * 54, 338), (side * 78, 322), (side * 50, 344), (side * 54, 338), (side * 78, 322), (side * 50, 344), (side * 54, 338), (side * 54, 338), (side * 54, 338), (side * 84, 316), (side * 54, 338)], '#3f4c86', '#e0484f', times=t)
+	girl = lambda face, mou, brow, extra='': chara(300, 239, .76, hair='blond', bangs='swept', back='pony', eye='green', face=face, mou=mou, brow=brow, top='sweater', c='#e0484f', c2='#ffffff', extra=extra, bob=0, blink=False, left=arms_(-1), right=arms_(1), legs=kick(-1) + kick(1))
+	who = M('t', [(0, -g - h) for g, h in zip(gap, hop)], show(girl('tight', 'teeth', 'angry', sweat(-92, -26, 1, 3)), (0, .46)) + show(girl('happy', 'open', 'up'), (.46, .82)) + show(girl('wide', 'o', 'up'), (.82, 1)), times=t)
+	bump = L('M104 440 l-46 -22 M96 484 h-52 M496 440 l46 -22 M504 484 h52', '#ffffff', 9)
+	out = ''.join(M('t', [(0, 0), (0, 0), (x, y), (x, y)], G(M('s', [0, 0, 1, 1, 0, 0], G(_chat(1), 0, 8, .3), times=[0, .8, .83, .95, 1, 1]), 300 + x * .4, 440), times=[0, .8, .98, 1], ease=False) for x, y in ((-170, -150), (170, -170), (-190, -40), (190, -60)))
+	return room('#ffb878', '#c9704f', 450, (40, 60, 130, 150), out='sunset') + show(focus('#ffffff', 300, 400, 240, o=.75), (.4, .54)) + shade(300, 572, 210) + inside + base + top + locks + who + show(bump, (.19, .27), (.43, .54)) + out + show(sparkles((90, 330, 1.4), (510, 320, 1.5), (180, 150, 1), (430, 130, 1.1), c='#fffbe0', cyc=3), (.5, .8)) + veil(o=.2)
+
+
 @scene(3)
 def compactingconversation():
 	# the press goes down in two pushes, holds, and springs back
@@ -314,18 +346,17 @@ def compactingconversation():
 	size = [1, .66, .74, .34, .38, .36, 1.08, 1]
 	lean = [0, 26, 20, 60, 56, 58, -8, 0]
 	press = lambda body: M('t', [(0, 545 - 200 * k) for k in size], body, times=t)
-	talk = lambda i, side, c, ink: P(f'M{side * 84} {-40 * i - 26} L{side * 138} {-40 * i - 4} L{side * 70} {-40 * i - 6} Z', c, INK, 3.6) + R(-110 + side * 14, -40 * i - 38, 220, 36, c, INK, 3.6, r=15) + L(f'M{side * 14 - 88} {-40 * i - 26} h{120 + i * 31 % 50} M{side * 14 - 88} {-40 * i - 14} h{70 + i * 47 % 80}', ink, 5)
-	stack = G(M('s', [(1 + (1 - k) * .3, k) for k in size], ''.join(talk(i, 1 if i % 2 else -1, '#ff9d5c' if i % 2 else '#ffffff', '#fff1dc' if i % 2 else '#b9bfd6') for i in range(5)), times=t), 300, 545)
+	stack = G(M('s', [(1 + (1 - k) * .3, k) for k in size], _chat(5), times=t), 300, 545)
 	plank = press(R(150, -18, 300, 20, lin('#e0a868', '#a8683c'), INK, 3.8, r=6) + L('M170 -9 h90 M300 -7 h120', '#8a5540', 2.6, .7))
 	hands = lambda side: A([(side * 84, (515 - 200 * k - 150 - d) / 1.1) for k, d in zip(size, lean)], grip='flat', times=t)
-	girl = lambda face, mou, brow, extra='': chara(300, 150, 1.1, hair='teal', bangs='side', back='twin', eye='amber', face=face, mou=mou, brow=brow, top='tee', c='#ffd34f', c2='#ffffff', extra=headband('#e0484f') + extra, split=True, bob=0, blink=False, left=hands(-1), right=hands(1))
+	girl = lambda face, mou, brow, extra='': chara(300, 150, 1.1, hair='teal', bangs='side', back='twin', eye='amber', face=face, mou=mou, brow=brow, top='tee', c='#5b8fe0', c2='#ffffff', extra=headband('#e0484f') + extra, split=True, bob=0, blink=False, left=hands(-1), right=hands(1))
 	moods = (girl('tight', 'teeth', 'angry', sweat(-92, -26, 1, 3)), (0, .44)), (girl('happy', 'open', 'up'), (.44, .8)), (girl('wide', 'o', 'up'), (.8, 1))
 	down = lambda body: M('t', [(0, d) for d in lean], body, times=t)
 	who, arms = down(''.join(show(g[0], s) for g, s in moods)), down(moods[0][0][1])
 	words = ''.join(G(M('t', [(0, 0), (0, 0), (x, y), (x, y)], M('s', [0, 0, 1, 1, 0, 0], L(f'M-14 0 h{18 + i * 7 % 16}', INK, 12) + L(f'M-14 0 h{18 + i * 7 % 16}', '#ff9d5c' if i % 2 else '#ffffff', 6), times=[0, a, a + .05, a + .22, a + .3, 1]), times=[0, a, a + .3, 1]), 300 + (150 if x > 0 else -150), 500) for i, (x, y, a) in enumerate(((-120, -90, .06), (120, -110, .08), (-130, -20, .1), (130, -30, .12), (-110, -150, .3), (110, -160, .31), (-140, -70, .33), (140, -80, .34))))
 	gauge = R(40, 60, 44, 230, '#fffaf0', INK, 3.8, r=20) + M('s', [(1, k) for k in size], R(50, 78, 24, 202, lin('#f2563f', '#ffb03f', '#8ee07a'), r=10), piv=(62, 280), times=t) + L('M66 110 h12 M66 160 h12 M66 210 h12', INK, 3)
 	hit = show(L('M120 470 l-44 -22 M112 510 h-50 M480 470 l44 -22 M488 510 h50', '#ffffff', 9), (.4, .52))
-	return rays('#ffb45e', '#ffc987') + show(focus('#ffffff', 300, 440, 220, o=.75), (.34, .5)) + gauge + who + table(520, '#c98455') + shade(300, 548, 180) + hit + stack + plank + arms + words + show(sparkles((130, 420, 1.4), (470, 410, 1.5), (180, 330, 1), (440, 320, 1.1), c='#fffbe0', cyc=3), (.46, .8)) + veil(o=.2)
+	return rays('#ffcf3f', '#ffe38a') + show(focus('#ffffff', 300, 440, 220, o=.75), (.34, .5)) + gauge + who + table(520, '#c98455') + shade(300, 548, 180) + hit + stack + plank + arms + words + show(sparkles((130, 420, 1.4), (470, 410, 1.5), (180, 330, 1), (440, 320, 1.1), c='#fffbe0', cyc=3), (.46, .8)) + veil(o=.2)
 
 
 @scene(4)

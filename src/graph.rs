@@ -14,7 +14,7 @@ use eframe::egui::{
     Stroke, StrokeKind, Ui, emath::TSTransform, epaint::TextShape, pos2, vec2,
 };
 
-use crate::claude::{Context, INTERRUPTED_KEEP};
+use crate::claude::{Compaction, Context, INTERRUPTED_KEEP};
 use crate::sample::Snapshot;
 use crate::transcript::Watch;
 use crate::tree::{self, Item, Node, Stats};
@@ -38,8 +38,10 @@ const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
 const DIMMED_AGENT: Color32 = Color32::from_rgb(95, 70, 125);
 const DOCKER: Color32 = Color32::from_rgb(80, 150, 230);
 const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
-/// A session compacting its context.
+/// A session compacting its context on `/compact`.
 const COMPACTING: Color32 = Color32::from_rgb(235, 130, 45);
+/// A session compacting by itself, mid-turn mostly.
+pub const COMPACTING_AUTO: Color32 = Color32::from_rgb(230, 185, 40);
 /// Seconds per fade in and out of a breathing border: a busy or compacting
 /// session's, a running subagent's.
 const BREATH: f64 = 3.0;
@@ -62,7 +64,8 @@ pub fn legend(ui: &mut Ui) {
     let weak = ui.visuals().weak_text_color();
     for (color, text) in [
         (BUSY, "Claude session busy: the border breathes; steady while it waits on you (a permission, a question)"),
-        (COMPACTING, "Claude session compacting its context: the border breathes"),
+        (COMPACTING, "Claude session compacting its context on /compact: the border breathes"),
+        (COMPACTING_AUTO, "Claude session compacting its context by itself, as mid-turn: the border breathes"),
         (IDLE, "Claude session idle, or a top-level claude.exe with no session file"),
         (AGENT, "subagent (runs inside its session's claude.exe): the border breathes"),
         (DIMMED_AGENT, "subagent interrupted mid-turn, about to leave the graph"),
@@ -845,10 +848,11 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
     let b_claude = p.name.eq_ignore_ascii_case("claude.exe");
     match s.sessions.get(&p.pid) {
         Some(ss) => Card {
-            border: match ss.status.as_str() {
-                _ if ss.b_compacting => breathing(ui, COMPACTING),
-                "busy" => breathing(ui, BUSY),
-                "idle" => IDLE,
+            border: match (ss.compaction, ss.status.as_str()) {
+                (Some(Compaction::Manual), _) => breathing(ui, COMPACTING),
+                (Some(Compaction::Auto), _) => breathing(ui, COMPACTING_AUTO),
+                (None, "busy") => breathing(ui, BUSY),
+                (None, "idle") => IDLE,
                 // "waiting" on the user (a permission, a question, a dialog), or a status
                 // this version does not know: steady
                 _ => BUSY,
@@ -856,7 +860,12 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             title: format!("claude  {}", project(&ss.cwd)),
             line2: format!(
                 "{} for {}  {}",
-                if ss.b_compacting { "compacting" } else { &ss.status },
+                match ss.compaction {
+                    Some(Compaction::Manual) => "compacting",
+                    // mid-turn, `since` is the turn's: when the compaction began is not known
+                    Some(Compaction::Auto) => "compacting, busy",
+                    None => &ss.status,
+                },
                 age(since(ss.since)),
                 ss.name
             ),
@@ -867,16 +876,16 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 ss.id,
                 ss.entrypoint,
                 ss.cwd,
-                if ss.b_compacting {
-                    "\nCompacting: busy since after its transcript's last line, where no turn runs"
-                } else {
-                    ""
+                match ss.compaction {
+                    Some(Compaction::Manual) => "\nCompacting on /compact",
+                    Some(Compaction::Auto) => "\nCompacting by itself",
+                    None => "",
                 },
                 ss.verb.as_ref().map_or(String::new(), |v| format!("\nSpinner: {v}…")),
             ),
             cpu: t.cpu,
             ctx: ss.ctx.as_ref(),
-            verb: ss.verb.as_deref(),
+            verb: ss.art(),
         },
         None => Card {
             border: if p.name.to_ascii_lowercase().starts_with("vmmem") {

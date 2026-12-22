@@ -39,6 +39,15 @@ pub const WAITING_QUESTION: &str = "input needed";
 /// The window of a model requested with the `[1m]` suffix.
 const ONE_MILLION: u64 = 1_000_000;
 
+/// What started the compaction a session runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Compaction {
+    /// The user, with `/compact`.
+    Manual,
+    /// Claude Code itself: mid-turn, or idle for long (its `idleCompaction` setting).
+    Auto,
+}
+
 /// What `~/.claude/sessions/<pid>.json` says about a running session.
 pub struct Session {
     pub id: String,
@@ -58,13 +67,14 @@ pub struct Session {
     pub transcript: Option<PathBuf>,
     /// When `status` last changed.
     pub since: SystemTime,
-    /// Busy for `COMPACT_AFTER`, since after its transcript's last line, which
-    /// ends where no turn runs.
-    /// shortcut: inferred, as Claude Code records no compaction in progress: an
-    /// auto-compact mid-turn goes unseen, so does any in a VS Code session with
+    /// The compaction it runs, said by its spinner, or inferred: busy for
+    /// `COMPACT_AFTER`, since after its transcript's last line, which ends
+    /// where no turn runs.
+    /// shortcut: Claude Code records no compaction in progress: with no terminal
+    /// to read, one mid-turn goes unseen, so does any in a VS Code session with
     /// no Stop hook, and a long `!` shell command or prompt hook may count;
     /// read a session file field instead if one comes.
-    pub b_compacting: bool,
+    pub compaction: Option<Compaction>,
     pub ctx: Option<Context>,
     /// The verb of its spinner, "Caramelizing", or one of `STATUSES`, read off its terminal while
     /// busy: no file records it.
@@ -105,16 +115,33 @@ impl Session {
         match self.status.as_str() {
             // the typed Enter would answer its question
             "waiting" => Err("the session waits for an answer in its terminal"),
-            _ if self.b_compacting => Err("the session is compacting"),
+            _ if self.compaction.is_some() => Err("the session is compacting"),
             "idle" => Ok(()),
             _ => Err("the session is busy: available once it is idle"),
         }
     }
+
+    /// What its illustration is named after: its spinner's verb, or `/compact`
+    /// while that runs, where the spinner says the same as for an automatic one.
+    pub fn art(&self) -> Option<&str> {
+        let verb = self.verb.as_deref()?;
+        Some(if verb == COMPACTING && self.compaction == Some(Compaction::Manual) { "/compact" } else { verb })
+    }
+}
+
+/// What started the compaction the spinner shows on a terminal's `lines`: the
+/// user when what stands right above it, a prompt (`❯`), a message (`●`) or an
+/// output (`⎿`), is the `/compact` typed.
+fn compaction(lines: &[String]) -> Compaction {
+    let spinner = lines.iter().rposition(|l| l.contains(COMPACTING)).unwrap_or(0);
+    let above = lines[..spinner].iter().rev().map(|l| l.trim_start()).find(|l| l.starts_with(['❯', '●', '⎿']));
+    if above.is_some_and(|l| l.starts_with("❯ /compact")) { Compaction::Manual } else { Compaction::Auto }
 }
 
 /// What Claude Code's spinner line starts with in place of a verb while the API does not answer,
 /// as in `✻ Waiting for API response · will retry in 9s`, and while it compacts.
-const STATUSES: [&str; 2] = ["Waiting for API response", "Compacting conversation"];
+const STATUSES: [&str; 2] = ["Waiting for API response", COMPACTING];
+const COMPACTING: &str = "Compacting conversation";
 
 /// The verb of Claude Code's spinner on a terminal's `lines`, as in
 /// `✽ Caramelizing… (1m 57s · ↓ 12.1k tokens)`: the lowest line of a mark,
@@ -268,7 +295,7 @@ impl Claude {
                 let since = ms.and_then(|ms| epoch(Duration::from_millis(ms))).unwrap_or(UNIX_EPOCH);
                 let status = text(&v, "status");
                 // busy since after that line: a background agent keeps a closed turn busy since its start
-                let b_compacting = status == "busy"
+                let b_inferred = status == "busy"
                     && tail.and_then(|t| t.turn_over_at).is_some_and(|at| since > at)
                     && SystemTime::now().duration_since(since).unwrap_or_default() >= COMPACT_AFTER;
                 let mut session = Session {
@@ -281,13 +308,19 @@ impl Claude {
                     waiting_for: text(&v, "waitingFor"),
                     transcript,
                     since,
-                    b_compacting,
+                    compaction: b_inferred.then_some(Compaction::Manual),
                     ctx,
                     id,
                     verb: None,
                 };
-                if session.status == "busy" && session.has_prompt().is_ok() {
-                    session.verb = crate::act::screen(pid).ok().and_then(|lines| spinner_verb(&lines));
+                if session.status == "busy"
+                    && session.has_prompt().is_ok()
+                    && let Ok(lines) = crate::act::screen(pid)
+                {
+                    session.verb = spinner_verb(&lines);
+                    if session.verb.as_deref() == Some(COMPACTING) {
+                        session.compaction = Some(compaction(&lines));
+                    }
                 }
                 (pid, session)
             })
@@ -651,7 +684,7 @@ mod tests {
         // the API not answering, in place of the verb
         let waiting = "✻ Waiting for API response · will retry in 9s · check your network";
         assert_eq!(verb(waiting).as_deref(), Some("Waiting for API response"));
-        assert_eq!(verb("✻ Compacting conversation… (12s)").as_deref(), Some("Compacting conversation"));
+        assert_eq!(verb("✢ Compacting conversation… (1s · ↓ 64 tokens)").as_deref(), Some("Compacting conversation"));
         // a verb again below what an earlier message says of it
         assert_eq!(verb("● Waiting for API response is shown\n✻ Baking…").as_deref(), Some("Baking"));
         assert_eq!(verb("❯ Waiting for API response"), None);
@@ -673,7 +706,7 @@ mod tests {
 
     #[test]
     fn a_terminal_session_takes_typing_when_idle_and_messages_outside_a_dialog() {
-        let session = |entrypoint: &str, kind: &str, status: &str, b_compacting| Session {
+        let session = |entrypoint: &str, kind: &str, status: &str, b_compacting: bool| Session {
             id: String::new(),
             name: String::new(),
             cwd: String::new(),
@@ -684,7 +717,7 @@ mod tests {
             waiting_for: String::new(),
             transcript: None,
             since: SystemTime::UNIX_EPOCH,
-            b_compacting,
+            compaction: b_compacting.then_some(Compaction::Manual),
             ctx: None,
             verb: None,
         };
@@ -705,6 +738,20 @@ mod tests {
         assert_eq!(session("cli", "interactive", "idle", false).takes_messages(), Ok(()));
         assert!(session("cli", "interactive", "waiting", false).takes_messages().unwrap_err().contains("dialog"));
         assert!(session("claude-vscode", "interactive", "busy", false).takes_messages().is_err());
+    }
+
+    #[test]
+    fn a_compaction_is_manual_right_under_the_compact_typed() {
+        let by = |screen: &str| compaction(&screen.lines().map(String::from).collect::<Vec<_>>());
+        let spinner = "\n\n✢ Compacting conversation… (1s · ↓ 64 tokens)\n\n❯ ";
+        // as read off a session's console, then with instructions over two lines
+        assert_eq!(by(&format!("● ok\n\n✻ Baked for 1s · done 0:17\n\n❯ /compact{spinner}")), Compaction::Manual);
+        assert_eq!(by(&format!("❯ /compact keep the plan\n  and the names{spinner}")), Compaction::Manual);
+        // mid-turn, idle since a reply, and mid-turn with an earlier /compact still in sight
+        assert_eq!(by(&format!("❯ go\n\n● Read(a.rs)\n  ⎿  Read 9 lines{spinner}")), Compaction::Auto);
+        assert_eq!(by(&format!("❯ go\n\n● ok\n\n✻ Baked for 1s · done 0:17{spinner}")), Compaction::Auto);
+        assert_eq!(by(&format!("❯ /compact\n  ⎿  Compacted{spinner}")), Compaction::Auto);
+        assert_eq!(by(&format!("{spinner}/compact")), Compaction::Auto, "typed below, not run yet");
     }
 
     #[test]

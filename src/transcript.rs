@@ -18,7 +18,8 @@ use eframe::egui::{
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 use serde_json::Value;
 
-use crate::claude::{self, INTERRUPT, Session, WAITING_QUESTION};
+use crate::claude::{self, Compaction, INTERRUPT, Session, WAITING_QUESTION};
+use crate::graph::COMPACTING_AUTO;
 use crate::paste::Pasted;
 use crate::sample::Snapshot;
 use crate::tree::Item;
@@ -373,9 +374,10 @@ impl Watch {
             });
             agent.or_else(|| {
                 let ss = s.sessions.values().find(|ss| self.is_its(ss))?;
-                Some(match ss.status.as_str() {
-                    _ if ss.b_compacting => ("compacting".to_string(), MARK),
-                    "idle" => (ss.status.clone(), IDLE),
+                Some(match (ss.compaction, ss.status.as_str()) {
+                    (Some(Compaction::Manual), _) => ("compacting".to_string(), MARK),
+                    (Some(Compaction::Auto), _) => ("compacting".to_string(), COMPACTING_AUTO),
+                    (None, "idle") => (ss.status.clone(), IDLE),
                     _ => (ss.status.clone(), RUNNING),
                 })
             })
