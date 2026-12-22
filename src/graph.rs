@@ -24,8 +24,9 @@ const NODE: egui::Vec2 = vec2(300.0, 74.0);
 /// The box's corner radius and border width.
 const RADIUS: f32 = 6.0;
 const BORDER: f32 = 1.5;
-/// The side of a session's spinner verb illustration, across its box, between its text and the CPU bar.
-const ART: f32 = NODE.x - 2.0 * BORDER;
+/// The side of a session's spinner verb illustration, between its text and the CPU bar, as wide as that
+/// bar: clear of the border.
+const ART: f32 = NODE.x - 2.0 * RADIUS;
 const COL: f32 = NODE.x + 50.0;
 const ROW: f32 = NODE.y + 12.0;
 // a box with an illustration fits in its rows, with the gap between two boxes
@@ -705,7 +706,7 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
     if let Some((stem, svg)) = card.verb.and_then(art::illustration) {
         // down to the CPU bar, whose place it leaves free
-        let square = Rect::from_min_size(rect.min + vec2(BORDER, NODE.y - BORDER - 5.0), egui::Vec2::splat(ART));
+        let square = Rect::from_min_size(rect.min + vec2(RADIUS, NODE.y - BORDER - 5.0), egui::Vec2::splat(ART));
         // drawn at its size on screen, in quarter steps as `sharp_text`
         let z = (zoom * 4.0).ceil() / 4.0;
         let px = (ART * z * ui.ctx().pixels_per_point()).round() as u32;

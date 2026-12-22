@@ -126,7 +126,7 @@ its lines only once done. A background agent keeps a session busy after its
 turn closed, but busy since before that line, so it does not count.
 
 A busy session's box shows the animated illustration of its spinner's verb
-under its text, across its whole width. It takes 5 rows then, which its
+under its text, across its width inside the border. It takes 5 rows then, which its
 children share, and one row again once no spinner shows.
 
 The last line of text of every box is when it started, on the PC's clock, then how
