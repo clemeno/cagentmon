@@ -9,7 +9,8 @@ cagentmon embeds this set (`build.rs`); `../ing_illu_v3` holds the one before, a
 The SVGs are generated: edit the scenes, never the SVGs.
 
 - `kit.py`: the drawing kit (motion, characters, props, creatures, backgrounds, effects).
-- `scenes_*.py`: one function per verb, by first letter.
+- `scenes_*.py`: one function per verb, by first letter; `scenes_states.py` holds the `state-*.svg`, a badge for each
+  thing the spinner says Claude is at ("still thinking"), which the app shows over the corner of any verb's scene.
 - `python -I draw.py [verb…]` redraws all the scenes or those named, checks each file and rebuilds `gallery.html`.
 
 What cagentmon's renderer (`src/art.rs`) needs, checked by `draw.py`:
@@ -20,4 +21,4 @@ What cagentmon's renderer (`src/art.rs`) needs, checked by `draw.py`:
   keyframes; blinks, cuts and flipbook frames move off the canvas and back.
 - No `<text>`, CSS, `style`, filter, mask, image or opacity animation. Gradients, opacity and clip paths are fine.
 
-Scenes fill the canvas, so they need no dark version.
+Scenes fill the canvas, so they need no dark version; badges stand on nothing, and are drawn large to show small.

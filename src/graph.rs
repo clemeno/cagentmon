@@ -27,6 +27,8 @@ const BORDER: f32 = 1.5;
 /// The side of a session's spinner verb illustration, between its text and the CPU bar, as wide as that
 /// bar: clear of the border.
 const ART: f32 = NODE.x - 2.0 * RADIUS;
+/// The side of the badge over its top right corner, saying what Claude is at ("still thinking").
+const BADGE: f32 = 0.42 * ART;
 const COL: f32 = NODE.x + 50.0;
 const ROW: f32 = NODE.y + 12.0;
 // a box with an illustration fits in its rows, with the gap between two boxes
@@ -677,6 +679,8 @@ struct Card<'a> {
     cpu: f32,
     ctx: Option<&'a Context>,
     verb: Option<&'a str>,
+    /// What Claude is at beside the verb, a badge over its illustration.
+    state: Option<&'static str>,
 }
 
 /// One box: a title and the context fill, two lines of figures, its start
@@ -707,16 +711,20 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
 
     let at = |row: f32| rect.min + vec2(8.0, 5.0 + row * 16.0);
     let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
-    if let Some((stem, svg)) = card.verb.and_then(art::illustration) {
+    if let Some(scene) = card.verb.and_then(art::illustration) {
         // down to the CPU bar, whose place it leaves free
         let square = Rect::from_min_size(rect.min + vec2(RADIUS, NODE.y - BORDER - 5.0), egui::Vec2::splat(ART));
         // drawn at its size on screen, in quarter steps as `sharp_text`
         let z = (zoom * 4.0).ceil() / 4.0;
-        let px = (ART * z * ui.ctx().pixels_per_point()).round() as u32;
-        if ui.is_rect_visible(square)
-            && let Some(texture) = art::texture(ui.ctx(), stem, svg, px)
-        {
-            painter.image(texture, square, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
+        let badge = card.state.and_then(|state| art::illustration(&format!("state-{state}")));
+        let corner = Rect::from_min_size(square.right_top() - vec2(BADGE, 0.0), egui::Vec2::splat(BADGE));
+        for ((stem, svg), at) in [(scene, square)].into_iter().chain(badge.map(|b| (b, corner))) {
+            let px = (at.width() * z * ui.ctx().pixels_per_point()).round() as u32;
+            if ui.is_rect_visible(at)
+                && let Some(texture) = art::texture(ui.ctx(), stem, svg, px)
+            {
+                painter.image(texture, at, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
+            }
         }
     }
     let mut title_end = rect.right();
@@ -839,6 +847,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 cpu: 0.0,
                 ctx: a.ctx.as_ref(),
                 verb: None,
+                state: None,
             };
         }
         Item::Proc(p) => &s.procs[p],
@@ -881,11 +890,12 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                     Some(Compaction::Auto) => "\nCompacting by itself",
                     None => "",
                 },
-                ss.verb.as_ref().map_or(String::new(), |v| format!("\nSpinner: {v}…")),
+                ss.verb.as_ref().map_or(String::new(), |v| format!("\nSpinner: {v}… {}", ss.state.unwrap_or_default())),
             ),
             cpu: t.cpu,
             ctx: ss.ctx.as_ref(),
             verb: ss.art(),
+            state: ss.state,
         },
         None => Card {
             border: if p.name.to_ascii_lowercase().starts_with("vmmem") {
@@ -904,6 +914,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             cpu: if n.children.is_empty() { p.stats.cpu } else { t.cpu },
             ctx: None,
             verb: None,
+            state: None,
         },
     }
 }

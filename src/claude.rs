@@ -79,6 +79,8 @@ pub struct Session {
     /// The verb of its spinner, "Caramelizing", or one of `STATUSES`, read off its terminal while
     /// busy: no file records it.
     pub verb: Option<String>,
+    /// What its spinner says Claude is at beside the verb, one of `STATES`.
+    pub state: Option<&'static str>,
 }
 
 impl Session {
@@ -142,6 +144,19 @@ fn compaction(lines: &[String]) -> Compaction {
 /// as in `✻ Waiting for API response · will retry in 9s`, and while it compacts.
 const STATUSES: [&str; 2] = ["Waiting for API response", COMPACTING];
 const COMPACTING: &str = "Compacting conversation";
+/// What the end of the spinner's parentheses can say Claude is at, before an effort or a time, as in
+/// `(1m 8s · ↓ 4.7k tokens · still thinking with xhigh effort)`; last, the one others start with.
+pub const STATES: [&str; 9] = [
+    "still thinking",
+    "thinking more",
+    "thinking some more",
+    "deep in thought",
+    "thought for",
+    "picking the thought back up",
+    "running tool for",
+    "ran tool for",
+    "thinking",
+];
 
 /// The verb of Claude Code's spinner on a terminal's `lines`, as in
 /// `✽ Caramelizing… (1m 57s · ↓ 12.1k tokens)`: the lowest line of a mark,
@@ -149,6 +164,17 @@ const COMPACTING: &str = "Compacting conversation";
 /// A todo in progress takes the verb's place with its own words, and so does
 /// one of `STATUSES`: that one is returned as a verb.
 pub fn spinner_verb(lines: &[String]) -> Option<String> {
+    spinner(lines).map(|(verb, _)| verb.to_owned())
+}
+
+/// What the spinner on a terminal's `lines` says Claude is at beside its verb.
+fn spinner_state(lines: &[String]) -> Option<&'static str> {
+    let (_, after) = spinner(lines)?;
+    after.split(['(', '·']).find_map(|part| STATES.into_iter().find(|s| part.trim_start().starts_with(s)))
+}
+
+/// The verb of `spinner_verb` and what follows its ellipsis, nothing for one of `STATUSES`.
+fn spinner(lines: &[String]) -> Option<(&str, &str)> {
     lines.iter().rev().find_map(|line| {
         let mut chars = line.trim_start().chars();
         let mark = chars.next()?;
@@ -158,12 +184,12 @@ pub fn spinner_verb(lines: &[String]) -> Option<String> {
             && mark != '❯'
             && let Some(status) = STATUSES.iter().find(|s| text.starts_with(**s))
         {
-            return Some((*status).to_owned());
+            return Some((*status, ""));
         }
         let (word, after) = text.split_once('…')?;
         let b_word =
             word.starts_with(char::is_uppercase) && word.chars().all(|c| c.is_alphabetic() || matches!(c, '-' | '\''));
-        (!mark.is_alphanumeric() && b_word && (after.is_empty() || after.starts_with(" ("))).then(|| word.to_owned())
+        (!mark.is_alphanumeric() && b_word && (after.is_empty() || after.starts_with(" ("))).then_some((word, after))
     })
 }
 
@@ -312,12 +338,14 @@ impl Claude {
                     ctx,
                     id,
                     verb: None,
+                    state: None,
                 };
                 if session.status == "busy"
                     && session.has_prompt().is_ok()
                     && let Ok(lines) = crate::act::screen(pid)
                 {
                     session.verb = spinner_verb(&lines);
+                    session.state = spinner_state(&lines);
                     if session.verb.as_deref() == Some(COMPACTING) {
                         session.compaction = Some(compaction(&lines));
                     }
@@ -695,6 +723,26 @@ mod tests {
     }
 
     #[test]
+    fn the_spinner_state_is_read_before_an_effort_or_a_time() {
+        let state = |after: &str| spinner_state(&[format!("✽ Propagating… {after}")]);
+        // as read off a session's console through one stretch of thinking
+        assert_eq!(state("(57s · ↓ 3.7k tokens · thinking with xhigh effort)"), Some("thinking"));
+        assert_eq!(state("(1m 8s · ↓ 4.7k tokens · still thinking with xhigh effort)"), Some("still thinking"));
+        assert_eq!(state("(1m 18s · ↓ 5.8k tokens · thinking more with xhigh effort)"), Some("thinking more"));
+        assert_eq!(
+            state("(1m 28s · ↓ 6.9k tokens · thinking some more with xhigh effort)"),
+            Some("thinking some more")
+        );
+        assert_eq!(state("(1m 43s · ↓ 8.4k tokens · deep in thought with xhigh effort)"), Some("deep in thought"));
+        assert_eq!(state("(1m 43s · ↓ 8.5k tokens · thought for 46s)"), Some("thought for"));
+        assert_eq!(state("(thinking)"), Some("thinking"));
+        assert_eq!(state("(1m 45s · ↓ 8.9k tokens)"), None);
+        assert_eq!(state(""), None);
+        // a status has none
+        assert_eq!(spinner_state(&["✢ Compacting conversation… (1s · thinking)".to_string()]), None);
+    }
+
+    #[test]
     fn a_transcript_timestamp_reads_as_utc() {
         assert_eq!(parse_utc("1970-01-01T00:00:00.000Z"), Some(UNIX_EPOCH));
         let ms = |s: u64, ms: u64| Some(UNIX_EPOCH + Duration::from_millis(s * 1000 + ms));
@@ -720,6 +768,7 @@ mod tests {
             compaction: b_compacting.then_some(Compaction::Manual),
             ctx: None,
             verb: None,
+            state: None,
         };
         assert_eq!(session("cli", "interactive", "idle", false).takes_typing(), Ok(()));
         assert_eq!(session("cli", "", "idle", false).takes_typing(), Ok(()));

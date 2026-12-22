@@ -38,6 +38,14 @@ compacts by itself, and `/compact`, where the spinner says "Compacting conversat
 
 - **Status**: Waiting for API response, Compacting conversation, /compact
 
+While a verb shows, the end of the spinner's parentheses can say what Claude is at, as in
+`(1m 8s · ↓ 4.7k tokens · still thinking with xhigh effort)`. Each of these states is a badge over the verb's scene.
+
+- **State**: thinking, still thinking, thinking more, thinking some more, deep in thought, thought for, picking the thought back up, running tool for, ran tool for
+
+The first five follow one another in one stretch of thinking, at about 0, 10, 20, 30 and 45 seconds, then "thought for
+46s": all six were seen on a 2.1.355 spinner. The last three are only known from the binary's string table.
+
 ## How it was found
 
 Since 2.1.113 Claude Code ships as a Bun-compiled `claude.exe` without its

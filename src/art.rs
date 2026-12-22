@@ -147,8 +147,8 @@ mod tests {
 
     #[test]
     fn a_spinner_verb_finds_its_illustration_by_file_stem() {
-        // the 187 verbs and the 3 statuses of docs/spinner-verbs.md, each checked by resources/ing_illu_v4/draw.py
-        assert_eq!(ILLUSTRATIONS.len(), 190);
+        // the 187 verbs, the 3 statuses and the 9 states of docs/spinner-verbs.md, each checked by resources/ing_illu_v4/draw.py
+        assert_eq!(ILLUSTRATIONS.len(), 199);
         assert_eq!(illustration("Flambéing").map(|i| i.0), Some("flambing"));
         assert_eq!(illustration("Beboppin'").map(|i| i.0), Some("beboppin"));
         assert_eq!(illustration("Dilly-dallying").map(|i| i.0), Some("dilly-dallying"));
@@ -156,6 +156,9 @@ mod tests {
         assert_eq!(illustration("Waiting for API response").map(|i| i.0), Some("waitingforapiresponse"));
         assert_eq!(illustration("Compacting conversation").map(|i| i.0), Some("compactingconversation"));
         assert_eq!(illustration("/compact").map(|i| i.0), Some("compact"));
+        for state in crate::claude::STATES {
+            assert!(illustration(&format!("state-{state}")).is_some(), "{state}");
+        }
         // a verb added by the spinnerVerbs setting
         assert_eq!(illustration("Refactoring"), None);
     }
