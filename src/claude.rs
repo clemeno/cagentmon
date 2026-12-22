@@ -66,7 +66,7 @@ pub struct Session {
     /// read a session file field instead if one comes.
     pub b_compacting: bool,
     pub ctx: Option<Context>,
-    /// The verb of its spinner, "Caramelizing", read off its terminal while
+    /// The verb of its spinner, "Caramelizing", or `WAITING`, read off its terminal while
     /// busy: no file records it.
     pub verb: Option<String>,
 }
@@ -112,15 +112,25 @@ impl Session {
     }
 }
 
+/// What Claude Code's spinner line starts with while the API does not answer,
+/// as in `✻ Waiting for API response · will retry in 9s`.
+const WAITING: &str = "Waiting for API response";
+
 /// The verb of Claude Code's spinner on a terminal's `lines`, as in
 /// `✽ Caramelizing… (1m 57s · ↓ 12.1k tokens)`: the lowest line of a mark,
 /// a space, one capitalized word and an ellipsis ending it or before " (".
-/// A todo in progress takes the verb's place with its own words.
+/// A todo in progress takes the verb's place with its own words, and so does
+/// `WAITING` while the API does not answer: that one is returned as a verb.
 pub fn spinner_verb(lines: &[String]) -> Option<String> {
     lines.iter().rev().find_map(|line| {
         let mut chars = line.trim_start().chars();
         let mark = chars.next()?;
-        let (word, after) = chars.as_str().strip_prefix(' ')?.split_once('…')?;
+        let text = chars.as_str().strip_prefix(' ')?;
+        // not typed at the prompt
+        if !mark.is_alphanumeric() && mark != '❯' && text.starts_with(WAITING) {
+            return Some(WAITING.to_owned());
+        }
+        let (word, after) = text.split_once('…')?;
         let b_word =
             word.starts_with(char::is_uppercase) && word.chars().all(|c| c.is_alphabetic() || matches!(c, '-' | '\''));
         (!mark.is_alphanumeric() && b_word && (after.is_empty() || after.starts_with(" ("))).then(|| word.to_owned())
@@ -635,6 +645,12 @@ mod tests {
         assert_eq!(verb(screen).as_deref(), Some("Caramelizing"));
         assert_eq!(verb("· Beboppin'…\n✻ Flambéing…").as_deref(), Some("Flambéing"));
         assert_eq!(verb("✢ Dilly-dallying… (3s)").as_deref(), Some("Dilly-dallying"));
+        // the API not answering, in place of the verb
+        let waiting = "✻ Waiting for API response · will retry in 9s · check your network";
+        assert_eq!(verb(waiting).as_deref(), Some(WAITING));
+        // a verb again below what an earlier message says of it
+        assert_eq!(verb("● Waiting for API response is shown\n✻ Baking…").as_deref(), Some("Baking"));
+        assert_eq!(verb("❯ Waiting for API response"), None);
         // a todo in progress, a subagent still running, typed text, an idle screen
         for screen in ["✶ Running tests… (2s)", "  ⎿  Running…", "❯ Wait… what", "❯ ", ""] {
             assert_eq!(verb(screen), None, "{screen}");

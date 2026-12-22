@@ -33,6 +33,10 @@ The `spinnerVerbs` setting can append verbs to this list or replace it.
 - **W**: Waddling, Wandering, Warping, Whatchamacalliting, Whirlpooling, Whirring, Whisking, Wibbling, Working, Wrangling
 - **Z**: Zesting, Zigzagging
 
+Not a verb, but illustrated like one: the status shown while the API does not answer.
+
+- **Status**: Waiting for API response
+
 ## How it was found
 
 Since 2.1.113 Claude Code ships as a Bun-compiled `claude.exe` without its
