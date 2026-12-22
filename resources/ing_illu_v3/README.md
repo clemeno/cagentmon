@@ -25,4 +25,4 @@ One anime/manga illustration per Claude Code spinner verb, the 187 of `docs/spin
 `python -I frames.py out.png <verb>…` renders frames across one cycle, as cagentmon plays them, to check a motion by eye.
 
 `python -I dark.py` writes the dark theme version of them all, on `#0a0a0a`, to `../ing_illu_v3_dark`, the set cagentmon
-embeds. Edit the drawings here, never there, then rerun it and look through its `gallery.html`.
+embedded before `../ing_illu_v4`. Edit the drawings here, never there, then rerun it and look through its `gallery.html`.

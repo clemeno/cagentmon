@@ -1,7 +1,7 @@
-//! The illustration of each Claude Code spinner verb, from resources/ing_illu_v3_dark, as
+//! The illustration of each Claude Code spinner verb, from resources/ing_illu_v4, as
 //! the textures a busy session's box shows: a part wrapped in
 //! `<g><animateTransform …/>…</g>` moves as that SMIL says, in the one form
-//! check.py lets through; frames.py renders the same frames to check them by eye.
+//! its draw.py lets through.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -83,7 +83,7 @@ struct Part {
     dur: f32,
 }
 
-/// The animated parts of `svg`; one check.py would refuse is left still.
+/// The animated parts of `svg`; one draw.py would refuse is left still.
 fn parts(svg: &str) -> Vec<Part> {
     svg.match_indices(ANIM)
         .filter_map(|(at, _)| {
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn a_spinner_verb_finds_its_illustration_by_file_stem() {
-        // the 187 verbs and the status of docs/spinner-verbs.md, each checked by resources/ing_illu_v3/check.py
+        // the 187 verbs and the status of docs/spinner-verbs.md, each checked by resources/ing_illu_v4/draw.py
         assert_eq!(ILLUSTRATIONS.len(), 188);
         assert_eq!(illustration("Flambéing").map(|i| i.0), Some("flambing"));
         assert_eq!(illustration("Beboppin'").map(|i| i.0), Some("beboppin"));
