@@ -1,0 +1,22 @@
+# ing_illu_v4
+
+One animated scene per Claude Code spinner verb, the 187 of `docs/spinner-verbs.md`, and one for its status
+"Waiting for API response", staged like a shot of an anime short: a full background with its own light, a cel-shaded
+character or creature acting the verb out, and anime effects (speed and focus lines, cuts, impact flashes, sparkles).
+`../ing_illu_v3` holds the set before, a flat character on white.
+
+The SVGs are generated: edit the scenes, never the SVGs.
+
+- `kit.py`: the drawing kit (motion, characters, props, creatures, backgrounds, effects).
+- `scenes_*.py`: one function per verb, by first letter.
+- `python -I draw.py [verb…]` redraws all the scenes or those named, checks each file and rebuilds `gallery.html`.
+
+What cagentmon's renderer (`src/art.rs`) needs, checked by `draw.py`:
+
+- File: the verb lowercased, every char outside `[a-z0-9-]` removed (Flambéing → `flambing.svg`).
+- Motion only as `<g><animateTransform attributeName="transform" type="rotate|translate|scale" values="…" keyTimes="…"
+  dur="…s" repeatCount="indefinite"/>…</g>`, linear, one `dur` per file, at most 4 s. Eased moves are baked as extra
+  keyframes; blinks, cuts and flipbook frames move off the canvas and back.
+- No `<text>`, CSS, `style`, filter, mask, image or opacity animation. Gradients, opacity and clip paths are fine.
+
+Scenes fill the canvas, so they need no dark version.
