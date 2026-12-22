@@ -15,7 +15,7 @@ eframe = { version = "0.37.0", default-features = false, features = ["accesskit"
 # reads and downloads nothing as long as no crate turns on egui_extras's file or http feature
 egui_commonmark = { version = "0.26.0", default-features = false, features = ["pulldown_cmark"] }
 # the version egui_extras 0.37 takes, without fonts or text: a busy session's spinner verb
-# drawn on its box, frame by frame, from resources/ing_illu_v3 (src/art.rs)
+# drawn on its box, frame by frame, from resources/ing_illu_v3_dark (src/art.rs)
 resvg = { version = "0.45.1", default-features = false }
 # eframe's own version, for its color_fonts only: Segoe UI Emoji's emoji in color, not as
 # outlines

@@ -1,4 +1,4 @@
-//! The illustration of each Claude Code spinner verb, from resources/ing_illu_v3, as
+//! The illustration of each Claude Code spinner verb, from resources/ing_illu_v3_dark, as
 //! the textures a busy session's box shows: a part wrapped in
 //! `<g><animateTransform …/>…</g>` moves as that SMIL says, in the one form
 //! check.py lets through; frames.py renders the same frames to check them by eye.

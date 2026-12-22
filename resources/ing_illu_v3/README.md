@@ -23,3 +23,6 @@ One anime/manga illustration per Claude Code spinner verb, the 175 of `docs/spin
   Browsers play it in `gallery.html`; cagentmon plays the same form on a busy session's card (`src/art.rs`).
 
 `python -I frames.py out.png <verb>…` renders frames across one cycle, as cagentmon plays them, to check a motion by eye.
+
+`python -I dark.py` writes the dark theme version of them all, on `#0a0a0a`, to `../ing_illu_v3_dark`, the set cagentmon
+embeds. Edit the drawings here, never there, then rerun it and look through its `gallery.html`.

@@ -1,11 +1,11 @@
-//! Embeds one illustration per Claude Code spinner verb, `resources/ing_illu_v3/<verb>.svg`,
+//! Embeds one illustration per Claude Code spinner verb, `resources/ing_illu_v3_dark/<verb>.svg`,
 //! as the table `art::ILLUSTRATIONS` includes: (file stem, SVG text), by name.
 
 use std::path::Path;
 use std::{env, fs};
 
 fn main() {
-    let dir = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("resources/ing_illu_v3");
+    let dir = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("resources/ing_illu_v3_dark");
     println!("cargo::rerun-if-changed={}", dir.display());
     let mut svgs: Vec<_> = fs::read_dir(&dir)
         .unwrap()
