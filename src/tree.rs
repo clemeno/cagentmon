@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 const HOLD: Duration = Duration::from_secs(60);
 /// Blank rows kept at the bottom of each tree for its next boxes.
 const SLACK: u32 = 2;
+/// Rows a box with an illustration takes, which its children share.
+pub const ART_ROWS: u32 = 5;
 
 /// Resources one process uses, or a whole subtree once summed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -67,6 +69,8 @@ pub struct Node {
     pub parent: Option<usize>,
     pub depth: usize,
     pub children: Vec<usize>,
+    /// A session whose spinner verb has an illustration, shown under its text.
+    pub b_art: bool,
 }
 
 /// The agent trees, depth-first: each process `is_root` accepts that has no
@@ -128,7 +132,7 @@ fn push(
 /// Appends a node under `parent` and returns its index.
 pub fn attach(nodes: &mut Vec<Node>, parent: Option<usize>, item: Item, depth: usize) -> usize {
     let me = nodes.len();
-    nodes.push(Node { item, parent, depth, children: Vec::new() });
+    nodes.push(Node { item, parent, depth, children: Vec::new(), b_art: false });
     if let Some(p) = parent {
         nodes[p].children.push(me);
     }
@@ -168,7 +172,7 @@ pub struct Band {
 
 /// Row of each node. Each subtree takes a band of rows: the node on its first
 /// row, its children's bands stacked below in order, one blank row between
-/// trees. A band grows at once when it overflows (a tree with `SLACK` spare
+/// trees; a box with an illustration takes `ART_ROWS` at least. A band grows at once when it overflows (a tree with `SLACK` spare
 /// rows), and shrinks only after `HOLD` with rows to spare: a new box mostly
 /// lands in space already there, and one that ends leaves its space a while.
 /// `keys` name the nodes across samples; `bands` is their memory. `b_compact`
@@ -183,12 +187,16 @@ pub fn rows(
     let mut height = vec![0; nodes.len()];
     // children come after their parent, so backward gives each child's height first
     for i in (0..nodes.len()).rev() {
-        let need = nodes[i].children.iter().map(|&k| height[k]).sum::<u32>().max(1);
+        let kids = nodes[i].children.iter().map(|&k| height[k]).sum::<u32>();
+        let own = if nodes[i].b_art { ART_ROWS } else { 1 };
+        let need = kids.max(own);
         let slack = if nodes[i].parent.is_none() && !b_compact { SLACK } else { 0 };
-        let b = bands.entry(keys[i].clone()).or_insert(Band { rows: need + slack, used_at: now });
-        if b_compact || need > b.rows || (need + slack < b.rows && now.duration_since(b.used_at) > HOLD) {
-            *b = Band { rows: need + slack, used_at: now };
-        } else if need + slack >= b.rows {
+        // the rows beside an illustration are spare already
+        let full = (kids.max(1) + slack).max(own);
+        let b = bands.entry(keys[i].clone()).or_insert(Band { rows: full, used_at: now });
+        if b_compact || need > b.rows || (full < b.rows && now.duration_since(b.used_at) > HOLD) {
+            *b = Band { rows: full, used_at: now };
+        } else if full >= b.rows {
             b.used_at = now;
         }
         height[i] = b.rows;
@@ -355,6 +363,26 @@ mod tests {
         assert_eq!(layout_as(&mut bands, &[s1, a, s2], t0, 10, true), [0.0, 0.0, 2.0]);
         // compaction off: a band grows again, with its spare rows, when it overflows
         assert_eq!(layout(&mut bands, &[s1, a, b, s2], t0, 20), [0.0, 0.0, 1.0, 5.0]);
+    }
+
+    #[test]
+    fn rows_make_room_for_an_illustration_which_children_share() {
+        let kids = |n: usize| {
+            let mut nodes = Vec::new();
+            attach(&mut nodes, None, Item::Proc(0), 0);
+            nodes[0].b_art = true;
+            for i in 0..n {
+                attach(&mut nodes, Some(0), Item::Proc(i + 1), 1);
+            }
+            attach(&mut nodes, None, Item::Proc(n + 1), 0);
+            let keys: Vec<String> = (0..nodes.len()).map(|i| i.to_string()).collect();
+            let next = |b_compact| *rows(&nodes, &keys, &mut HashMap::new(), Instant::now(), b_compact).last().unwrap();
+            (next(false), next(true))
+        };
+        // the next tree's row, one blank row after: spare rows only past the illustration's own
+        assert_eq!(kids(0), (6.0, 6.0));
+        assert_eq!(kids(3), (6.0, 6.0));
+        assert_eq!(kids(6), (9.0, 7.0));
     }
 
     #[test]

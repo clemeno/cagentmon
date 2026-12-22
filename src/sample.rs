@@ -178,6 +178,7 @@ impl Sampler {
         for i in 0..nodes.len() {
             let Item::Proc(p) = nodes[i].item else { continue };
             if let Some(s) = sessions.get(&procs[p].pid) {
+                nodes[i].b_art = s.verb.as_deref().and_then(crate::art::illustration).is_some();
                 let depth = nodes[i].depth + 1;
                 for a in self.claude.agents(&s.id) {
                     tree::attach(&mut nodes, Some(i), Item::Agent(agents.len()), depth);

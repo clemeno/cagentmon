@@ -15,8 +15,11 @@ static ILLUSTRATIONS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/illu
 pub const FPS: f32 = 30.0;
 /// How an animated part starts: its `<g>`, then the animation saying how it moves.
 const ANIM: &str = r#"<g><animateTransform attributeName="transform" type=""#;
-/// Sets of frames kept, one set per illustration and size shown.
-const KEEP: usize = 16;
+/// Seconds a set of frames is kept once no longer shown: a set takes tens of MB.
+const KEEP: f64 = 2.0;
+/// The largest side drawn, in pixels.
+// shortcut: stretched past it when zoomed in, raise it if that looks blurry; memory grows with its square
+const MAX_PX: u32 = 450;
 
 /// The illustration of a spinner `verb` and its file stem: the verb in lower
 /// case with only its a-z, 0-9 and hyphens (Flambéing, `flambing`).
@@ -26,18 +29,24 @@ pub fn illustration(verb: &str) -> Option<(&'static str, &'static str)> {
     ILLUSTRATIONS.iter().find(|(s, _)| *s == stem).copied()
 }
 
-/// The texture of illustration `stem` to show now, `px` pixels a side, drawn
-/// on first use; while it moves, it asks for a repaint at its next frame.
+/// The texture of illustration `stem` to show now, `px` pixels a side, `MAX_PX`
+/// at most, drawn on first use; while it moves, it asks for a repaint at its next frame.
 pub fn texture(ctx: &egui::Context, stem: &'static str, svg: &str, px: u32) -> Option<TextureId> {
+    let px = px.min(MAX_PX);
     let parts = parts(svg);
     let count = parts.first().map_or(1, |p| (p.dur * FPS).round().max(1.0) as usize);
-    let i = (ctx.input(|i| i.time) * f64::from(FPS)) as usize % count;
+    let now = ctx.input(|i| i.time);
+    let i = (now * f64::from(FPS)) as usize % count;
     if count > 1 {
         ctx.request_repaint_after(Duration::from_secs_f32(1.0 / FPS));
     }
     let id = Id::unique("art frames");
     let drawn = ctx.data_mut(|d| {
-        d.get_temp_mut_or_default::<Frames>(id).0.get(&(stem, px)).and_then(|f| f.get(i).cloned().flatten())
+        let frames = &mut d.get_temp_mut_or_default::<Frames>(id).0;
+        frames.retain(|_, (shown_at, _)| now - *shown_at < KEEP);
+        let (shown_at, set) = frames.entry((stem, px)).or_insert_with(|| (now, vec![None; count]));
+        *shown_at = now;
+        set[i].clone()
     });
     if let Some(texture) = drawn {
         return Some(texture.id());
@@ -48,19 +57,19 @@ pub fn texture(ctx: &egui::Context, stem: &'static str, svg: &str, px: u32) -> O
         TextureOptions::LINEAR,
     );
     ctx.data_mut(|d| {
-        let frames = &mut d.get_temp_mut_or_default::<Frames>(id).0;
-        // shortcut: all sets go once there are KEEP; keep the recent ones if zooming ever churns them
-        if frames.len() >= KEEP && !frames.contains_key(&(stem, px)) {
-            frames.clear();
+        if let Some((_, set)) = d.get_temp_mut_or_default::<Frames>(id).0.get_mut(&(stem, px)) {
+            set[i] = Some(texture.clone());
         }
-        frames.entry((stem, px)).or_insert_with(|| vec![None; count])[i] = Some(texture.clone());
     });
     Some(texture.id())
 }
 
-/// The frames drawn so far, by illustration and size in pixels.
+/// The frames drawn so far, by illustration and size in pixels, and when each set was last shown.
 #[derive(Clone, Default)]
-struct Frames(HashMap<(&'static str, u32), Vec<Option<TextureHandle>>>);
+struct Frames(HashMap<(&'static str, u32), (f64, Set)>);
+
+/// One illustration's frames at one size, none where not drawn yet.
+type Set = Vec<Option<TextureHandle>>;
 
 /// One animated part: the bytes of its `<g>` and animation in the SVG, and its motion.
 struct Part {

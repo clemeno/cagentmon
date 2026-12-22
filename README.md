@@ -125,7 +125,11 @@ slash command's output. A prompt writes its line at once; `/compact` writes
 its lines only once done. A background agent keeps a session busy after its
 turn closed, but busy since before that line, so it does not count.
 
-The last line of every box is when it started, on the PC's clock, then how
+A busy session's box shows the animated illustration of its spinner's verb
+under its text, across its whole width. It takes 5 rows then, which its
+children share, and one row again once no spinner shows.
+
+The last line of text of every box is when it started, on the PC's clock, then how
 long ago: `started 2026-12-02 09:14 (12 min)`.
 A subagent starts when its transcript was created.
 

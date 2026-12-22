@@ -21,13 +21,15 @@ use crate::tree::{self, Item, Node, Stats};
 use crate::{act, age, art, at, since, size, started};
 
 const NODE: egui::Vec2 = vec2(300.0, 74.0);
-/// The side of a session's spinner verb illustration, on its box's left, above the CPU bar.
-const ART: f32 = 60.0;
 /// The box's corner radius and border width.
 const RADIUS: f32 = 6.0;
 const BORDER: f32 = 1.5;
+/// The side of a session's spinner verb illustration, across its box, between its text and the CPU bar.
+const ART: f32 = NODE.x - 2.0 * BORDER;
 const COL: f32 = NODE.x + 50.0;
 const ROW: f32 = NODE.y + 12.0;
+// a box with an illustration fits in its rows, with the gap between two boxes
+const _: () = assert!(tree::ART_ROWS as f32 * ROW >= ART + ROW);
 const BUSY: Color32 = Color32::from_rgb(80, 200, 120);
 const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
 const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
@@ -195,13 +197,14 @@ pub fn bounds(nodes: &[Node], rows: &[f32]) -> Rect {
     if nodes.is_empty() {
         return Rect::ZERO;
     }
-    let all = (0..nodes.len()).fold(Rect::NOTHING, |r, i| r.union(place(nodes[i].depth, rows[i])));
+    let all = (0..nodes.len()).fold(Rect::NOTHING, |r, i| r.union(place(&nodes[i], rows[i])));
     all.expand(10.0)
 }
 
-/// Where the box of a node at `depth` and `row` sits.
-fn place(depth: usize, row: f32) -> Rect {
-    Rect::from_min_size(pos2(depth as f32 * COL, row * ROW), NODE)
+/// Where the box of node `n` at `row` sits, taller with an illustration.
+fn place(n: &Node, row: f32) -> Rect {
+    let art = if n.b_art { ART } else { 0.0 };
+    Rect::from_min_size(pos2(n.depth as f32 * COL, row * ROW), NODE + vec2(0.0, art))
 }
 
 /// The graph of `snap`. `prev` is the snapshot before it, and `t` the time
@@ -282,15 +285,19 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
     }
     // ease out: quick, then settling
     let k = 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
-    let rect_of = |s: &Snapshot, i: usize| place(s.nodes[i].depth, s.rows[i]);
+    let rect_of = |s: &Snapshot, i: usize| place(&s.nodes[i], s.rows[i]);
     let before = prev.map(index).unwrap_or_default();
     // the box of an open menu, alive: its index and where it stays
-    let pinned = view.menu.as_ref().filter(|m| m.b_alive).map(|m| (m.at, m.rect));
+    let pinned = view
+        .menu
+        .as_ref()
+        .filter(|m| m.b_alive)
+        .map(|m| (m.at, Rect::from_min_size(m.rect.min, rect_of(s, m.at).size())));
     // where each box is drawn, and how opaque
     let placed: Vec<(Rect, f32)> = (0..s.nodes.len())
         .map(|i| match (pinned, prev, before.get(s.keys[i].as_str())) {
             (Some((at, rect)), ..) if at == i => (rect, 1.0),
-            (_, Some(p), Some(&j)) => (Rect::from_min_size(rect_of(p, j).min.lerp(rect_of(s, i).min, k), NODE), 1.0),
+            (_, Some(p), Some(&j)) => (rect_of(p, j).lerp_towards(&rect_of(s, i), k), 1.0),
             _ => (rect_of(s, i), k),
         })
         .collect();
@@ -304,7 +311,9 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
     let View { scene, menu, follow, .. } = view;
     let back = egui::Scene::new().zoom_range(0.1..=2.0).show(ui, scene, |ui| {
         let edge = |ui: &Ui, from: Rect, to: Rect, alpha: f32| {
-            let (a, b) = (from.right_center(), to.left_center());
+            // level with the text, whatever a box shows under it
+            let y = NODE.y / 2.0;
+            let (a, b) = (from.right_top() + vec2(0.0, y), to.left_top() + vec2(0.0, y));
             let mid = (a.x + b.x) / 2.0;
             let stroke = Stroke::new(1.5, ui.visuals().weak_text_color().gamma_multiply(alpha));
             ui.painter().line(vec![a, pos2(mid, a.y), pos2(mid, b.y), b], stroke);
@@ -363,6 +372,8 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         }
         // the box of an open menu that has ended: where it was, as it last was
         if let Some((last, i, rect)) = menu.as_ref().filter(|m| !m.b_alive).map(|m| (m.last.clone(), m.at, m.rect)) {
+            // without its illustration
+            let rect = Rect::from_min_size(rect.min, NODE);
             let hover = node(ui, &last, i, rect, 1.0, true);
             let resp = ui.interact(rect, node_id(&last.keys[i]), Sense::click()).on_hover_text(hover);
             let popup = node_id(&last.keys[i]).with("menu");
@@ -455,7 +466,7 @@ pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
                     compact.store(false, Ordering::Relaxed);
                 }
                 if resp.secondary_clicked() {
-                    *menu = Some(Menu::new(popup, arc, i, place(s.nodes[i].depth, s.rows[i])));
+                    *menu = Some(Menu::new(popup, arc, i, place(&s.nodes[i], s.rows[i])));
                 }
                 context_menu(&resp, popup, s, i, true, menu, follow);
             }
@@ -468,7 +479,7 @@ fn tree_rect(nodes: &[Node], rows: &[f32], root: usize) -> Rect {
     let mut all = Rect::NOTHING;
     let mut todo = vec![root];
     while let Some(i) = todo.pop() {
-        all = all.union(place(nodes[i].depth, rows[i]));
+        all = all.union(place(&nodes[i], rows[i]));
         todo.extend(&nodes[i].children);
     }
     all.expand(10.0)
@@ -640,7 +651,8 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
 
 /// Whether every box of `a` sits where it does in `b`, and no box came or went.
 pub fn same_layout(a: &Snapshot, b: &Snapshot) -> bool {
-    a.keys == b.keys && a.rows == b.rows && a.nodes.iter().map(|n| n.depth).eq(b.nodes.iter().map(|n| n.depth))
+    let shape = |n: &Node| (n.depth, n.b_art);
+    a.keys == b.keys && a.rows == b.rows && a.nodes.iter().map(shape).eq(b.nodes.iter().map(shape))
 }
 
 /// Each node's index by its key.
@@ -660,8 +672,6 @@ struct Card<'a> {
     /// CPU of the bar along the bottom, in percent of the machine.
     cpu: f32,
     ctx: Option<&'a Context>,
-    /// A session's box: its text leaves room on the left for its spinner verb.
-    b_verb_room: bool,
     verb: Option<&'a str>,
 }
 
@@ -691,16 +701,17 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     painter.rect_filled(bar, 0.0, heat(card.cpu));
     painter.rect_stroke(rect, RADIUS, Stroke::new(BORDER, card.border), StrokeKind::Inside);
 
-    // always on a session's box, busy or not: its text stays in place from one turn to the next
-    let left = if card.b_verb_room { ART + 14.0 } else { 8.0 };
-    let at = |row: f32| rect.min + vec2(left, 5.0 + row * 16.0);
+    let at = |row: f32| rect.min + vec2(8.0, 5.0 + row * 16.0);
     let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
     if let Some((stem, svg)) = card.verb.and_then(art::illustration) {
-        let square = Rect::from_min_size(rect.min + vec2(6.0, 4.0), egui::Vec2::splat(ART));
-        // drawn at its size on screen, in quarter steps as `sharp_text`, so it stays sharp when zoomed
-        let z = ((zoom * 4.0).ceil() / 4.0).max(1.0);
+        // down to the CPU bar, whose place it leaves free
+        let square = Rect::from_min_size(rect.min + vec2(BORDER, NODE.y - BORDER - 5.0), egui::Vec2::splat(ART));
+        // drawn at its size on screen, in quarter steps as `sharp_text`
+        let z = (zoom * 4.0).ceil() / 4.0;
         let px = (ART * z * ui.ctx().pixels_per_point()).round() as u32;
-        if let Some(texture) = art::texture(ui.ctx(), stem, svg, px) {
+        if ui.is_rect_visible(square)
+            && let Some(texture) = art::texture(ui.ctx(), stem, svg, px)
+        {
             painter.image(texture, square, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
         }
     }
@@ -823,7 +834,6 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 hover: format!("{}\n{}\n{state}", a.kind, a.description),
                 cpu: 0.0,
                 ctx: a.ctx.as_ref(),
-                b_verb_room: false,
                 verb: None,
             };
         }
@@ -865,7 +875,6 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             ),
             cpu: t.cpu,
             ctx: ss.ctx.as_ref(),
-            b_verb_room: true,
             verb: ss.verb.as_deref(),
         },
         None => Card {
@@ -884,7 +893,6 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             hover: format!("{cmd}\n{own}"),
             cpu: if n.children.is_empty() { p.stats.cpu } else { t.cpu },
             ctx: None,
-            b_verb_room: false,
             verb: None,
         },
     }
@@ -920,7 +928,10 @@ mod tests {
     use super::*;
 
     fn nodes(depths: &[usize]) -> Vec<Node> {
-        depths.iter().map(|&depth| Node { item: Item::Proc(0), parent: None, depth, children: vec![] }).collect()
+        depths
+            .iter()
+            .map(|&depth| Node { item: Item::Proc(0), parent: None, depth, children: vec![], b_art: false })
+            .collect()
     }
 
     #[test]
@@ -997,8 +1008,8 @@ mod tests {
         (n[0].children, n[1].children) = (vec![1, 3], vec![2]);
         let rows = [0.0, 0.0, 0.0, 1.0, 2.0];
         let tree = tree_rect(&n, &rows, 0);
-        assert_eq!(tree, place(0, 0.0).union(place(2, 0.0)).union(place(1, 1.0)).expand(10.0));
-        assert!(!tree.intersects(place(0, 2.0)));
-        assert_eq!(tree_rect(&n, &rows, 4), place(0, 2.0).expand(10.0));
+        assert_eq!(tree, place(&n[0], 0.0).union(place(&n[2], 0.0)).union(place(&n[3], 1.0)).expand(10.0));
+        assert!(!tree.intersects(place(&n[4], 2.0)));
+        assert_eq!(tree_rect(&n, &rows, 4), place(&n[4], 2.0).expand(10.0));
     }
 }
