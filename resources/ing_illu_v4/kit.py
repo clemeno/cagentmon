@@ -173,7 +173,8 @@ def spin(body, x, y, turns=1):
 
 def show(body, *spans):
 	"""`body` only during `spans`, (from, to) fractions of the loop: elsewhere it is off the canvas."""
-	keys, away = [], (3000, 0)
+	# diagonal, for a mirrored parent hidden too: across alone, the two shifts would cancel out
+	keys, away = [], (9000, 9000)
 	t = 0
 	for a, b in spans:
 		if a > t or a > 0:
@@ -586,7 +587,7 @@ def chara(x, y, s=1, sx=1, r=0, hair='brown', back='bob', top='hoodie', c='#5b8f
 	draw = {side: arm(side, a[0], sc, bare=short, **a[1]) for side, a in arms.items()}
 	hidden = ''.join(draw[k] for k in draw if arms[k][1].get('back'))
 	front = ''.join(draw[k] for k in draw if not arms[k][1].get('back'))
-	body = hair_back(back, hc) + behind + hidden + legs + low + neck + torso(top, c, c2, c3) + first
+	body = hair_back(back, hc) + behind + hidden + legs + neck + torso(top, c, c2, c3) + low + first
 	def place(part):
 		part = M('t', [0, bob, 0], part, cyc=bobs) if bob else part
 		return G(part, x, y, s, r, sx=sx if sx != 1 else None)
