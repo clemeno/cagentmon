@@ -307,6 +307,27 @@ def combobulating():
 	return pastel('#ffe0b8', '#ffd1dc', 'stars') + who + table(420) + glow(300, 450, 180, '#ffffff', .7, .2, 2) + arms + G(jig, 300, 460, 1.15) + show(burst(300, 460, 190, cyc=8) + focus('#ffffff', 300, 460), (.67, .73)) + show(sparkles((180, 380, 1.4), (430, 390, 1.6), (300, 340, 1.1), cyc=4), (.7, .95))
 
 
+@scene(3)
+def compactingconversation():
+	# the press goes down in two pushes, holds, and springs back
+	t = [0, .16, .26, .42, .5, .78, .9, 1]
+	size = [1, .66, .74, .34, .38, .36, 1.08, 1]
+	lean = [0, 26, 20, 60, 56, 58, -8, 0]
+	press = lambda body: M('t', [(0, 545 - 200 * k) for k in size], body, times=t)
+	talk = lambda i, side, c, ink: P(f'M{side * 84} {-40 * i - 26} L{side * 138} {-40 * i - 4} L{side * 70} {-40 * i - 6} Z', c, INK, 3.6) + R(-110 + side * 14, -40 * i - 38, 220, 36, c, INK, 3.6, r=15) + L(f'M{side * 14 - 88} {-40 * i - 26} h{120 + i * 31 % 50} M{side * 14 - 88} {-40 * i - 14} h{70 + i * 47 % 80}', ink, 5)
+	stack = G(M('s', [(1 + (1 - k) * .3, k) for k in size], ''.join(talk(i, 1 if i % 2 else -1, '#ff9d5c' if i % 2 else '#ffffff', '#fff1dc' if i % 2 else '#b9bfd6') for i in range(5)), times=t), 300, 545)
+	plank = press(R(150, -18, 300, 20, lin('#e0a868', '#a8683c'), INK, 3.8, r=6) + L('M170 -9 h90 M300 -7 h120', '#8a5540', 2.6, .7))
+	hands = lambda side: A([(side * 84, (515 - 200 * k - 150 - d) / 1.1) for k, d in zip(size, lean)], grip='flat', times=t)
+	girl = lambda face, mou, brow, extra='': chara(300, 150, 1.1, hair='teal', bangs='side', back='twin', eye='amber', face=face, mou=mou, brow=brow, top='tee', c='#ffd34f', c2='#ffffff', extra=headband('#e0484f') + extra, split=True, bob=0, blink=False, left=hands(-1), right=hands(1))
+	moods = (girl('tight', 'teeth', 'angry', sweat(-92, -26, 1, 3)), (0, .44)), (girl('happy', 'open', 'up'), (.44, .8)), (girl('wide', 'o', 'up'), (.8, 1))
+	down = lambda body: M('t', [(0, d) for d in lean], body, times=t)
+	who, arms = down(''.join(show(g[0], s) for g, s in moods)), down(moods[0][0][1])
+	words = ''.join(G(M('t', [(0, 0), (0, 0), (x, y), (x, y)], M('s', [0, 0, 1, 1, 0, 0], L(f'M-14 0 h{18 + i * 7 % 16}', INK, 12) + L(f'M-14 0 h{18 + i * 7 % 16}', '#ff9d5c' if i % 2 else '#ffffff', 6), times=[0, a, a + .05, a + .22, a + .3, 1]), times=[0, a, a + .3, 1]), 300 + (150 if x > 0 else -150), 500) for i, (x, y, a) in enumerate(((-120, -90, .06), (120, -110, .08), (-130, -20, .1), (130, -30, .12), (-110, -150, .3), (110, -160, .31), (-140, -70, .33), (140, -80, .34))))
+	gauge = R(40, 60, 44, 230, '#fffaf0', INK, 3.8, r=20) + M('s', [(1, k) for k in size], R(50, 78, 24, 202, lin('#f2563f', '#ffb03f', '#8ee07a'), r=10), piv=(62, 280), times=t) + L('M66 110 h12 M66 160 h12 M66 210 h12', INK, 3)
+	hit = show(L('M120 470 l-44 -22 M112 510 h-50 M480 470 l44 -22 M488 510 h50', '#ffffff', 9), (.4, .52))
+	return rays('#ffb45e', '#ffc987') + show(focus('#ffffff', 300, 440, 220, o=.75), (.34, .5)) + gauge + who + table(520, '#c98455') + shade(300, 548, 180) + hit + stack + plank + arms + words + show(sparkles((130, 420, 1.4), (470, 410, 1.5), (180, 330, 1), (440, 320, 1.1), c='#fffbe0', cyc=3), (.46, .8)) + veil(o=.2)
+
+
 @scene(4)
 def composing():
 	who, arms = chara(280, 230, 1.15, hair='silver', bangs='swept', back='long', eye='violet', face='closed', mou='smile', top='suit', c='#3f4c86', c3='#ff8fb0', split=True, tilt=-5, nod=5, left=A([(-70, 160), (-100, 150), (-60, 162), (-80, 146), (-70, 160)], grip='flat', cyc=2), right=A([(70, 150), (50, 162), (100, 148), (80, 160), (70, 150)], grip='flat', cyc=2))

@@ -33,9 +33,9 @@ The `spinnerVerbs` setting can append verbs to this list or replace it.
 - **W**: Waddling, Wandering, Warping, Whatchamacalliting, Whirlpooling, Whirring, Whisking, Wibbling, Working, Wrangling
 - **Z**: Zesting, Zigzagging
 
-Not a verb, but illustrated like one: the status shown while the API does not answer.
+Not verbs, but illustrated like them: the statuses shown while the API does not answer and while the conversation compacts.
 
-- **Status**: Waiting for API response
+- **Status**: Waiting for API response, Compacting conversation
 
 ## How it was found
 

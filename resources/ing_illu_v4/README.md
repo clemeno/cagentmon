@@ -1,8 +1,9 @@
 # ing_illu_v4
 
-One animated scene per Claude Code spinner verb, the 187 of `docs/spinner-verbs.md`, and one for its status
-"Waiting for API response", staged like a shot of an anime short: a full background with its own light, a cel-shaded
-character or creature acting the verb out, and anime effects (speed and focus lines, cuts, impact flashes, sparkles).
+One animated scene per Claude Code spinner verb, the 187 of `docs/spinner-verbs.md`, and one for each of its
+statuses "Waiting for API response" and "Compacting conversation", staged like a shot of an anime short: a full
+background with its own light, a cel-shaded character or creature acting the verb out, and anime effects (speed and focus
+lines, cuts, impact flashes, sparkles).
 cagentmon embeds this set (`build.rs`); `../ing_illu_v3` holds the one before, a flat character on white.
 
 The SVGs are generated: edit the scenes, never the SVGs.

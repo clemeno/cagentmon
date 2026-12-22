@@ -66,7 +66,7 @@ pub struct Session {
     /// read a session file field instead if one comes.
     pub b_compacting: bool,
     pub ctx: Option<Context>,
-    /// The verb of its spinner, "Caramelizing", or `WAITING`, read off its terminal while
+    /// The verb of its spinner, "Caramelizing", or one of `STATUSES`, read off its terminal while
     /// busy: no file records it.
     pub verb: Option<String>,
 }
@@ -112,23 +112,26 @@ impl Session {
     }
 }
 
-/// What Claude Code's spinner line starts with while the API does not answer,
-/// as in `✻ Waiting for API response · will retry in 9s`.
-const WAITING: &str = "Waiting for API response";
+/// What Claude Code's spinner line starts with in place of a verb while the API does not answer,
+/// as in `✻ Waiting for API response · will retry in 9s`, and while it compacts.
+const STATUSES: [&str; 2] = ["Waiting for API response", "Compacting conversation"];
 
 /// The verb of Claude Code's spinner on a terminal's `lines`, as in
 /// `✽ Caramelizing… (1m 57s · ↓ 12.1k tokens)`: the lowest line of a mark,
 /// a space, one capitalized word and an ellipsis ending it or before " (".
 /// A todo in progress takes the verb's place with its own words, and so does
-/// `WAITING` while the API does not answer: that one is returned as a verb.
+/// one of `STATUSES`: that one is returned as a verb.
 pub fn spinner_verb(lines: &[String]) -> Option<String> {
     lines.iter().rev().find_map(|line| {
         let mut chars = line.trim_start().chars();
         let mark = chars.next()?;
         let text = chars.as_str().strip_prefix(' ')?;
         // not typed at the prompt
-        if !mark.is_alphanumeric() && mark != '❯' && text.starts_with(WAITING) {
-            return Some(WAITING.to_owned());
+        if !mark.is_alphanumeric()
+            && mark != '❯'
+            && let Some(status) = STATUSES.iter().find(|s| text.starts_with(**s))
+        {
+            return Some((*status).to_owned());
         }
         let (word, after) = text.split_once('…')?;
         let b_word =
@@ -283,7 +286,7 @@ impl Claude {
                     id,
                     verb: None,
                 };
-                if session.status == "busy" && !session.b_compacting && session.has_prompt().is_ok() {
+                if session.status == "busy" && session.has_prompt().is_ok() {
                     session.verb = crate::act::screen(pid).ok().and_then(|lines| spinner_verb(&lines));
                 }
                 (pid, session)
@@ -647,7 +650,8 @@ mod tests {
         assert_eq!(verb("✢ Dilly-dallying… (3s)").as_deref(), Some("Dilly-dallying"));
         // the API not answering, in place of the verb
         let waiting = "✻ Waiting for API response · will retry in 9s · check your network";
-        assert_eq!(verb(waiting).as_deref(), Some(WAITING));
+        assert_eq!(verb(waiting).as_deref(), Some("Waiting for API response"));
+        assert_eq!(verb("✻ Compacting conversation… (12s)").as_deref(), Some("Compacting conversation"));
         // a verb again below what an earlier message says of it
         assert_eq!(verb("● Waiting for API response is shown\n✻ Baking…").as_deref(), Some("Baking"));
         assert_eq!(verb("❯ Waiting for API response"), None);

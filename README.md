@@ -127,8 +127,9 @@ turn closed, but busy since before that line, so it does not count.
 
 A busy session's box shows the animated illustration of its spinner's verb
 under its text, across its width inside the border, or that of "Waiting for
-API response" while the API does not answer. It takes 5 rows then, which its
-children share, and one row again once no spinner shows.
+API response" while the API does not answer, or of "Compacting conversation"
+while it compacts. It takes 5 rows then, which its children share, and one row
+again once no spinner shows.
 
 The last line of text of every box is when it started, on the PC's clock, then how
 long ago: `started 2026-12-02 09:14 (12 min)`.
