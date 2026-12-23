@@ -518,8 +518,9 @@ is late or has stopped.
 - `src/terminal.rs` reads a session's console and types into it: before each
   paste or key, it checks that the session still takes it.
 - `src/transcript.rs` follows the transcripts in their panel,
-  reading each one as it grows, with each one's prompt and its queue;
-  `src/paste.rs` saves the images pasted into a prompt as PNG files.
+  reading each one as it grows, with each one's prompt; `src/outbox.rs` holds
+  what the prompt sends, from its queue until the transcript has it, and
+  `src/paste.rs` saves the images pasted into it as PNG files.
 - A panic or a window that cannot open (no OpenGL) is written to
   `%TEMP%\cagentmon.log`: the release build has no console.
 

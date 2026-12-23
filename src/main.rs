@@ -13,6 +13,7 @@ mod config;
 mod dialog;
 mod graph;
 mod marks;
+mod outbox;
 mod panel;
 mod paste;
 mod redact;

@@ -20,6 +20,7 @@ use serde_json::Value;
 use crate::claude::{self, INTERRUPT, Session, Status};
 use crate::colors::{self, ALERT, BUSY, COMPACTING, IDLE};
 use crate::marks::Mark;
+use crate::outbox::{ATTACHING, Outbox};
 use crate::paste::Pasted;
 use crate::sample::Snapshot;
 use crate::tree::Item;
@@ -41,18 +42,6 @@ const STARTING: f64 = 30.0;
 /// How long before a session started waiting its question may have been
 /// saved by the hook, which runs just before the dialog opens.
 const SAVED_SLACK: Duration = Duration::from_secs(60);
-/// Seconds the queued messages wait after an image's path is pasted into
-/// the session's prompt: Claude Code reads the file meanwhile, and an Enter
-/// typed sooner sends the message without it. The README gives it too.
-/// shortcut: a guess, not a check that the image arrived; raise it if images go missing.
-const ATTACHING: f64 = 3.0;
-/// Seconds between two tries of a queue that failed to go; in the README too.
-const RETRY: f64 = 2.0;
-/// Seconds from its send after which a sent message its transcript does not
-/// have goes, once its session is idle or gone; in the README too. Longer
-/// than the 2 s between two readings of the session's status
-/// (`sample::INTERVAL`), which says busy once the session takes the message.
-const SETTLE: f64 = 10.0;
 const TOOL: Color32 = Color32::from_rgb(120, 170, 230);
 /// An interruption, the state of a cell whose subject was interrupted, and a
 /// task stopped or killed.
@@ -130,28 +119,10 @@ pub struct Watch {
     prompt: String,
     /// The prompt's height at the last frame, which the entries above leave room for.
     prompt_height: f32,
-    /// Messages queued from its prompt, not submitted to the session yet
-    /// (`in_prompt` of them may sit in its prompt): they go together, each on
-    /// a new line, once no dialog is open.
-    queued: Vec<String>,
-    /// How many of `queued` are in the session's prompt already, their Enter
-    /// not typed: a dialog opened in between, most likely.
-    in_prompt: usize,
-    /// What each delivery typed into the session with its Enter (its queued
-    /// messages, each on a new line), and when, in egui time: shown under its
-    /// entries until its transcript has it, or until `SETTLE` has passed and
-    /// its session is idle or gone.
-    sent: Vec<(String, f64)>,
-    /// The images pasted into its prompt (Ctrl+V of a screenshot), shown
-    /// beside Send until their message goes.
-    images: Vec<Pasted>,
-    /// When the last image's path was pasted into the session's prompt, in egui time.
-    pasted_at: f64,
-    /// When typing what waits last failed, in egui time.
-    failed_at: f64,
-    /// Why the last Ctrl+V of an image, the last typing into its terminal, or
-    /// the last click on a link failed.
-    send_error: Option<String>,
+    /// What its prompt sends to its session.
+    outbox: Outbox,
+    /// Why the last click on a link failed.
+    link_error: Option<String>,
     /// A question Claude asks that the transcript has not answered yet.
     asked: Option<ask::Asked>,
     /// The id of the last question the transcript answered: the hook's copy
@@ -204,13 +175,8 @@ impl Watch {
             gone: None,
             prompt: String::new(),
             prompt_height: 0.0,
-            queued: Vec::new(),
-            in_prompt: 0,
-            sent: Vec::new(),
-            images: Vec::new(),
-            pasted_at: f64::NEG_INFINITY,
-            failed_at: f64::NEG_INFINITY,
-            send_error: None,
+            outbox: Outbox::default(),
+            link_error: None,
             asked: None,
             done: None,
             fresh: None,
@@ -285,81 +251,6 @@ impl Watch {
     /// Whether its prompt can queue for its session, whatever its status, or why not.
     fn reachable(&self, snap: Option<&Snapshot>) -> Result<(), &'static str> {
         self.session(snap)?.2.has_prompt()
-    }
-
-    /// Whether messages or images wait to be typed.
-    fn b_waiting(&self) -> bool {
-        !self.queued.is_empty() || self.images.iter().any(|p| !p.b_typed)
-    }
-
-    /// Drops what is not typed into the session yet. Once only the Enter of
-    /// typed messages is left, drops those too: their text stays in the
-    /// terminal's prompt, to send or clear there.
-    fn drop_queued(&mut self) {
-        let kept = if self.in_prompt < self.queued.len() { self.in_prompt } else { 0 };
-        self.queued.truncate(kept);
-        self.in_prompt = kept;
-        self.images.retain(|p| p.b_typed);
-    }
-
-    /// Types what waits into `target`, the session at its prompt, with
-    /// `paste` (`terminal::paste`): the paths of the images not pasted yet at
-    /// once, then the queued messages and Enter, `ATTACHING` seconds after
-    /// the last image. A failed try waits `RETRY` seconds for the next, and
-    /// types again only what did not go.
-    fn deliver(
-        &mut self,
-        now: f64,
-        target: Result<(u32, u64), &'static str>,
-        mut paste: impl FnMut(u32, u64, &[String], bool) -> Result<(), (usize, String)>,
-    ) {
-        let Ok((pid, start)) = target else {
-            return;
-        };
-        if now - self.failed_at < RETRY {
-            return;
-        }
-        let paths: Vec<String> =
-            self.images.iter().filter(|p| !p.b_typed).map(|p| p.path.display().to_string()).collect();
-        let result = if !paths.is_empty() {
-            let result = paste(pid, start, &paths, false);
-            let n = result.as_ref().map_or_else(|e| e.0, |_| paths.len());
-            self.images.iter_mut().filter(|p| !p.b_typed).take(n).for_each(|p| p.b_typed = true);
-            if n > 0 {
-                self.pasted_at = now;
-            }
-            result
-        } else if !self.queued.is_empty() && now - self.pasted_at >= ATTACHING {
-            let rest = self.queued[self.in_prompt..].join("\n");
-            let text = match self.in_prompt {
-                // only the Enter is left
-                n if n == self.queued.len() => String::new(),
-                // below the messages already in the prompt
-                n if n > 0 => format!("\n{rest}"),
-                // apart from the [Image #N] placeholders pasted before it
-                _ if !self.images.is_empty() => format!(" {rest}"),
-                _ => rest,
-            };
-            let result = paste(pid, start, std::slice::from_ref(&text), true);
-            match &result {
-                Ok(()) => {
-                    self.sent.push((self.queued.join("\n"), now));
-                    self.queued.clear();
-                    self.images.clear();
-                    self.in_prompt = 0;
-                }
-                // the text went into the prompt, its Enter did not
-                Err((n, _)) if *n > 0 && !text.is_empty() => self.in_prompt = self.queued.len(),
-                Err(_) => {}
-            }
-            result
-        } else {
-            return;
-        };
-        self.send_error = result.err().map(|e| e.1);
-        if self.send_error.is_some() {
-            self.failed_at = now;
-        }
     }
 
     /// What its session or subagent is doing, for its cell's title, and in
@@ -452,24 +343,13 @@ impl Watch {
             if added.iter().any(|e| e.0 == Kind::User)
                 && let Some((_, content)) = message(&v)
             {
-                // whole words: a short message ("ok") is not one inside another word
-                let said = format!(" {} ", words(&result(content)));
-                let held = |s: &(String, f64)| match words(&s.0) {
-                    // a message of images alone
-                    w if w.is_empty() => said.contains("[Image #"),
-                    w => said.contains(&format!(" {w} ")),
-                };
-                // Claude Code joins the messages queued during a turn into one:
-                // the newest sent message the line holds goes, and the older ones, taken before it
-                if let Some(i) = self.sent.iter().rposition(held) {
-                    self.sent.drain(..=i);
-                }
+                self.outbox.arrived(&result(content));
             }
             self.entries.extend(added);
             // a message went with images pasted into the prompt, from here or its terminal
             // shortcut: a re-read from the tail replays old lines, and drops thumbnails still in the prompt
             if v["imagePasteIds"].as_array().is_some_and(|ids| !ids.is_empty()) {
-                self.images.retain(|p| !p.b_typed);
+                self.outbox.images_arrived();
             }
             if let Some(a) = ask::asked(&v) {
                 // the call already shown, from the hook or read again, keeps what is picked
@@ -513,12 +393,6 @@ fn message(v: &Value) -> Option<(bool, &Value)> {
         }
         _ => None,
     }
-}
-
-/// `s` with each run of white space as one space, ends trimmed: a message's
-/// line breaks may come back as `\r\n`.
-fn words(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The entries of one transcript line, parsed.
@@ -741,24 +615,17 @@ fn cell(area: Rect, i: usize, cols: usize, rows: usize) -> Rect {
 fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
     let reach = w.reachable(snap);
     let target = w.target(snap);
-    if w.b_waiting() {
+    if let Some(waiting) = w.outbox.waiting() {
         ui.horizontal(|ui| {
             let drop = "Drop the queued messages and images not typed into the session yet; once only \
                         the Enter is left, that too: what is typed stays in the terminal's prompt";
             if ui.small_button("×").on_hover_text(drop).clicked() {
-                w.drop_queued();
+                w.outbox.drop_waiting();
             }
-            let mut parts: Vec<String> = w.queued.iter().filter(|q| !q.is_empty()).cloned().collect();
-            match w.images.iter().filter(|p| !p.b_typed).count() {
-                0 => {}
-                1 => parts.push("1 image".into()),
-                n => parts.push(format!("{n} images")),
-            }
-            ui.add(Label::new(RichText::new(format!("queued: {}", parts.join(" · "))).weak()).truncate())
-                .on_hover_text(format!(
-                    "Once no dialog is open in the session's terminal (idle or busy), the images go \
+            ui.add(Label::new(RichText::new(format!("queued: {waiting}")).weak()).truncate()).on_hover_text(format!(
+                "Once no dialog is open in the session's terminal (idle or busy), the images go \
                      into it, then the messages, together, each on a new line, {ATTACHING} s after the last image"
-                ));
+            ));
         });
         // a minimized window gets no frame: keep painting until the queue has gone
         ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
@@ -773,7 +640,7 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
             Ok(()) => send,
         };
         // right to left: the first one pasted ends up leftmost
-        for p in w.images.iter().rev() {
+        for p in w.outbox.images().iter().rev() {
             let (tint, state) = match p.b_typed {
                 true => (Color32::WHITE, "In the session's prompt, to go with the next message"),
                 false => (Color32::GRAY, "Queued: pasted into the session's prompt once no dialog is open"),
@@ -832,27 +699,21 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
         }
         let edit = field.inner;
         if edit.changed() {
-            w.send_error = None;
+            (w.outbox.error, w.link_error) = (None, None);
         }
         w.b_focused = edit.has_focus();
         if let Some(image) = image {
-            w.send_error = match reach {
-                Err(why) => Some(why.into()),
-                Ok(()) => Pasted::new(ui.ctx(), image).map(|p| w.images.push(p)).err(),
-            };
+            w.outbox.attach(reach.map_err(String::from).and_then(|()| Pasted::new(ui.ctx(), image)));
         }
-        let text = w.prompt.trim();
-        // a message of images alone is an empty line
-        if (send.clicked() || b_enter)
-            && reach.is_ok()
-            && (!text.is_empty() || (w.queued.is_empty() && !w.images.is_empty()))
-        {
-            w.queued.push(text.to_string());
+        if (send.clicked() || b_enter) && reach.is_ok() && w.outbox.queue(w.prompt.trim()) {
             w.prompt.clear();
-            w.send_error = None;
+            w.link_error = None;
         }
     });
-    w.deliver(ui.input(|i| i.time), target, terminal::paste);
+    if let Ok((pid, start)) = target {
+        let paste = |pastes: &[String], b_enter| terminal::paste(pid, start, pastes, b_enter);
+        w.outbox.deliver(ui.input(|i| i.time), paste);
+    }
 }
 
 /// Whether `e` is an Enter that sends the prompt: not Shift+Enter, which
@@ -1048,12 +909,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
             }
             continue;
         }
-        // a sent message the transcript will not show word for word (a slash command
-        // with arguments, written as tags; text edited in the terminal's prompt before
-        // its Enter) goes SETTLE seconds after its send, once its session is idle or gone
-        if !session.as_ref().is_ok_and(|s| !matches!(s.2.status, Status::Idle | Status::Unknown(_))) {
-            w.sent.retain(|s| now - s.1 < SETTLE);
-        }
+        w.outbox.settle(now, session.as_ref().ok().map(|s| &s.2.status));
         let (state, color) = w.state(snap, now);
         let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
         // the toggles at the right, the title truncated before them
@@ -1077,12 +933,12 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                 ui.add(Label::new(RichText::new(&w.title).strong()).truncate()).on_hover_text(hover);
             });
         });
-        for e in [&w.error, &w.send_error].into_iter().flatten() {
+        for e in [&w.error, &w.outbox.error, &w.link_error].into_iter().flatten() {
             ui.colored_label(ALERT, e);
         }
         // room for the prompt under the entries, and the queue's line above it
         let row = ui.spacing().interact_size.y;
-        let queue = if w.b_waiting() { row + ui.spacing().item_spacing.y } else { 0.0 };
+        let queue = if w.outbox.waiting().is_some() { row + ui.spacing().item_spacing.y } else { 0.0 };
         let below = w.prompt_height.max(row) + ui.spacing().item_spacing.y + queue;
         let b_jump = std::mem::take(&mut w.b_jump);
         // the user's last message in a bubble whose top is above the view, pinned at the view's top,
@@ -1171,7 +1027,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     // raw, only the links: a backtick or a > is what Claude Code wrote
                     marks::label(ui, text, w.b_markdown);
                 }
-                for (text, _) in &w.sent {
+                for text in w.outbox.sent() {
                     let text = if text.is_empty() { "(images)" } else { text };
                     let hint = "Sent: not in the transcript yet";
                     if w.b_markdown {
@@ -1218,7 +1074,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         let clicked = |c: &mut OutputCommand| matches!(c, OutputCommand::OpenUrl(_));
         for c in ui.output_mut(|o| o.commands.extract_if(.., clicked).collect::<Vec<_>>()) {
             if let OutputCommand::OpenUrl(link) = c {
-                w.send_error = act::open_url(&link.url).err();
+                w.link_error = act::open_url(&link.url).err();
             }
         }
     }
@@ -1398,149 +1254,32 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
     }
 
-    fn image(ctx: &eframe::egui::Context) -> Pasted {
-        Pasted::new(ctx, std::sync::Arc::new(eframe::egui::ColorImage::new([1, 1], vec![Color32::RED]))).unwrap()
-    }
-
     #[test]
-    fn the_queue_goes_outside_a_dialog_its_images_first_then_its_messages() {
+    fn the_transcript_tells_the_outbox_what_arrived() {
         let ctx = eframe::egui::Context::default();
-        let mut w = Watch::new("t".into(), PathBuf::new());
-        w.queued = vec!["one".into(), r"two in C:\tools\".into()];
-        w.images.push(image(&ctx));
-        let path = w.images[0].path.display().to_string();
-        let mut typed: Vec<(Vec<String>, bool)> = Vec::new();
-        let mut ok = |_: u32, _: u64, pastes: &[String], b_enter: bool| {
-            typed.push((pastes.to_vec(), b_enter));
-            Ok(())
-        };
-        // in a dialog: nothing goes
-        w.deliver(10.0, Err("dialog"), &mut ok);
-        // at its prompt: the image's path at once, no Enter
-        w.deliver(11.0, Ok((1, 2)), &mut ok);
-        assert!(w.images[0].b_typed && w.b_waiting());
-        // the messages wait while Claude Code reads the image
-        w.deliver(11.0 + ATTACHING - 0.5, Ok((1, 2)), &mut ok);
-        w.deliver(11.0 + ATTACHING, Ok((1, 2)), &mut ok);
-        assert_eq!(typed, [(vec![path], false), (vec![" one\ntwo in C:\\tools\\".to_string()], true)]);
-        assert!(!w.b_waiting() && w.images.is_empty());
-    }
-
-    #[test]
-    fn a_queue_that_fails_keeps_its_messages_and_tries_again_later() {
-        let mut w = Watch::new("t".into(), PathBuf::new());
-        w.queued = vec!["one".into()];
-        let mut tries = 0;
-        let mut waiting = |_: u32, _: u64, _: &[String], _: bool| {
-            tries += 1;
-            Err((0, "the session is waiting now".to_string()))
-        };
-        w.deliver(10.0, Ok((1, 2)), &mut waiting);
-        w.deliver(10.0 + RETRY - 0.5, Ok((1, 2)), &mut waiting);
-        assert_eq!((tries, w.queued.len(), w.send_error.as_deref()), (1, 1, Some("the session is waiting now")));
-        w.deliver(10.0 + RETRY, Ok((1, 2)), |_, _, _, _| Ok(()));
-        assert!(w.queued.is_empty() && w.send_error.is_none());
-    }
-
-    #[test]
-    fn a_dialog_between_the_text_and_its_enter_leaves_only_the_rest_to_type() {
-        let typed = std::cell::RefCell::new(Vec::new());
-        let paste = |r: Result<(), (usize, String)>| {
-            let typed = &typed;
-            move |_: u32, _: u64, p: &[String], b: bool| {
-                typed.borrow_mut().push((p.to_vec(), b));
-                r.clone()
-            }
-        };
-        // the text went in, then a dialog opened before the Enter
-        let dialog = || Err((1, "the session is waiting now".to_string()));
-        let mut w = Watch::new("t".into(), PathBuf::new());
-        w.queued = vec!["one".into()];
-        w.deliver(10.0, Ok((1, 2)), paste(dialog()));
-        assert_eq!(w.in_prompt, 1);
-        // nothing queued since: only the Enter
-        w.deliver(10.0 + RETRY, Ok((1, 2)), paste(Ok(())));
-        w.queued.push("two".into());
-        w.deliver(20.0, Ok((1, 2)), paste(dialog()));
-        // queued since: below the text already in the prompt
-        w.queued.push("three".into());
-        w.deliver(20.0 + RETRY, Ok((1, 2)), paste(Ok(())));
-        assert!(w.queued.is_empty() && w.in_prompt == 0);
-        let s = |t: &str| vec![t.to_string()];
-        assert_eq!(typed.into_inner(), [(s("one"), true), (s(""), true), (s("two"), true), (s("\nthree"), true)]);
-    }
-
-    #[test]
-    fn a_sent_message_shows_until_the_transcript_has_it() {
         let path = std::env::temp_dir().join(format!("cagentmon-sent-{}.jsonl", std::process::id()));
         std::fs::write(&path, "").unwrap();
         let mut w = Watch::new("t".into(), path.clone());
         w.read().unwrap();
-        w.queued = vec!["one".into(), "two".into()];
-        w.deliver(10.0, Ok((1, 2)), |_, _, _, _| Ok(()));
-        w.queued = vec!["three".into()];
-        w.deliver(20.0, Ok((1, 2)), |_, _, _, _| Ok(()));
-        assert_eq!(w.sent, [("one\ntwo".to_string(), 10.0), ("three".to_string(), 20.0)]);
+        w.outbox.queue("one two");
+        w.outbox.deliver(10.0, |_, _| Ok(()));
+        let pixel = eframe::egui::ColorImage::new([1, 1], vec![Color32::RED]);
+        w.outbox.attach(Pasted::new(&ctx, std::sync::Arc::new(pixel)));
+        w.outbox.deliver(20.0, |_, _| Ok(()));
         let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
-        // a tool's result, then a message typed in the terminal
+        // a tool's result, then Claude's own words: not the user's
         writeln!(f, r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","content":"one two"}}]}}}}"#)
             .unwrap();
-        writeln!(f, r#"{{"type":"user","message":{{"content":"other"}}}}"#).unwrap();
+        writeln!(f, r#"{{"type":"assistant","message":{{"content":"one two"}}}}"#).unwrap();
         w.read().unwrap();
-        assert_eq!(w.sent.len(), 2);
-        // taken mid-turn, its line break as \r\n, after an image's placeholder
-        writeln!(f, r#"{{"type":"attachment","attachment":{{"type":"queued_command","prompt":"[Image #1] one\r\ntwo","origin":{{"kind":"human"}}}}}}"#).unwrap();
+        assert_eq!((w.outbox.sent().count(), w.outbox.images().len()), (1, 1));
+        // taken mid-turn
+        writeln!(f, r#"{{"type":"attachment","attachment":{{"type":"queued_command","prompt":"one two","origin":{{"kind":"human"}}}}}}"#).unwrap();
         w.read().unwrap();
-        assert_eq!(w.sent, [("three".to_string(), 20.0)]);
-        // not inside another word
-        writeln!(f, r#"{{"type":"user","message":{{"content":"threefold"}}}}"#).unwrap();
-        w.read().unwrap();
-        assert_eq!(w.sent.len(), 1);
-        // sent apart during a turn, joined by Claude Code into one line
-        w.queued = vec!["four".into()];
-        w.deliver(30.0, Ok((1, 2)), |_, _, _, _| Ok(()));
-        writeln!(f, r#"{{"type":"user","message":{{"content":"three\nfour"}}}}"#).unwrap();
-        w.read().unwrap();
-        assert!(w.sent.is_empty());
-        // a message of images alone waits for its placeholder
-        w.queued = vec![String::new()];
-        w.deliver(40.0, Ok((1, 2)), |_, _, _, _| Ok(()));
-        writeln!(f, r#"{{"type":"user","message":{{"content":"other"}}}}"#).unwrap();
-        w.read().unwrap();
-        assert_eq!(w.sent.len(), 1);
-        writeln!(f, r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"[Image #2]"}}]}}}}"#).unwrap();
-        w.read().unwrap();
-        assert!(w.sent.is_empty());
-        std::fs::remove_file(&path).unwrap();
-    }
-
-    #[test]
-    fn the_cross_drops_what_is_not_typed_then_the_enter_left() {
-        let mut w = Watch::new("t".into(), PathBuf::new());
-        w.queued = vec!["one".into(), "two".into()];
-        w.in_prompt = 1;
-        w.drop_queued();
-        // "one" sits in the terminal's prompt, its Enter still to come
-        assert_eq!((w.queued.clone(), w.in_prompt), (vec!["one".to_string()], 1));
-        w.drop_queued();
-        assert!(w.queued.is_empty() && w.in_prompt == 0);
-    }
-
-    #[test]
-    fn a_message_with_pasted_images_clears_the_ones_in_the_prompt() {
-        let ctx = eframe::egui::Context::default();
-        let path = std::env::temp_dir().join(format!("cagentmon-images-{}.jsonl", std::process::id()));
-        std::fs::write(&path, "").unwrap();
-        let mut w = Watch::new("t".into(), path.clone());
-        w.read().unwrap();
-        w.images = vec![image(&ctx), image(&ctx)];
-        w.images[0].b_typed = true;
-        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        assert_eq!((w.outbox.sent().count(), w.outbox.images().len()), (0, 1));
         writeln!(f, r#"{{"type":"user","message":{{"content":"see [Image #1]"}},"imagePasteIds":[1]}}"#).unwrap();
         w.read().unwrap();
-        // the one still queued stays
-        assert_eq!(w.images.len(), 1);
-        assert!(!w.images[0].b_typed);
+        assert!(w.outbox.images().is_empty());
         std::fs::remove_file(&path).unwrap();
     }
 

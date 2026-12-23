@@ -24,5 +24,10 @@ The console a session runs in, seen from outside: read for its spinner, typed in
 A session in VS Code has none.
 _Avoid_: window (Windows Terminal's, which **Open** brings forward)
 
+**Outbox**:
+What the user sends a session from its followed transcript's prompt: queued until it is typed
+into the terminal, then sent until the transcript has it.
+_Avoid_: queue (only the part not typed yet)
+
 **Compaction**:
 A session summing up its context to free room: manual on `/compact`, automatic otherwise.
