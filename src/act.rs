@@ -1,7 +1,7 @@
 //! What the graph's right-click menu and the transcripts' prompts do outside
 //! the window: bring a session's window forward, resume an ended session or
-//! start a new one in a picked folder, open a transcript or a program's
-//! folder, end a process tree, type into a session's terminal or read it.
+//! start a new one in a picked folder, open a transcript, a program's folder
+//! or a web address, end a process tree, type into a session's terminal or read it.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -29,11 +29,11 @@ use windows::Win32::System::Console::{
 };
 use windows::Win32::UI::Shell::{
     FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
-    SIGDN_FILESYSPATH,
+    SIGDN_FILESYSPATH, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    SW_RESTORE, SetForegroundWindow, ShowWindow,
+    SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow,
 };
 use windows::core::{BOOL, GUID, HSTRING, PCWSTR, w};
 
@@ -154,6 +154,26 @@ pub fn foreground() -> isize {
 /// Opens a file with its default program.
 pub fn open_file(path: &Path) -> Result<(), String> {
     spawn(Command::new("explorer").arg(path))
+}
+
+/// Opens a web address in the default browser, in a new tab of its window. Only a web
+/// address: a transcript holds text from anywhere, and Windows would run a program's path.
+pub fn open_url(url: &str) -> Result<(), String> {
+    if !is_web(url) {
+        return Err(format!("Not a web address: {url}"));
+    }
+    // SAFETY: the strings live until the call returns
+    let r = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL) };
+    // over 32 on success, as its documentation says
+    if r.0 as isize > 32 { Ok(()) } else { Err(format!("Windows did not open {url} (error {})", r.0 as isize)) }
+}
+
+/// Whether `url` is http or https, and holds nothing that could end it in the browser's
+/// command line, where the rest would be read as options.
+fn is_web(url: &str) -> bool {
+    let scheme = url.split_once("://").map_or("", |(scheme, _)| scheme);
+    ["http", "https"].iter().any(|s| scheme.eq_ignore_ascii_case(s))
+        && !url.contains(|c: char| c == '"' || c.is_whitespace() || c.is_control())
 }
 
 /// Opens Explorer on the folder of `path`, with the file selected.
@@ -709,6 +729,14 @@ mod tests {
         assert_eq!(encode(&decode(&text).unwrap()), text);
         assert_eq!(decode(&text).unwrap().len(), 3);
         assert!(decode("1,2,3").err().is_some_and(|e| e.contains("1,2,3")));
+    }
+
+    #[test]
+    fn only_a_web_address_opens() {
+        assert!(is_web("https://a.b/c?d=e&f") && is_web("HTTP://localhost:3000"));
+        for url in ["file:///C:/x.exe", r"C:\x.exe", "src/main.rs", "https://a.b/\" --option", "https://a.b/ c"] {
+            assert!(!is_web(url), "{url}");
+        }
     }
 
     #[test]

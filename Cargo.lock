@@ -469,6 +469,7 @@ dependencies = [
  "epaint",
  "memchr",
  "png 0.18.1",
+ "pulldown-cmark",
  "resvg",
  "serde_json",
  "sysinfo",

@@ -297,8 +297,18 @@ tool call and its result:
 The outputs show without the terminal's color codes. Off, they show as
 Claude Code wrote them: the raw Markdown, the tags; the changes of edits do
 not show, since raw would mean unredacted. Formatted, a message's
-links do not open and its images do not load: showing it reads no file and
-fetches no URL. What egui's fonts lack comes from Windows' fonts, read once
+images do not load: showing it reads no file and fetches no URL.
+
+A click on a web link, written as Markdown or as a bare `https://…`, opens
+it in a new tab of the default browser. Only `http` and `https` addresses
+open: a click on any other link (a file's path) says so in red. An icon
+after each link copies its address; one after each passage between backticks
+copies its text, and one at the end of each quote copies the quote, without
+its `>` but with its other Markdown. A code block has its own at its top
+right. The icon turns into a ✔ once clicked. Raw, only the links have one,
+and the copy of your last message pinned at the top has none.
+
+What egui's fonts lack comes from Windows' fonts, read once
 at start (15 MB of memory): an emoji from Segoe UI Emoji, in color, skin
 tones and joined emoji (🧑‍💻) included, a flag as its two letters, which is
 all that font has for one; then a symbol from Segoe UI Symbol. The cell's title

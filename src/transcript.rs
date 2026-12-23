@@ -5,25 +5,25 @@ use std::collections::{HashSet, VecDeque};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 use eframe::egui::{
     Align, Button, Color32, Event, Frame, Id, Image, InnerResponse, Key, KeyboardShortcut, Label, Layout, Margin,
-    Modifiers, Rect, Response, RichText, ScrollArea, Sense, Shape, StrokeKind, TextEdit, TextStyle, Ui, UiBuilder,
-    ViewportCommand, WidgetText, pos2, style::ScrollAnimation, text::TextWrapping, vec2,
+    Modifiers, OutputCommand, Rect, Response, RichText, ScrollArea, Sense, Shape, StrokeKind, TextEdit, TextStyle, Ui,
+    UiBuilder, ViewportCommand, pos2, style::ScrollAnimation, text::TextWrapping, vec2,
 };
-use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
+use egui_commonmark::CommonMarkCache;
 use serde_json::Value;
 
 use crate::claude::{self, Compaction, INTERRUPT, Session, WAITING_QUESTION};
 use crate::graph::COMPACTING_AUTO;
+use crate::marks::Mark;
 use crate::paste::Pasted;
 use crate::sample::Snapshot;
 use crate::tree::Item;
-use crate::{act, ask, redact};
+use crate::{act, ask, marks, redact};
 
 /// Bytes read from the end of a transcript when it starts being followed.
 /// shortcut: a single line longer than this at the end (an API request
@@ -152,8 +152,8 @@ pub struct Watch {
     pasted_at: f64,
     /// When typing what waits last failed, in egui time.
     failed_at: f64,
-    /// Why the last Ctrl+V of an image, or the last typing into its
-    /// terminal, failed.
+    /// Why the last Ctrl+V of an image, the last typing into its terminal, or
+    /// the last click on a link failed.
     send_error: Option<String>,
     /// A question Claude asks that the transcript has not answered yet.
     asked: Option<ask::Asked>,
@@ -876,27 +876,33 @@ fn bubble(fill: Color32) -> Frame {
 
 /// `text` in a bubble at the right of `ui`, as wide as its text wrapped to
 /// `BUBBLE_SHARE` of the row, the text at the bubble's left; whole, or
-/// shrunk to its first `SHRUNK_ROWS` rows. Returns the bubble (its text's
-/// response inside), and whether the text is longer than those rows.
-fn user_bubble(ui: &mut Ui, text: RichText, fill: Color32, b_whole: bool) -> (InnerResponse<Response>, bool) {
+/// shrunk to its first `SHRUNK_ROWS` rows, with the links and copy buttons of
+/// its `marks`. Returns the bubble (its text's response inside), and whether
+/// the text is longer than those rows.
+fn user_bubble(
+    ui: &mut Ui,
+    text: RichText,
+    marks: &[Mark],
+    fill: Color32,
+    b_whole: bool,
+) -> (InnerResponse<Response>, bool) {
     let frame = bubble(fill);
     let pad = frame.total_margin().sum();
     let row = ui.available_rect_before_wrap();
-    let wrap = (row.width() * BUBBLE_SHARE - pad.x).max(20.0);
-    let mut job = Arc::unwrap_or_clone(WidgetText::from(text).into_layout_job(
-        ui.style(),
-        TextStyle::Body.into(),
-        ui.text_valign(),
-    ));
+    // a button may follow the last character of the longest row
+    let room = if marks.is_empty() { 0.0 } else { marks::BUTTON };
+    let wrap = (row.width() * BUBBLE_SHARE - pad.x - room).max(20.0);
     let rows = if b_whole { usize::MAX } else { SHRUNK_ROWS };
-    job.wrap = TextWrapping { max_rows: rows, ..TextWrapping::wrap_at_width(wrap) };
-    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let galley = marks::layout(ui, text, marks, TextWrapping { max_rows: rows, ..TextWrapping::wrap_at_width(wrap) });
     let b_long = galley.elided || galley.rows.len() > SHRUNK_ROWS;
-    let width = galley.size().x + pad.x;
+    let inner = galley.size().x + room;
+    let width = inner + pad.x;
     let rect = Rect::from_min_size(pos2(row.right() - width, row.top()), vec2(width, row.height()));
-    // the label draws the galley as laid out here; no tooltip of the whole text: the toggle shows it
-    let label = Label::new(galley).show_tooltip_when_elided(false);
-    let shown = ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| frame.show(ui, |ui| ui.add(label))).inner;
+    let content = |ui: &mut Ui| {
+        ui.set_min_width(inner);
+        marks::show(ui, galley, marks)
+    };
+    let shown = ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| frame.show(ui, content)).inner;
     (shown, b_long)
 }
 
@@ -906,8 +912,8 @@ fn user_bubble(ui: &mut Ui, text: RichText, fill: Color32, b_whole: bool) -> (In
 /// Returns the bubble's place.
 fn user_message(ui: &mut Ui, text: &str, n: (u64, usize), whole: &mut HashSet<(u64, usize)>) -> Rect {
     let b_whole = whole.contains(&n);
-    let (shown, b_long) =
-        user_bubble(ui, RichText::new(text).color(ui.visuals().strong_text_color()), USER_BUBBLE, b_whole);
+    let color = ui.visuals().strong_text_color();
+    let (shown, b_long) = user_bubble(ui, RichText::new(text).color(color), &marks::scan(text).0, USER_BUBBLE, b_whole);
     let at = shown.response.rect;
     if b_long {
         let (label, hover) = if b_whole { ("▴", "Shrink this message") } else { ("▾", "Show the whole message") };
@@ -929,7 +935,8 @@ fn pinned(ui: &mut Ui, view: Rect, text: &str) {
     ui.shrink_clip_rect(view);
     let strip = ui.painter().add(Shape::Noop);
     let color = ui.visuals().strong_text_color();
-    let (shown, _) = user_bubble(&mut ui, RichText::new(text).color(color), USER_BUBBLE, false);
+    // no links nor buttons: the strip takes the clicks
+    let (shown, _) = user_bubble(&mut ui, RichText::new(text).color(color), &[], USER_BUBBLE, false);
     let bottom = shown.response.rect.bottom() + ui.spacing().item_spacing.y;
     let rect = Rect::from_min_max(view.min, pos2(view.max.x, bottom));
     ui.painter().set(strip, Shape::rect_filled(rect, 0.0, ui.visuals().panel_fill));
@@ -1105,7 +1112,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                         && let Some(lines) = tagged(text, ui.visuals().weak_text_color())
                     {
                         for (line, color) in lines {
-                            ui.label(RichText::new(line).monospace().color(color));
+                            marks::label(ui, RichText::new(line).monospace().color(color), true);
                         }
                         continue;
                     }
@@ -1115,7 +1122,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     {
                         for (j, (part, b_reminder)) in parts.into_iter().enumerate() {
                             if b_reminder {
-                                ui.label(RichText::new(part).monospace().weak());
+                                marks::label(ui, RichText::new(part).monospace().weak(), true);
                             } else {
                                 let at = user_message(ui, &part, (w.dropped + i as u64, j), &mut w.whole);
                                 if at.top() < top {
@@ -1147,7 +1154,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                                 ui.available_width() * BUBBLE_SHARE - bubble(CLAUDE_BUBBLE).total_margin().sum().x;
                             bubble(CLAUDE_BUBBLE).show(ui, |ui| {
                                 ui.set_max_width(max);
-                                ui.scope_builder(scope, |ui| CommonMarkViewer::new().show(ui, &mut w.markdown, text));
+                                ui.scope_builder(scope, |ui| marks::markdown(ui, &mut w.markdown, text));
                             });
                             continue;
                         }
@@ -1169,7 +1176,8 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                             continue;
                         }
                     };
-                    ui.label(text);
+                    // raw, only the links: a backtick or a > is what Claude Code wrote
+                    marks::label(ui, text, w.b_markdown);
                 }
                 for (text, _) in &w.sent {
                     let text = if text.is_empty() { "(images)" } else { text };
@@ -1177,7 +1185,8 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                     if w.b_markdown {
                         // fainter than a message the transcript has; shrunk, until the transcript has it
                         let faint = USER_BUBBLE.gamma_multiply(0.5);
-                        user_bubble(ui, RichText::new(text).italics().weak(), faint, false).0.inner.on_hover_text(hint);
+                        let rich = RichText::new(text).italics().weak();
+                        user_bubble(ui, rich, &marks::scan(text).0, faint, false).0.inner.on_hover_text(hint);
                     } else {
                         ui.label(RichText::new(format!("> {text}")).italics().weak()).on_hover_text(hint);
                     }
@@ -1213,6 +1222,13 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         // egui sticks again
         w.b_jump = w.b_autoscroll && (!b_end || b_reached);
         prompt(&mut ui, w, snap);
+        // eframe opens none itself: built without its `links` feature
+        let clicked = |c: &mut OutputCommand| matches!(c, OutputCommand::OpenUrl(_));
+        for c in ui.output_mut(|o| o.commands.extract_if(.., clicked).collect::<Vec<_>>()) {
+            if let OutputCommand::OpenUrl(link) = c {
+                w.send_error = act::open_url(&link.url).err();
+            }
+        }
     }
     if let Some(i) = closed {
         watches.remove(i);
@@ -1543,7 +1559,7 @@ mod tests {
         let mut got = Vec::new();
         let mut out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
             for (text, b_whole) in [("short", false), (long.as_str(), false), (long.as_str(), true)] {
-                let (shown, b_long) = user_bubble(ui, RichText::new(text), USER_BUBBLE, b_whole);
+                let (shown, b_long) = user_bubble(ui, RichText::new(text), &[], USER_BUBBLE, b_whole);
                 got.push((shown.response.rect.height(), b_long));
             }
         });

@@ -11,6 +11,7 @@ mod claude;
 mod config;
 mod dialog;
 mod graph;
+mod marks;
 mod panel;
 mod paste;
 mod redact;
@@ -376,7 +377,7 @@ fn local(unix: u64) -> Option<SYSTEMTIME> {
     Some(loc)
 }
 
-/// The symbol of a Markdown code block's copy button, in egui_commonmark.
+/// The symbol of a copy button: a Markdown code block's, in egui_commonmark, and those of `marks`.
 const COPY: &str = "🗐";
 
 /// `COPY` drawn on whole pixels: two squares, the front one over the back one's
