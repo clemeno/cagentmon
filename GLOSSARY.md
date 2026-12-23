@@ -1,0 +1,23 @@
+# cagentmon
+
+A live window of the Claude Code sessions running on this PC: what each one is doing, what it
+runs, and its transcript, which can be followed and answered.
+
+## Language
+
+**Session**:
+One running Claude Code, in a terminal or in VS Code, known by the file it keeps in
+`~/.claude/sessions`.
+_Avoid_: agent, instance
+
+**Subagent**:
+An agent a session started, which runs inside that session's process.
+_Avoid_: child session, task
+
+**Status**:
+What a session is doing: idle, busy, compacting, waiting on its question, waiting on another
+dialog, or unknown. One at a time, decided from its file, its transcript and its spinner.
+_Avoid_: state (what the spinner says Claude is at, "still thinking")
+
+**Compaction**:
+A session summing up its context to free room: manual on `/compact`, automatic otherwise.

@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use eframe::egui::{self, Color32, Sense, Stroke, Ui, pos2, vec2};
 
+use crate::colors::ALERT;
 use crate::graph;
 use crate::sample::{HISTORY, INTERVAL, Point, Snapshot};
 use crate::{age, log_path, since, size};
@@ -14,7 +15,6 @@ use crate::{age, log_path, since, size};
 /// than 25 GB of RAM is in use or less than 6 GB of commit charge is free.
 const RAM_USED_MAX: u64 = 25 << 30;
 const COMMIT_FREE_MIN: u64 = 6 << 30;
-const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 /// A snapshot older than this means the sampling thread is late: over two
 /// samples' time, with a margin.
 const STALE_SECS: u64 = 2 * INTERVAL.as_secs() + 1;

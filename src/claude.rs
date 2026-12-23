@@ -2,6 +2,7 @@
 //! subagents, how full each context window is, and the plan's quotas.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -35,7 +36,7 @@ const LOCAL_OUTPUT: &str = "<local-command-stdout>";
 const COMPACT_AFTER: Duration = Duration::from_secs(3);
 /// A session file's `waitingFor` while Claude's question dialog is up; other
 /// dialogs say it too: an MCP server's form, a choice before a cloud session.
-pub const WAITING_QUESTION: &str = "input needed";
+const WAITING_QUESTION: &str = "input needed";
 /// The window of a model requested with the `[1m]` suffix.
 const ONE_MILLION: u64 = 1_000_000;
 
@@ -48,33 +49,72 @@ pub enum Compaction {
     Auto,
 }
 
+/// What a session is doing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Status {
+    Idle,
+    /// A turn runs.
+    Busy,
+    /// Its context is being compacted, which its file calls busy too.
+    Compacting(Compaction),
+    /// It waits on Claude's question dialog, or on one its file calls the same (`WAITING_QUESTION`).
+    Question,
+    /// It waits on another dialog: what its file says of it, "permission prompt", "dialog open"…
+    Waiting(String),
+    /// What its file says instead, which this version of cagentmon does not know; empty for nothing.
+    Unknown(String),
+}
+
+impl Status {
+    /// What a session file says alone: a compaction reads as busy.
+    fn read(file: &Value) -> Self {
+        match file["status"].as_str().unwrap_or("") {
+            "idle" => Status::Idle,
+            "busy" => Status::Busy,
+            "waiting" => match file["waitingFor"].as_str().unwrap_or("") {
+                WAITING_QUESTION => Status::Question,
+                other => Status::Waiting(other.into()),
+            },
+            other => Status::Unknown(other.into()),
+        }
+    }
+}
+
+impl fmt::Display for Status {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(match self {
+            Status::Idle => "idle",
+            Status::Busy => "busy",
+            Status::Compacting(_) => "compacting",
+            Status::Question | Status::Waiting(_) => "waiting",
+            Status::Unknown(status) => status,
+        })
+    }
+}
+
 /// What `~/.claude/sessions/<pid>.json` says about a running session.
 pub struct Session {
     pub id: String,
     pub name: String,
     pub cwd: String,
-    pub status: String,
+    /// From its file, with the compaction its spinner says, or one inferred:
+    /// busy for `COMPACT_AFTER`, since after its transcript's last line, which
+    /// ends where no turn runs.
+    /// shortcut: Claude Code records no compaction in progress: with no terminal
+    /// to read, one mid-turn goes unseen, so does any in a VS Code session with
+    /// no Stop hook, and a long `!` shell command or prompt hook may count;
+    /// read a session file field instead if one comes.
+    pub status: Status,
     pub entrypoint: String,
     /// "interactive" for a session at its prompt; "bg", "daemon" or
     /// "daemon-worker" for one nobody types into; empty in older versions.
     pub kind: String,
     /// The Claude Code version it runs.
     pub version: String,
-    /// While `status` is "waiting", what for: `WAITING_QUESTION`, "permission
-    /// prompt", "dialog open"…
-    pub waiting_for: String,
     /// Its transcript, `projects/<project>/<id>.jsonl`, once its project folder is found.
     pub transcript: Option<PathBuf>,
-    /// When `status` last changed.
+    /// When its file's status last changed.
     pub since: SystemTime,
-    /// The compaction it runs, said by its spinner, or inferred: busy for
-    /// `COMPACT_AFTER`, since after its transcript's last line, which ends
-    /// where no turn runs.
-    /// shortcut: Claude Code records no compaction in progress: with no terminal
-    /// to read, one mid-turn goes unseen, so does any in a VS Code session with
-    /// no Stop hook, and a long `!` shell command or prompt hook may count;
-    /// read a session file field instead if one comes.
-    pub compaction: Option<Compaction>,
     pub ctx: Option<Context>,
     /// The verb of its spinner, "Caramelizing", one of `STATUSES` or a todo's words, read off its
     /// terminal while busy: no file records it.
@@ -102,11 +142,11 @@ impl Session {
     /// would take its keys, an unknown status.
     pub fn takes_messages(&self) -> Result<(), &'static str> {
         self.has_prompt()?;
-        match self.status.as_str() {
-            "idle" | "busy" => Ok(()),
+        match self.status {
+            Status::Idle | Status::Busy | Status::Compacting(_) => Ok(()),
             // the typed Enter would answer it: approve a permission, pick an option
-            "waiting" => Err("the session waits on a dialog in its terminal"),
-            _ => Err("the session's status is unknown"),
+            Status::Question | Status::Waiting(_) => Err("the session waits on a dialog in its terminal"),
+            Status::Unknown(_) => Err("the session's status is unknown"),
         }
     }
 
@@ -114,12 +154,12 @@ impl Session {
     /// is idle (no turn, no compaction), or why not.
     pub fn takes_typing(&self) -> Result<(), &'static str> {
         self.has_prompt()?;
-        match self.status.as_str() {
+        match self.status {
+            Status::Idle => Ok(()),
             // the typed Enter would answer its question
-            "waiting" => Err("the session waits for an answer in its terminal"),
-            _ if self.compaction.is_some() => Err("the session is compacting"),
-            "idle" => Ok(()),
-            _ => Err("the session is busy: available once it is idle"),
+            Status::Question | Status::Waiting(_) => Err("the session waits for an answer in its terminal"),
+            Status::Compacting(_) => Err("the session is compacting"),
+            Status::Busy | Status::Unknown(_) => Err("the session is busy: available once it is idle"),
         }
     }
 
@@ -127,7 +167,8 @@ impl Session {
     /// while that runs, where the spinner says the same as for an automatic one.
     pub fn art(&self) -> Option<&str> {
         let verb = self.verb.as_deref()?;
-        Some(if verb == COMPACTING && self.compaction == Some(Compaction::Manual) { "/compact" } else { verb })
+        let b_manual = verb == COMPACTING && self.status == Status::Compacting(Compaction::Manual);
+        Some(if b_manual { "/compact" } else { verb })
     }
 
     /// What its spinner says, as text: "Caramelizing… still thinking".
@@ -297,8 +338,13 @@ impl Claude {
 
     /// The session files that `is_live` accepts, given their PID and their
     /// process's start in Unix seconds; a file left by a dead session, or
-    /// caught mid-write, is skipped.
-    pub fn sessions(&mut self, is_live: impl Fn(u32, Option<u64>) -> bool) -> HashMap<u32, Session> {
+    /// caught mid-write, is skipped. `screen` reads the lines of a session's
+    /// terminal (`act::screen`): called for a busy one that has a prompt.
+    pub fn sessions(
+        &mut self,
+        is_live: impl Fn(u32, Option<u64>) -> bool,
+        screen: impl Fn(u32) -> Result<Vec<String>, String>,
+    ) -> HashMap<u32, Session> {
         let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
         // procStart is a Windows FILETIME: 100 ns steps since 1601
         let start = |v: &Value| {
@@ -329,35 +375,34 @@ impl Claude {
                 let ctx = tail.as_ref().and_then(|t| self.context(t, Some(&id)));
                 let ms = ["statusUpdatedAt", "updatedAt", "startedAt"].iter().find_map(|k| v[k].as_u64());
                 let since = ms.and_then(|ms| epoch(Duration::from_millis(ms))).unwrap_or(UNIX_EPOCH);
-                let status = text(&v, "status");
+                let status = Status::read(&v);
+                let b_busy = status == Status::Busy;
                 // busy since after that line: a background agent keeps a closed turn busy since its start
-                let b_inferred = status == "busy"
+                let b_inferred = b_busy
                     && tail.and_then(|t| t.turn_over_at).is_some_and(|at| since > at)
                     && SystemTime::now().duration_since(since).unwrap_or_default() >= COMPACT_AFTER;
                 let mut session = Session {
                     name: text(&v, "name"),
                     cwd: text(&v, "cwd"),
-                    status,
+                    status: if b_inferred { Status::Compacting(Compaction::Manual) } else { status },
                     entrypoint: text(&v, "entrypoint"),
                     kind: text(&v, "kind"),
                     version: text(&v, "version"),
-                    waiting_for: text(&v, "waitingFor"),
                     transcript,
                     since,
-                    compaction: b_inferred.then_some(Compaction::Manual),
                     ctx,
                     id,
                     verb: None,
                     state: None,
                 };
-                if session.status == "busy"
+                if b_busy
                     && session.has_prompt().is_ok()
-                    && let Ok(lines) = crate::act::screen(pid)
+                    && let Ok(lines) = screen(pid)
                 {
                     session.verb = spinner_verb(&lines);
                     session.state = spinner_state(&lines);
                     if session.verb.as_deref() == Some(COMPACTING) {
-                        session.compaction = Some(compaction(&lines));
+                        session.status = Status::Compacting(compaction(&lines));
                     }
                 }
                 (pid, session)
@@ -455,12 +500,12 @@ impl Claude {
     }
 }
 
-/// What a session file says now, read again rather than from the last
-/// sample, `~/.claude/sessions/<pid>.json`: its status, and what it waits for.
-pub fn state_now(pid: u32) -> Option<(String, String)> {
+/// What a session file says now, `~/.claude/sessions/<pid>.json`, read again
+/// rather than from the last sample; a compaction reads as busy.
+pub fn status_now(pid: u32) -> Option<Status> {
     let file = std::env::home_dir()?.join(".claude").join("sessions").join(format!("{pid}.json"));
     let v = read_json(&file)?;
-    Some((v["status"].as_str()?.to_string(), v["waitingFor"].as_str().unwrap_or("").to_string()))
+    v["status"].is_string().then(|| Status::read(&v))
 }
 
 /// Whether a subagent's transcript says it finished: its `.meta.json` beside it.
@@ -767,48 +812,98 @@ mod tests {
 
     #[test]
     fn a_terminal_session_takes_typing_when_idle_and_messages_outside_a_dialog() {
-        let session = |entrypoint: &str, kind: &str, status: &str, b_compacting: bool| Session {
+        let session = |entrypoint: &str, kind: &str, status: Status| Session {
             id: String::new(),
             name: String::new(),
             cwd: String::new(),
-            status: status.into(),
+            status,
             entrypoint: entrypoint.into(),
             kind: kind.into(),
             version: String::new(),
-            waiting_for: String::new(),
             transcript: None,
             since: SystemTime::UNIX_EPOCH,
-            compaction: b_compacting.then_some(Compaction::Manual),
             ctx: None,
             verb: None,
             state: None,
         };
-        assert_eq!(session("cli", "interactive", "idle", false).takes_typing(), Ok(()));
-        assert_eq!(session("cli", "", "idle", false).takes_typing(), Ok(()));
+        let at_prompt = |status: Status| session("cli", "interactive", status);
+        let compacting = || Status::Compacting(Compaction::Manual);
+        assert_eq!(at_prompt(Status::Idle).takes_typing(), Ok(()));
+        assert_eq!(session("cli", "", Status::Idle).takes_typing(), Ok(()));
         let why = |s: Session| s.takes_typing().unwrap_err();
-        assert!(why(session("claude-vscode", "interactive", "idle", false)).contains("terminal"));
-        assert!(why(session("cli", "bg", "idle", false)).contains("background"));
-        assert!(why(session("cli", "interactive", "waiting", false)).contains("answer"));
-        assert!(why(session("cli", "interactive", "busy", true)).contains("compacting"));
-        assert!(why(session("cli", "interactive", "busy", false)).contains("busy"));
+        assert!(why(session("claude-vscode", "interactive", Status::Idle)).contains("terminal"));
+        assert!(why(session("cli", "bg", Status::Idle)).contains("background"));
+        assert!(why(at_prompt(Status::Question)).contains("answer"));
+        assert!(why(at_prompt(compacting())).contains("compacting"));
+        assert!(why(at_prompt(Status::Busy)).contains("busy"));
         // a busy terminal session still has a prompt to queue for
-        assert_eq!(session("cli", "interactive", "busy", false).has_prompt(), Ok(()));
-        assert!(session("claude-vscode", "interactive", "idle", false).has_prompt().is_err());
+        assert_eq!(at_prompt(Status::Busy).has_prompt(), Ok(()));
+        assert!(session("claude-vscode", "interactive", Status::Idle).has_prompt().is_err());
         // a message goes mid-turn, compacting included, never into a dialog
-        assert_eq!(session("cli", "interactive", "busy", false).takes_messages(), Ok(()));
-        assert_eq!(session("cli", "interactive", "busy", true).takes_messages(), Ok(()));
-        assert_eq!(session("cli", "interactive", "idle", false).takes_messages(), Ok(()));
-        assert!(session("cli", "interactive", "waiting", false).takes_messages().unwrap_err().contains("dialog"));
-        assert!(session("claude-vscode", "interactive", "busy", false).takes_messages().is_err());
+        for status in [Status::Busy, compacting(), Status::Idle] {
+            assert_eq!(at_prompt(status).takes_messages(), Ok(()));
+        }
+        let why = |s: Session| s.takes_messages().unwrap_err();
+        assert!(why(at_prompt(Status::Question)).contains("dialog"));
+        assert!(why(at_prompt(Status::Waiting("permission prompt".into()))).contains("dialog"));
+        assert!(why(at_prompt(Status::Unknown("new".into()))).contains("unknown"));
+        assert!(why(session("claude-vscode", "interactive", Status::Busy)).contains("terminal"));
         // what its box says of its spinner
         let text = |verb: Option<&str>, state| {
-            let busy = session("cli", "interactive", "busy", false);
+            let busy = at_prompt(Status::Busy);
             Session { verb: verb.map(String::from), state, ..busy }.spinner_text()
         };
         assert_eq!(text(Some("Baking"), Some("still thinking")).as_deref(), Some("Baking… still thinking"));
         assert_eq!(text(Some("Baking"), Some("thought for")).as_deref(), Some("Baking… thought"));
         assert_eq!(text(Some("Running tests"), None).as_deref(), Some("Running tests…"));
         assert_eq!(text(None, None), None);
+    }
+
+    #[test]
+    fn a_session_s_status_comes_from_its_file_its_transcript_and_its_spinner() {
+        let dir = std::env::temp_dir().join(format!("cagentmon-status-{}", std::process::id()));
+        let project = dir.join("projects/p");
+        fs::create_dir_all(dir.join("sessions")).unwrap();
+        fs::create_dir_all(&project).unwrap();
+        // two transcripts: one ends on a closed turn, one on a prompt, a second before the status changed
+        let closed = line("system", r#""subtype":"turn_duration""#);
+        fs::write(project.join("closed.jsonl"), format!("{TURN}\n{closed}\n")).unwrap();
+        fs::write(project.join("open.jsonl"), line("user", r#""message":{"content":"go"}"#) + "\n").unwrap();
+        // what the terminal of each busy session shows
+        let screens = ["", "✽ Baking… (3s · thinking)", "❯ /compact\n✢ Compacting conversation… (1s)"];
+        let auto = "● ok\n✢ Compacting conversation… (1s)";
+        let (manual, auto_run) = (Status::Compacting(Compaction::Manual), Status::Compacting(Compaction::Auto));
+        // status, waitingFor, entrypoint, transcript, screen: the status shown, and the spinner's verb
+        let cases = [
+            ("idle", "", "cli", "closed", screens[1], Status::Idle, None),
+            ("busy", "", "cli", "open", screens[0], Status::Busy, None),
+            ("busy", "", "cli", "open", screens[1], Status::Busy, Some("Baking")),
+            ("busy", "", "cli", "open", screens[2], manual.clone(), Some(COMPACTING)),
+            ("busy", "", "cli", "open", auto, auto_run.clone(), Some(COMPACTING)),
+            // no turn started since: inferred, then corrected by the spinner
+            ("busy", "", "claude-vscode", "closed", auto, manual.clone(), None),
+            ("busy", "", "cli", "closed", auto, auto_run, Some(COMPACTING)),
+            ("waiting", "input needed", "cli", "open", screens[1], Status::Question, None),
+            ("waiting", "permission prompt", "cli", "open", "", Status::Waiting("permission prompt".into()), None),
+            ("waiting", "", "cli", "open", "", Status::Waiting(String::new()), None),
+            ("paused", "", "cli", "closed", screens[1], Status::Unknown("paused".into()), None),
+        ];
+        let since = 1_796_199_241_000_u64;
+        for (pid, c) in cases.iter().enumerate() {
+            let file = serde_json::json!({"pid": pid, "sessionId": c.3, "status": c.0, "waitingFor": c.1,
+                "entrypoint": c.2, "kind": "interactive", "statusUpdatedAt": since});
+            fs::write(dir.join(format!("sessions/{pid}.json")), file.to_string()).unwrap();
+        }
+        let screen = |pid: u32| Ok(cases[pid as usize].4.lines().map(String::from).collect());
+        let found = Claude::new(dir.clone()).sessions(|_, _| true, screen);
+        for (pid, c) in cases.iter().enumerate() {
+            let s = &found[&(pid as u32)];
+            assert_eq!((&s.status, s.verb.as_deref()), (&c.5, c.6), "case {pid}");
+        }
+        // a terminal that cannot be read: what the file and the transcript say
+        let found = Claude::new(dir.clone()).sessions(|_, _| true, |_| Err("gone".into()));
+        assert_eq!([&found[&3].status, &found[&6].status], [&Status::Busy, &manual]);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

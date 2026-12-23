@@ -37,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, GUID, HSTRING, PCWSTR, w};
 
-use crate::claude;
+use crate::claude::{Status, status_now};
 use crate::tree::Proc;
 
 /// Keeps a console program started from the windowless release build from flashing a console.
@@ -232,8 +232,8 @@ pub fn paste(pid: u32, start: u64, pastes: &[String], b_enter: bool) -> Result<(
         if i > 0 {
             std::thread::sleep(Duration::from_millis(150));
         }
-        match claude::state_now(pid).map(|s| s.0).as_deref() {
-            Some("idle" | "busy") => type_into(pid, std::slice::from_ref(batch)).map_err(|e| (i, e))?,
+        match status_now(pid) {
+            Some(Status::Idle | Status::Busy) => type_into(pid, std::slice::from_ref(batch)).map_err(|e| (i, e))?,
             Some(status) => return Err((i, format!("the session is {status} now"))),
             None => return Err((i, "its session file could not be read".into())),
         }
@@ -262,8 +262,8 @@ fn when_idle(pid: u32, start: u64, batches: &[Vec<INPUT_RECORD>]) -> Result<(), 
     if !is_same_process(pid, start)? {
         return Err("it has already ended".into());
     }
-    match claude::state_now(pid).map(|s| s.0).as_deref() {
-        Some("idle") => type_into(pid, batches),
+    match status_now(pid) {
+        Some(Status::Idle) => type_into(pid, batches),
         Some(status) => Err(format!("the session is {status} now")),
         None => Err("its session file could not be read".into()),
     }
@@ -308,8 +308,7 @@ pub fn answer(pid: u32, start: u64, plan: &[Key]) -> Result<(), (usize, String)>
         return Err((0, "it has already ended".into()));
     }
     for (i, key) in plan.iter().enumerate() {
-        let state = claude::state_now(pid);
-        if !state.is_some_and(|(status, waiting)| status == "waiting" && waiting == claude::WAITING_QUESTION) {
+        if status_now(pid) != Some(Status::Question) {
             return Err(match i {
                 0 => (0, "the session no longer waits on its question".into()),
                 _ => (i, format!("its question closed after {i} of {} keys: check its terminal", plan.len())),
@@ -701,7 +700,7 @@ mod tests {
             let typed = type_line(&format!("echo typed> \"{}\"", out.display()))
                 .and_then(|()| type_line("echo ✽ Caramelizing… (1s)"));
             std::thread::sleep(Duration::from_millis(300));
-            let verb = in_console(pid, "read", || read_screen()).map(|lines| claude::spinner_verb(&lines));
+            let verb = in_console(pid, "read", || read_screen()).map(|lines| crate::claude::spinner_verb(&lines));
             let typed = typed.and_then(|()| type_line("exit"));
             let handles_after = std.map(|k| GetStdHandle(k).unwrap_or_default());
             for (k, h) in std.into_iter().zip(real) {

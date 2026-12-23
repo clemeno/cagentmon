@@ -8,6 +8,7 @@ mod act;
 mod art;
 mod ask;
 mod claude;
+mod colors;
 mod config;
 mod dialog;
 mod graph;

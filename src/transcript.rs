@@ -17,8 +17,8 @@ use eframe::egui::{
 use egui_commonmark::CommonMarkCache;
 use serde_json::Value;
 
-use crate::claude::{self, Compaction, INTERRUPT, Session, WAITING_QUESTION};
-use crate::graph::COMPACTING_AUTO;
+use crate::claude::{self, INTERRUPT, Session, Status};
+use crate::colors::{self, ALERT, BUSY, COMPACTING, IDLE};
 use crate::marks::Mark;
 use crate::paste::Pasted;
 use crate::sample::Snapshot;
@@ -54,12 +54,9 @@ const RETRY: f64 = 2.0;
 /// (`sample::INTERVAL`), which says busy once the session takes the message.
 const SETTLE: f64 = 10.0;
 const TOOL: Color32 = Color32::from_rgb(120, 170, 230);
-const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
-/// An interruption, the state of a cell whose subject was interrupted or is
-/// compacting, and a task stopped or killed.
-const MARK: Color32 = Color32::from_rgb(235, 130, 45);
-const RUNNING: Color32 = Color32::from_rgb(80, 200, 120);
-const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
+/// An interruption, the state of a cell whose subject was interrupted, and a
+/// task stopped or killed.
+const MARK: Color32 = COMPACTING;
 /// A diff's added line; a removed one is ALERT.
 const ADDED: Color32 = Color32::from_rgb(110, 190, 110);
 /// The fill of the user's chat bubbles in Markdown mode, at the right, and of
@@ -251,7 +248,7 @@ impl Watch {
     /// The question the hook saved for `ss`, while it waits on one: a
     /// terminal session writes it into its transcript only once answered.
     fn check_saved(&mut self, ss: &Session) {
-        if ss.status != "waiting" || ss.waiting_for != WAITING_QUESTION {
+        if ss.status != Status::Question {
             return;
         }
         // saved as this wait began, not left by an earlier question
@@ -370,16 +367,11 @@ impl Watch {
     fn state(&mut self, snap: Option<&Snapshot>, now: f64) -> (String, Color32) {
         let live = snap.and_then(|s| {
             let agent = s.agents.iter().find(|a| a.path == self.path).map(|a| {
-                if a.b_interrupted { ("interrupted".to_string(), MARK) } else { ("running".to_string(), RUNNING) }
+                if a.b_interrupted { ("interrupted".to_string(), MARK) } else { ("running".to_string(), BUSY) }
             });
             agent.or_else(|| {
                 let ss = s.sessions.values().find(|ss| self.is_its(ss))?;
-                Some(match (ss.compaction, ss.status.as_str()) {
-                    (Some(Compaction::Manual), _) => ("compacting".to_string(), MARK),
-                    (Some(Compaction::Auto), _) => ("compacting".to_string(), COMPACTING_AUTO),
-                    (None, "idle") => (ss.status.clone(), IDLE),
-                    _ => (ss.status.clone(), RUNNING),
-                })
+                Some((ss.status.to_string(), colors::status(&ss.status)))
             })
         });
         if let Some(found) = live {
@@ -1059,7 +1051,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         // a sent message the transcript will not show word for word (a slash command
         // with arguments, written as tags; text edited in the terminal's prompt before
         // its Enter) goes SETTLE seconds after its send, once its session is idle or gone
-        if !session.as_ref().is_ok_and(|s| matches!(s.2.status.as_str(), "busy" | "waiting")) {
+        if !session.as_ref().is_ok_and(|s| !matches!(s.2.status, Status::Idle | Status::Unknown(_))) {
             w.sent.retain(|s| now - s.1 < SETTLE);
         }
         let (state, color) = w.state(snap, now);

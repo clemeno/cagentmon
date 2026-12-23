@@ -9,14 +9,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use eframe::egui::{self, Button, Color32, RichText, TextEdit, Ui};
+use eframe::egui::{self, Button, RichText, TextEdit, Ui};
 use serde_json::Value;
 
 use crate::act::{self, Key};
-use crate::claude::{Session, WAITING_QUESTION};
+use crate::claude::{Session, Status};
+use crate::colors::ALERT;
 use crate::dialog;
-
-const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
 
 /// One question of the dialog.
 #[derive(Debug, PartialEq)]
@@ -130,7 +129,7 @@ pub fn answers(v: &Value, id: &str) -> bool {
 /// now, or why not. `b_fresh`: the hook saved `a` as the session's current
 /// wait began, so its terminal shows this question and no other dialog.
 pub fn answerable(a: &Asked, ss: &Session, b_fresh: bool) -> Result<(), String> {
-    if ss.entrypoint != "cli" || !matches!(ss.kind.as_str(), "interactive" | "") {
+    if ss.has_prompt().is_err() {
         return Err("only a session at its prompt in a terminal takes typed answers: answer in its window".into());
     }
     match dialog::known(&ss.version) {
@@ -141,11 +140,14 @@ pub fn answerable(a: &Asked, ss: &Session, b_fresh: bool) -> Result<(), String> 
     if a.questions.iter().any(|q| q.b_preview) {
         return Err("a question with previews takes other keys: answer in its terminal".into());
     }
-    if !(ss.status == "waiting" && ss.waiting_for == WAITING_QUESTION) {
-        let now = if ss.waiting_for.is_empty() { &ss.status } else { &ss.waiting_for };
+    if ss.status != Status::Question {
+        let now = match &ss.status {
+            Status::Waiting(dialog) if !dialog.is_empty() => dialog.clone(),
+            status => status.to_string(),
+        };
         return Err(format!("its terminal does not show the question now ({now})"));
     }
-    // other dialogs say WAITING_QUESTION too (an MCP server's form): only the question saved for this wait
+    // other dialogs read as Question too (an MCP server's form): only the question saved for this wait
     // shortcut: such a dialog opening over a fresh question goes unseen; Claude Code's file says no more
     if !b_fresh {
         return Err("its terminal waits on another dialog, or the hook saved no copy of this question".into());
@@ -492,8 +494,7 @@ mod tests {
         for (n, (want, unwanted)) in answers.iter().enumerate() {
             let mut asked = None;
             wait(&format!("question {}", n + 1), 180, || {
-                let b_waits =
-                    crate::claude::state_now(pid).is_some_and(|(s, w)| s == "waiting" && w == WAITING_QUESTION);
+                let b_waits = crate::claude::status_now(pid) == Some(Status::Question);
                 asked = saved(&session).filter(|(_, a)| b_waits && !answered.contains(&a.id));
                 asked.is_some()
             });

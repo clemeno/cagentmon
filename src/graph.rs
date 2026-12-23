@@ -14,7 +14,8 @@ use eframe::egui::{
     Stroke, StrokeKind, Ui, emath::TSTransform, epaint::TextShape, pos2, vec2,
 };
 
-use crate::claude::{Compaction, Context, INTERRUPTED_KEEP};
+use crate::claude::{Compaction, Context, INTERRUPTED_KEEP, Status};
+use crate::colors::{self, ALERT, BUSY, COMPACTING, COMPACTING_AUTO, IDLE};
 use crate::sample::Snapshot;
 use crate::transcript::Watch;
 use crate::tree::{self, Item, Node, Stats};
@@ -35,17 +36,10 @@ const COL: f32 = NODE.x + 50.0;
 const ROW: f32 = NODE.y + 12.0;
 // a box with an illustration fits in its rows, with the gap between two boxes
 const _: () = assert!(tree::ART_ROWS as f32 * ROW >= ART + ROW);
-const BUSY: Color32 = Color32::from_rgb(80, 200, 120);
-const IDLE: Color32 = Color32::from_rgb(130, 130, 130);
 const AGENT: Color32 = Color32::from_rgb(170, 120, 230);
 /// A subagent interrupted mid-turn: AGENT at half strength.
 const DIMMED_AGENT: Color32 = Color32::from_rgb(95, 70, 125);
 const DOCKER: Color32 = Color32::from_rgb(80, 150, 230);
-const ALERT: Color32 = Color32::from_rgb(210, 70, 70);
-/// A session compacting its context on `/compact`.
-const COMPACTING: Color32 = Color32::from_rgb(235, 130, 45);
-/// A session compacting by itself, mid-turn mostly.
-pub const COMPACTING_AUTO: Color32 = Color32::from_rgb(230, 185, 40);
 /// Seconds per fade in and out of a breathing border: a busy or compacting
 /// session's, a running subagent's.
 const BREATH: f64 = 3.0;
@@ -878,24 +872,17 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
     let b_claude = p.name.eq_ignore_ascii_case("claude.exe");
     match s.sessions.get(&p.pid) {
         Some(ss) => Card {
-            border: match (ss.compaction, ss.status.as_str()) {
-                (Some(Compaction::Manual), _) => breathing(ui, COMPACTING),
-                (Some(Compaction::Auto), _) => breathing(ui, COMPACTING_AUTO),
-                (None, "busy") => breathing(ui, BUSY),
-                (None, "idle") => IDLE,
-                // "waiting" on the user (a permission, a question, a dialog), or a status
-                // this version does not know: steady
-                _ => BUSY,
+            border: match (&ss.status, colors::status(&ss.status)) {
+                (Status::Busy | Status::Compacting(_), color) => breathing(ui, color),
+                // steady: idle, waiting on the user, or unknown
+                (_, color) => color,
             },
             title: format!("claude  {}", project(&ss.cwd)),
             line2: format!(
-                "{} for {}  {}",
-                match ss.compaction {
-                    Some(Compaction::Manual) => "compacting",
-                    // mid-turn, `since` is the turn's: when the compaction began is not known
-                    Some(Compaction::Auto) => "compacting, busy",
-                    None => &ss.status,
-                },
+                "{}{} for {}  {}",
+                ss.status,
+                // mid-turn, `since` is the turn's: when the compaction began is not known
+                if ss.status == Status::Compacting(Compaction::Auto) { ", busy" } else { "" },
                 age(since(ss.since)),
                 ss.name
             ),
@@ -907,10 +894,10 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 ss.id,
                 ss.entrypoint,
                 ss.cwd,
-                match ss.compaction {
-                    Some(Compaction::Manual) => "\nCompacting on /compact",
-                    Some(Compaction::Auto) => "\nCompacting by itself",
-                    None => "",
+                match ss.status {
+                    Status::Compacting(Compaction::Manual) => "\nCompacting on /compact",
+                    Status::Compacting(Compaction::Auto) => "\nCompacting by itself",
+                    _ => "",
                 },
                 ss.spinner_text().map_or(String::new(), |t| format!("\nSpinner: {t}")),
             ),
