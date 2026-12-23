@@ -12,6 +12,7 @@ mod colors;
 mod config;
 mod dialog;
 mod graph;
+mod lines;
 mod marks;
 mod outbox;
 mod panel;

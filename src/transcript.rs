@@ -15,16 +15,16 @@ use eframe::egui::{
     UiBuilder, ViewportCommand, pos2, style::ScrollAnimation, text::TextWrapping, vec2,
 };
 use egui_commonmark::CommonMarkCache;
-use serde_json::Value;
 
-use crate::claude::{self, INTERRUPT, Session, Status};
+use crate::claude::{self, Session, Status};
 use crate::colors::{self, ALERT, BUSY, COMPACTING, IDLE};
+use crate::lines::{self, Entry, Part};
 use crate::marks::Mark;
 use crate::outbox::{ATTACHING, Outbox};
 use crate::paste::Pasted;
 use crate::sample::Snapshot;
 use crate::tree::Item;
-use crate::{act, ask, marks, redact, terminal};
+use crate::{act, ask, marks, terminal};
 
 /// Bytes read from the end of a transcript when it starts being followed.
 /// shortcut: a single line longer than this at the end (an API request
@@ -32,8 +32,6 @@ use crate::{act, ask, marks, redact, terminal};
 const START: u64 = 1 << 20;
 /// Entries kept per transcript: the oldest go first.
 const KEEP: usize = 400;
-/// Characters kept of a tool call's or result's line; a message stays whole.
-const LINE_MAX: usize = 200;
 /// Seconds between two checks of a followed transcript for growth.
 const POLL: f64 = 0.5;
 /// Seconds a session started from a cell says "starting" before it shows in
@@ -60,19 +58,6 @@ const SHRUNK_ROWS: usize = 3;
 /// margin takes a few points of them.
 const PROMPT_ROWS: f32 = 8.0;
 
-/// What one entry of a transcript is.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
-    User,
-    Assistant,
-    Tool,
-    Result,
-    /// A turn cut short: Claude Code's own line, not the user's words.
-    Interrupted,
-    /// The change an edit made, under its result: in Markdown mode only.
-    Diff,
-}
-
 /// One transcript followed in the panel.
 pub struct Watch {
     /// Unique to this following: one closed then followed again scrolls anew.
@@ -85,7 +70,7 @@ pub struct Watch {
     rest: Vec<u8>,
     /// The first line read is cut by the start of the read: skip it.
     b_skip_first: bool,
-    entries: VecDeque<(Kind, String)>,
+    entries: VecDeque<Entry>,
     /// How many entries have left the front of `entries` (past `KEEP`, or
     /// cleared by a read from the tail): plus an entry's index, a number that
     /// stays the same while it is kept.
@@ -279,7 +264,7 @@ impl Watch {
             return ("starting".to_string(), IDLE);
         }
         let gone = *self.gone.get_or_insert_with(|| {
-            if self.entries.back().is_some_and(|e| e.0 == Kind::Interrupted) {
+            if self.entries.back() == Some(&Entry::Interrupted) {
                 "interrupted"
             } else if claude::is_finished(&self.path) {
                 "finished"
@@ -334,29 +319,23 @@ impl Watch {
         };
         let done: Vec<u8> = self.rest.drain(..=end).collect();
         let text = String::from_utf8_lossy(&done);
-        let mut lines = text.lines();
-        if std::mem::take(&mut self.b_skip_first) {
-            lines.next();
-        }
-        for v in lines.filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
-            let added = entries_of(&v);
-            if added.iter().any(|e| e.0 == Kind::User)
-                && let Some((_, content)) = message(&v)
-            {
-                self.outbox.arrived(&result(content));
+        // cut by the start of the read
+        let cut = usize::from(std::mem::take(&mut self.b_skip_first));
+        for line in text.lines().skip(cut).filter_map(lines::read) {
+            if let Some(said) = &line.said {
+                self.outbox.arrived(said);
             }
-            self.entries.extend(added);
-            // a message went with images pasted into the prompt, from here or its terminal
+            self.entries.extend(line.entries);
             // shortcut: a re-read from the tail replays old lines, and drops thumbnails still in the prompt
-            if v["imagePasteIds"].as_array().is_some_and(|ids| !ids.is_empty()) {
+            if line.b_images {
                 self.outbox.images_arrived();
             }
-            if let Some(a) = ask::asked(&v) {
+            if let Some(a) = line.question.and_then(|(id, input)| ask::from_call(&id, &input)) {
                 // the call already shown, from the hook or read again, keeps what is picked
                 if self.asked.as_ref().is_none_or(|q| q.id != a.id) && self.done.as_ref() != Some(&a.id) {
                     self.asked = Some(a);
                 }
-            } else if let Some(a) = self.asked.take_if(|a| ask::answers(&v, &a.id)) {
+            } else if let Some(a) = self.asked.take_if(|a| line.results.contains(&a.id)) {
                 // a session's transcript is <session id>.jsonl
                 if let Some(session) = self.path.file_stem().and_then(|s| s.to_str()) {
                     ask::forget(session, &a.id);
@@ -368,227 +347,6 @@ impl Watch {
         self.dropped += extra as u64;
         self.entries.drain(..extra);
         Ok(())
-    }
-}
-
-/// The entries of one transcript line worth reading: the messages of the
-/// user and of the assistant, the tool calls and the first line of their
-/// results. Bookkeeping lines (API requests, modes, snapshots) give none.
-#[cfg(test)]
-fn entries(line: &str) -> Vec<(Kind, String)> {
-    serde_json::from_str::<Value>(line).map_or_else(|_| Vec::new(), |v| entries_of(&v))
-}
-
-/// Whether a transcript line's message is the user's or the assistant's,
-/// and its content; none for bookkeeping lines.
-fn message(v: &Value) -> Option<(bool, &Value)> {
-    match v["type"].as_str()? {
-        "user" => Some((true, &v["message"]["content"])),
-        "assistant" => Some((false, &v["message"]["content"])),
-        // a message typed during a turn that Claude Code hands over at the turn's
-        // next step: no user line follows (2.1.334); a task notification queues
-        // the same way, with another origin
-        "attachment" if v["attachment"]["type"] == "queued_command" && v["attachment"]["origin"]["kind"] == "human" => {
-            Some((true, &v["attachment"]["prompt"]))
-        }
-        _ => None,
-    }
-}
-
-/// The entries of one transcript line, parsed.
-fn entries_of(v: &Value) -> Vec<(Kind, String)> {
-    let Some((b_user, content)) = message(v) else {
-        return Vec::new();
-    };
-    // text Claude Code injects, never shown in its own window either
-    if v["isMeta"].as_bool() == Some(true) {
-        return Vec::new();
-    }
-    let said = |s: &str| match s.trim() {
-        "" => None,
-        s if b_user && s.starts_with(INTERRUPT) => Some((Kind::Interrupted, "— interrupted —".to_string())),
-        s if b_user => Some((Kind::User, s.to_string())),
-        s => Some((Kind::Assistant, s.to_string())),
-    };
-    if let Some(s) = content.as_str() {
-        return said(s).into_iter().collect();
-    }
-    let mut entries: Vec<_> = content
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|b| match b["type"].as_str()? {
-            "text" => said(b["text"].as_str()?),
-            "tool_use" => {
-                let name = b["name"].as_str()?;
-                Some((Kind::Tool, format!("[{name}] {}", first_line(summary(&b["input"])))))
-            }
-            "tool_result" => Some((Kind::Result, format!("  -> {}", first_line(&result(&b["content"]))))),
-            _ => None,
-        })
-        .collect();
-    entries.extend(patch(v).map(|p| (Kind::Diff, p)));
-    entries
-}
-
-/// The change an edit (or a write over a file) made, as Claude Code records it
-/// beside its result (`toolUseResult.structuredPatch`): each hunk's `@@` line,
-/// then its lines marked ` `, `-` or `+`, what looks like a secret hidden; none
-/// for another line.
-fn patch(v: &Value) -> Option<String> {
-    let hunks = v["toolUseResult"]["structuredPatch"].as_array().filter(|h| !h.is_empty())?;
-    let mut lines = Vec::new();
-    for h in hunks {
-        lines.push(format!("@@ -{},{} +{},{} @@", h["oldStart"], h["oldLines"], h["newStart"], h["newLines"]));
-        lines.extend(redact::diff(h["lines"].as_array().into_iter().flatten().filter_map(Value::as_str)));
-    }
-    Some(lines.join("\n"))
-}
-
-/// The input field that says what a tool call does.
-fn summary(input: &Value) -> &str {
-    ["description", "command", "file_path", "pattern", "url", "query", "skill", "prompt"]
-        .iter()
-        .find_map(|k| input[k].as_str())
-        .unwrap_or("")
-}
-
-/// A user message split around the `<system-reminder>` blocks Claude Code adds
-/// to it (the tools used before a compaction's summary): each part with
-/// whether it is a reminder, shown as `[reminder]` and its text; none without a
-/// whole block.
-fn reminders(text: &str) -> Option<Vec<(String, bool)>> {
-    const OPEN: &str = "<system-reminder>";
-    const CLOSE: &str = "</system-reminder>";
-    let mut parts = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find(OPEN)
-        && let Some(end) = rest[start..].find(CLOSE).map(|e| start + e)
-    {
-        parts.push((rest[..start].trim().to_string(), false));
-        parts.push((format!("[reminder] {}", labeled(rest[start + OPEN.len()..end].trim())), true));
-        rest = &rest[end + CLOSE.len()..];
-    }
-    parts.push((rest.trim().to_string(), false));
-    (parts.len() > 1).then(|| parts.into_iter().filter(|p| !p.0.is_empty()).collect())
-}
-
-/// `s` with its tags as labels: `<a>x</a>` reads `a: x`; a `<` that starts no
-/// tag stays.
-fn labeled(s: &str) -> String {
-    /// A tag's name and the text after its `>`, at the start of `p`.
-    fn tag(p: &str) -> Option<(&str, &str)> {
-        p.split_once('>')
-            .filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c)))
-    }
-    let mut pieces = s.split('<');
-    let mut out = pieces.next().unwrap_or_default().to_string();
-    for piece in pieces {
-        match (piece.strip_prefix('/').and_then(tag), tag(piece)) {
-            (Some((_, after)), _) => out.push_str(after),
-            (None, Some((name, after))) => out.push_str(&format!("{name}: {after}")),
-            (None, None) => out.push_str(&format!("<{piece}")),
-        }
-    }
-    out
-}
-
-/// The text of a message's or a tool result's content: a string, or the
-/// text blocks of a list.
-fn result(content: &Value) -> String {
-    match content {
-        Value::String(s) => s.clone(),
-        Value::Array(blocks) => blocks.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
-        _ => String::new(),
-    }
-}
-
-/// What Claude Code wrote in tags as a user message, as lines to show like a
-/// tool call and its result, each with its color (`weak` for an output); none
-/// for another message, or one without the tag it needs:
-/// - a background task's end: `[task]` and its `<summary>`, in a tool call's
-///   color when completed, red when failed, orange otherwise (stopped,
-///   killed), then the first line of an agent's `<result>`;
-/// - a `!` command: `! <bash-input>`, then, in the next message, its output,
-///   what it wrote to stderr in red; an empty output gives no line;
-/// - a slash command: its `<command-name>` and `<command-args>`, then, in the
-///   next message, its output.
-fn tagged(text: &str, weak: Color32) -> Option<Vec<(String, Color32)>> {
-    // the first one: an agent's result and a `!` command's output have their < and >
-    // escaped (&lt;), so a tag they quote is no tag, and the <bash-stderr> after the
-    // output is the real one
-    let tag = |name: &str| {
-        let start = text.find(&format!("<{name}>"))? + name.len() + 2;
-        let end = start + text[start..].find(&format!("</{name}>"))?;
-        Some(&text[start..end])
-    };
-    // Claude Code escapes <, > and & in a `!` command's output and a task's
-    // summary and result, not in a command's input or a slash command's output
-    let unescape = |s: &str| s.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
-    let output = |name: &str| tag(name).map(|s| plain(s.trim_matches(['\r', '\n'])));
-    let lines = if text.starts_with("<task-notification>") {
-        let color = match tag("status").map(str::trim) {
-            Some("completed") => TOOL,
-            Some("failed") => ALERT,
-            _ => MARK,
-        };
-        let mut lines = vec![(format!("[task] {}", unescape(tag("summary")?.trim())), color)];
-        lines.extend(tag("result").map(|r| (format!("  -> {}", first_line(&unescape(r))), weak)));
-        lines
-    } else if text.starts_with("<bash-input>") {
-        vec![(format!("! {}", tag("bash-input")?.trim()), TOOL)]
-    } else if text.starts_with("<bash-stdout>") {
-        let stdout = unescape(&output("bash-stdout")?);
-        let stderr = output("bash-stderr").map(|s| unescape(&s)).unwrap_or_default();
-        [(stdout, weak), (stderr, ALERT)].into_iter().filter(|o| !o.0.is_empty()).collect()
-    } else if text.starts_with("<command-") {
-        // its name first or its message first, by Claude Code's version
-        let line = format!("{} {}", tag("command-name")?.trim(), tag("command-args").unwrap_or("").trim());
-        vec![(line.trim_end().to_string(), TOOL)]
-    } else if text.starts_with("<local-command-stdout>") {
-        vec![(output("local-command-stdout")?, weak)]
-    } else {
-        return None;
-    };
-    Some(lines)
-}
-
-/// `s` without the terminal codes a command's output keeps in the transcript:
-/// its colors (`\x1b[2m`) and its character sets (`\x1b(B`, from `tput sgr0`);
-/// another escape loses its ESC and the character after it.
-fn plain(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars();
-    while let Some(c) = chars.next() {
-        if c != '\x1b' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            // a CSI sequence ends on a character from @ to ~
-            Some('[') => {
-                for c in chars.by_ref() {
-                    if ('@'..='~').contains(&c) {
-                        break;
-                    }
-                }
-            }
-            Some('(' | ')') => _ = chars.next(),
-            _ => {}
-        }
-    }
-    out
-}
-
-fn first_line(s: &str) -> String {
-    clip(s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(""), LINE_MAX)
-}
-
-/// `s` cut to `max` characters, with an ellipsis when cut.
-fn clip(s: &str, max: usize) -> String {
-    match s.char_indices().nth(max) {
-        Some((at, _)) => format!("{}…", &s[..at]),
-        None => s.to_string(),
     }
 }
 
@@ -943,7 +701,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         let b_jump = std::mem::take(&mut w.b_jump);
         // the user's last message in a bubble whose top is above the view, pinned at the view's top,
         // whether later ones are in the view or not: what was asked before what is in sight
-        let mut last_user: Option<String> = None;
+        let mut last_user: Option<&String> = None;
         let out = ScrollArea::vertical()
             .id_salt(w.id)
             .max_height((ui.available_height() - below).max(0.0))
@@ -954,41 +712,30 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                 // rounds the content to pixels, not the view: else a first bubble in full view,
                 // a fraction above, is pinned over itself
                 let top = ui.clip_rect().top() - 1.0;
-                for (i, (kind, text)) in w.entries.iter().enumerate() {
-                    if w.b_markdown
-                        && *kind == Kind::User
-                        && let Some(lines) = tagged(text, ui.visuals().weak_text_color())
-                    {
-                        for (line, color) in lines {
-                            marks::label(ui, RichText::new(line).monospace().color(color), true);
-                        }
-                        continue;
-                    }
-                    if w.b_markdown
-                        && *kind == Kind::User
-                        && let Some(parts) = reminders(text)
-                    {
-                        for (j, (part, b_reminder)) in parts.into_iter().enumerate() {
-                            if b_reminder {
-                                marks::label(ui, RichText::new(part).monospace().weak(), true);
-                            } else {
-                                let at = user_message(ui, &part, (w.dropped + i as u64, j), &mut w.whole);
-                                if at.top() < top {
-                                    last_user = Some(part);
-                                }
-                            }
-                        }
-                        continue;
-                    }
-                    let text = match kind {
-                        Kind::User if w.b_markdown => {
-                            let at = user_message(ui, text, (w.dropped + i as u64, 0), &mut w.whole);
-                            if at.top() < top {
-                                last_user = Some(text.clone());
+                let weak = ui.visuals().weak_text_color();
+                for (i, entry) in w.entries.iter().enumerate() {
+                    let n = w.dropped + i as u64;
+                    let text = match entry {
+                        Entry::User { parts, .. } if w.b_markdown => {
+                            for (j, (part, text)) in parts.iter().enumerate() {
+                                let color = match part {
+                                    Part::Said => {
+                                        let at = user_message(ui, text, (n, j), &mut w.whole);
+                                        if at.top() < top {
+                                            last_user = Some(text);
+                                        }
+                                        continue;
+                                    }
+                                    Part::Call => TOOL,
+                                    Part::Output => weak,
+                                    Part::Failed => ALERT,
+                                    Part::Stopped => MARK,
+                                };
+                                marks::label(ui, RichText::new(text).monospace().color(color), true);
                             }
                             continue;
                         }
-                        Kind::Assistant if w.b_markdown => {
+                        Entry::Assistant(text) if w.b_markdown => {
                             // egui_commonmark names a message's tables after its Ui's scope id,
                             // which every message in this ScrollArea shares without a scope of
                             // its own: their first tables would share one id. Keyed by the
@@ -997,7 +744,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                             // shortcut: egui keeps the state of a gone message's code blocks and
                             // tables, a few hundred bytes each, plus a copy of a code block's text
                             // once it was clicked; clear it if a long run grows.
-                            let scope = UiBuilder::new().scope_id(Id::unique(("markdown", w.id, w.dropped + i as u64)));
+                            let scope = UiBuilder::new().scope_id(Id::unique(("markdown", w.id, n)));
                             let max =
                                 ui.available_width() * BUBBLE_SHARE - bubble(CLAUDE_BUBBLE).total_margin().sum().x;
                             bubble(CLAUDE_BUBBLE).show(ui, |ui| {
@@ -1006,18 +753,20 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
                             });
                             continue;
                         }
-                        Kind::User => RichText::new(format!("> {text}")).color(ui.visuals().strong_text_color()),
-                        Kind::Assistant => RichText::new(text),
-                        Kind::Tool => RichText::new(text).monospace().color(TOOL),
-                        Kind::Result => RichText::new(text).monospace().color(ui.visuals().weak_text_color()),
-                        Kind::Interrupted => RichText::new(text).color(MARK),
-                        Kind::Diff if !w.b_markdown => continue,
-                        Kind::Diff => {
+                        Entry::User { raw, .. } => {
+                            RichText::new(format!("> {raw}")).color(ui.visuals().strong_text_color())
+                        }
+                        Entry::Assistant(text) => RichText::new(text),
+                        Entry::Tool(text) => RichText::new(text).monospace().color(TOOL),
+                        Entry::Result(text) => RichText::new(text).monospace().color(weak),
+                        Entry::Interrupted => RichText::new("— interrupted —").color(MARK),
+                        Entry::Diff(_) if !w.b_markdown => continue,
+                        Entry::Diff(text) => {
                             for line in text.lines() {
                                 let color = match line.as_bytes().first() {
                                     Some(b'+') => ADDED,
                                     Some(b'-') => ALERT,
-                                    _ => ui.visuals().weak_text_color(),
+                                    _ => weak,
                                 };
                                 ui.label(RichText::new(line).monospace().color(color));
                             }
@@ -1055,7 +804,7 @@ pub fn show(ui: &mut Ui, watches: &mut Vec<Watch>, snap: Option<&Snapshot>) {
         let strip =
             SHRUNK_ROWS as f32 * ui.text_style_height(&TextStyle::Body) + bubble(USER_BUBBLE).total_margin().sum().y;
         if let Some(text) = last_user.filter(|_| out.inner_rect.height() >= 2.0 * strip) {
-            pinned(&mut ui, out.inner_rect, &text);
+            pinned(&mut ui, out.inner_rect, text);
         }
         // switched as the view reaches or leaves the end, not while it stays there: turned
         // off at the end, it stays off until a scroll comes back to the end
@@ -1103,95 +852,13 @@ mod tests {
         assert_eq!(cell(area, 2, 2, 2), Rect::from_min_size(eframe::egui::pos2(0.0, 100.0), vec2(150.0, 100.0)));
     }
 
-    #[test]
-    fn entries_keep_messages_tool_calls_and_results() {
-        let user = r#"{"type":"user","message":{"role":"user","content":"  run the tests  "}}"#;
-        assert_eq!(entries(user), [(Kind::User, "run the tests".to_string())]);
-        let assistant = r#"{"type":"assistant","message":{"content":[
-            {"type":"thinking","thinking":""},
-            {"type":"text","text":"Running them."},
-            {"type":"tool_use","name":"Bash","input":{"command":"cargo test\nmore","description":"Run the tests"}}]}}"#;
-        assert_eq!(
-            entries(&assistant.replace('\n', "")),
-            [(Kind::Assistant, "Running them.".to_string()), (Kind::Tool, "[Bash] Run the tests".to_string())]
-        );
-        let result = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"\nok. 17 passed\nmore"}]}]}}"#;
-        assert_eq!(entries(result), [(Kind::Result, "  -> ok. 17 passed".to_string())]);
-        let stop = r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
-        assert_eq!(entries(stop), [(Kind::Interrupted, "— interrupted —".to_string())]);
-        assert!(entries(r#"{"type":"user","isMeta":true,"message":{"content":"injected"}}"#).is_empty());
-        // typed during a turn and handed over at its next step, as 2.1.334 writes it
-        let absorbed = r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"also this","commandMode":"prompt","origin":{"kind":"human"},"humanTurn":true}}"#;
-        assert_eq!(entries(absorbed), [(Kind::User, "also this".to_string())]);
-        let notified = r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"<task-notification>","commandMode":"task-notification","origin":{"kind":"task-notification"}}}"#;
-        assert!(entries(notified).is_empty());
-        assert!(entries(r#"{"type":"api-request","message":null}"#).is_empty());
-        assert!(entries("not json").is_empty());
-        // what Claude Code 2.1.334 writes in tags, shown like tool calls
-        let weak = Color32::GRAY;
-        let lines =
-            |pairs: &[(&str, Color32)]| Some(pairs.iter().map(|(s, c)| (s.to_string(), *c)).collect::<Vec<_>>());
-        let done = "<task-notification>\n<task-id>b1</task-id>\n<status>failed</status>\n\
-                    <summary>Background command \"Check\" failed with exit code 101</summary>\n</task-notification>";
-        assert_eq!(
-            tagged(done, weak),
-            lines(&[(r#"[task] Background command "Check" failed with exit code 101"#, ALERT)])
-        );
-        let agent = "<task-notification>\n<status>completed</status>\n<summary>Agent \"Review\" finished</summary>\n\
-                     <result>\nFixed `a &amp;&amp; b` in Vec&lt;String&gt;.\n&lt;summary&gt;quoted&lt;/summary&gt;\n</result>\n</task-notification>";
-        assert_eq!(
-            tagged(agent, weak),
-            lines(&[(r#"[task] Agent "Review" finished"#, TOOL), ("  -> Fixed `a && b` in Vec<String>.", weak)])
-        );
-        assert_eq!(tagged("<bash-input> git status</bash-input>", weak), lines(&[("! git status", TOOL)]));
-        let ran = "<bash-stdout> M a.rs\n M b.rs\n</bash-stdout><bash-stderr>warning: CRLF</bash-stderr>";
-        assert_eq!(tagged(ran, weak), lines(&[(" M a.rs\n M b.rs", weak), ("warning: CRLF", ALERT)]));
-        // an output's <, > and & come escaped, and a literal &gt; as &amp;gt;
-        let pushed = "<bash-stdout></bash-stdout><bash-stderr>   a..b  main -&gt; main &amp;&amp; &amp;gt;\x1b(B\x1b[m</bash-stderr>";
-        assert_eq!(tagged(pushed, weak), lines(&[("   a..b  main -> main && &gt;", ALERT)]));
-        let summary = "<task-notification><status>completed</status><summary>cd a &amp;&amp; b &gt; c</summary></task-notification>";
-        assert_eq!(tagged(summary, weak), lines(&[("[task] cd a && b > c", TOOL)]));
-        let compact = "<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>";
-        assert_eq!(tagged(compact, weak), lines(&[("/compact", TOOL)]));
-        let model = "<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>";
-        assert_eq!(tagged(model, weak), lines(&[("/model opus", TOOL)]));
-        let compacted = "<local-command-stdout>\x1b[2mCompacted \x1b[22m</local-command-stdout>";
-        assert_eq!(tagged(compacted, weak), lines(&[("Compacted ", weak)]));
-        assert_eq!(tagged("see <summary>x</summary>", weak), None);
-        assert_eq!(tagged("<task-notification><status>killed</status></task-notification>", weak), None);
-        // a message stays whole
-        let long = "x".repeat(5000);
-        assert_eq!(
-            entries(&format!(r#"{{"type":"assistant","message":{{"content":"{long}"}}}}"#)),
-            [(Kind::Assistant, long)]
-        );
-        assert_eq!(clip("abcdef", 3), "abc…");
-    }
-
-    #[test]
-    fn an_edit_shows_its_diff_under_its_result_secrets_hidden() {
-        let edit = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"The file a.env has been updated."}]},
-            "toolUseResult":{"structuredPatch":[{"oldStart":3,"oldLines":2,"newStart":3,"newLines":2,
-            "lines":[" HOST=db","-API_KEY=old","+API_KEY=new1234"]}]}}"#;
-        let diff = "@@ -3,2 +3,2 @@\n HOST=db\n-API_KEY=[REDACTED]\n+API_KEY=[REDACTED]";
-        assert_eq!(
-            entries(&edit.replace('\n', "")),
-            [(Kind::Result, "  -> The file a.env has been updated.".to_string()), (Kind::Diff, diff.to_string())]
-        );
-    }
-
-    #[test]
-    fn a_reminder_shows_apart_from_its_message() {
-        let summary = "Continued.\n\n<system-reminder>\n<tools-used-before-summary>Bash, Read</tools-used-before-summary>\n\
-                       <n>1 < 2</n>\n</system-reminder>\nSummary: a <b> c";
-        let parts = [
-            ("Continued.", false),
-            ("[reminder] tools-used-before-summary: Bash, Read\nn: 1 < 2", true),
-            ("Summary: a <b> c", false),
-        ];
-        assert_eq!(reminders(summary), Some(parts.map(|(s, b)| (s.to_string(), b)).to_vec()));
-        // a message that names the tag holds no reminder
-        assert_eq!(reminders("also style the <system-reminder> in markdown mode"), None);
+    /// The user's messages `w` holds.
+    fn said(w: &Watch) -> Vec<&str> {
+        let users = w.entries.iter().filter_map(|e| match e {
+            Entry::User { raw, .. } => Some(raw.as_str()),
+            _ => None,
+        });
+        users.collect()
     }
 
     #[test]
@@ -1206,19 +873,18 @@ mod tests {
         let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
         write!(f, "{}\n{}\n", &line("two")[10..], line("three")).unwrap();
         w.read().unwrap();
-        let said: Vec<_> = w.entries.iter().map(|e| e.1.as_str()).collect();
-        assert_eq!(said, ["one", "two", "three"]);
+        assert_eq!(said(&w), ["one", "two", "three"]);
         // rewritten shorter: read again from the start, past the numbers of the entries gone
         std::fs::write(&path, format!("{}\n", line("new"))).unwrap();
         w.read().unwrap();
-        assert_eq!(w.entries.iter().map(|e| e.1.as_str()).collect::<Vec<_>>(), ["new"]);
+        assert_eq!(said(&w), ["new"]);
         assert_eq!(w.dropped, 3);
         // past KEEP, the oldest go and their numbers with them
         let many: String = (0..KEEP).map(|i| format!("{}\n", line(&i.to_string()))).collect();
         let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
         write!(f, "{many}").unwrap();
         w.read().unwrap();
-        assert_eq!((w.entries.len(), w.dropped, w.entries[0].1.as_str()), (KEEP, 4, "0"));
+        assert_eq!((w.entries.len(), w.dropped, said(&w)[0]), (KEEP, 4, "0"));
         std::fs::remove_file(&path).unwrap();
     }
 
@@ -1249,8 +915,7 @@ mod tests {
         std::fs::write(&path, format!("{}\n{cut}\n{tail}", line("first"))).unwrap();
         let mut w = Watch::new("t".into(), path.clone());
         w.read().unwrap();
-        let said: Vec<_> = w.entries.iter().map(|e| e.1.as_str()).collect();
-        assert_eq!(said, ["last"]);
+        assert_eq!(said(&w), ["last"]);
         std::fs::remove_file(&path).unwrap();
     }
 

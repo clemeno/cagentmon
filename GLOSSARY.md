@@ -14,6 +14,14 @@ _Avoid_: agent, instance
 An agent a session started, which runs inside that session's process.
 _Avoid_: child session, task
 
+**Transcript**:
+The file a session or a subagent writes its conversation to, one line at a time.
+_Avoid_: log
+
+**Entry**:
+One thing a followed transcript shows: a message, a tool call, its result, a diff or an
+interruption. A line of the transcript gives none, one or several.
+
 **Status**:
 What a session is doing: idle, busy, compacting, waiting on its question, waiting on another
 dialog, or unknown. One at a time, decided from its file, its transcript and its spinner.

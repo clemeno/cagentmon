@@ -10,6 +10,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
+use crate::lines::{self, Tail};
+
 /// A subagent whose transcript has not grown for this long counts as gone.
 /// shortcut: older Claude versions never mark a subagent finished, so this
 /// is the only end signal for them; a subagent blocked longer on one command
@@ -17,20 +19,10 @@ use serde_json::Value;
 const AGENT_QUIET: Duration = Duration::from_secs(2 * 3600);
 /// How long an interrupted subagent stays in the graph after its interruption.
 pub const INTERRUPTED_KEEP: Duration = Duration::from_secs(120);
-/// How Claude Code's own line starts when a turn is cut short: by Esc, or by the
-/// parent agent stopping a subagent. It leaves the subagent unmarked finished.
-pub const INTERRUPT: &str = "[Request interrupted by user";
 /// Bytes read from the end of a subagent's transcript for its last line.
 const LAST_LINE: u64 = 4096;
 /// Bytes read from the end of a transcript to find its last assistant turn.
 const TAIL: u64 = 1 << 20;
-/// The system lines after which no turn runs: a completed turn closes on
-/// `turn_duration` in a terminal, on the Stop hooks' `stop_hook_summary` in
-/// VS Code, written only when a Stop hook ran; an idle session may add an
-/// `away_summary`; VS Code writes a slash command and its output as `local_command`.
-const TURN_ENDS: [&str; 4] = ["turn_duration", "stop_hook_summary", "away_summary", "local_command"];
-/// How a terminal session's slash command output starts, in a user line.
-const LOCAL_OUTPUT: &str = "<local-command-stdout>";
 /// How long a session stays busy with no turn started before it counts as
 /// compacting: a prompt writes its line at once, a `/compact` only once done.
 const COMPACT_AFTER: Duration = Duration::from_secs(3);
@@ -315,16 +307,6 @@ pub struct Claude {
     tails: HashMap<PathBuf, (u64, Tail)>,
 }
 
-/// What the end of a transcript says.
-#[derive(Clone, Default)]
-struct Tail {
-    /// The model and context tokens of its last assistant turn; after a
-    /// `/compact`, the tokens it left.
-    turn: Option<(String, u64)>,
-    /// When its last line of the conversation was written, if no turn runs after it.
-    turn_over_at: Option<SystemTime>,
-}
-
 impl Claude {
     pub fn new(dir: PathBuf) -> Self {
         Claude { dir, ..Default::default() }
@@ -461,7 +443,7 @@ impl Claude {
                 if meta["finished"] == Value::Bool(true) {
                     return None;
                 }
-                let b_interrupted = last_line(&log).is_some_and(|l| is_interrupt(&l));
+                let b_interrupted = last_line(&log).is_some_and(|l| lines::is_interrupt(&l));
                 if b_interrupted && now.duration_since(last_write).unwrap_or_default() > INTERRUPTED_KEEP {
                     return None;
                 }
@@ -553,15 +535,7 @@ fn last_line(log: &Path) -> Option<String> {
     }
 }
 
-/// Whether a transcript line is Claude Code's mark of a turn cut short.
-pub fn is_interrupt(line: &str) -> bool {
-    line.contains(INTERRUPT) && serde_json::from_str::<Value>(line).is_ok_and(|v| user_says(&v, INTERRUPT))
-}
-
-/// The last assistant turn within the transcript's final `TAIL` bytes, after
-/// a `/compact` with the tokens the compaction left; and when the last line of
-/// the conversation was written, if no turn runs after it. An unreadable file
-/// says neither.
+/// What the final `TAIL` bytes of a transcript say; an unreadable file, nothing.
 fn read_tail(log: &Path, len: u64, b_main_chain: bool) -> Tail {
     let read = || {
         let mut f = File::open(log).ok()?;
@@ -570,101 +544,7 @@ fn read_tail(log: &Path, len: u64, b_main_chain: bool) -> Tail {
         f.read_to_end(&mut buf).ok()?;
         Some(buf)
     };
-    let buf = read().unwrap_or_default();
-    let (mut compacted, mut over) = (None, None);
-    let mut turn = None;
-    for line in String::from_utf8_lossy(&buf).lines().rev() {
-        if over.is_none() {
-            over = turn_over(line, b_main_chain);
-        }
-        if compacted.is_none() {
-            compacted = parse_compaction(line);
-        }
-        if let Some((model, tokens)) = parse_turn(line, b_main_chain) {
-            turn = Some((model, compacted.unwrap_or(tokens)));
-            break;
-        }
-    }
-    Tail { turn, turn_over_at: over.flatten() }
-}
-
-/// For a line of the conversation, when it was written if no turn runs after
-/// it (it closes a turn, cuts one short, or is a slash command's output), else
-/// None inside. None for the lines around the conversation (file snapshots,
-/// API requests, settings) and, in a main transcript, for a subagent's.
-fn turn_over(line: &str, b_main_chain: bool) -> Option<Option<SystemTime>> {
-    let v: Value = serde_json::from_str(line).ok()?;
-    if b_main_chain && v["isSidechain"] == Value::Bool(true) {
-        return None;
-    }
-    let b_over = match v["type"].as_str()? {
-        "system" => v["subtype"].as_str().is_some_and(|s| TURN_ENDS.contains(&s)),
-        "user" => user_says(&v, INTERRUPT) || user_says(&v, LOCAL_OUTPUT),
-        "assistant" => false,
-        _ => return None,
-    };
-    Some(v["timestamp"].as_str().and_then(parse_utc).filter(|_| b_over))
-}
-
-/// A transcript's `timestamp`, `2026-12-02T11:33:42.123Z`, as a time; None
-/// for any other form.
-fn parse_utc(s: &str) -> Option<SystemTime> {
-    let num = |at: usize, len: usize| s.get(at..at + len)?.parse::<i64>().ok();
-    let (y, mo, d) = (num(0, 4)?, num(5, 2)?, num(8, 2)?);
-    let (h, mi, sec) = (num(11, 2)?, num(14, 2)?, num(17, 2)?);
-    let ms = match s.get(19..)? {
-        "Z" => 0,
-        rest => rest.strip_prefix('.')?.strip_suffix('Z')?.get(..3)?.parse().ok()?,
-    };
-    // days since 1970-01-01: Howard Hinnant's days_from_civil, years starting in March
-    let y = if mo <= 2 { y - 1 } else { y };
-    let (era, yoe) = (y.div_euclid(400), y.rem_euclid(400));
-    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    let secs = u64::try_from(days * 86_400 + h * 3600 + mi * 60 + sec).ok()?;
-    epoch(Duration::from_millis(secs * 1000 + ms))
-}
-
-/// Whether a user line's text starts with `prefix`: the whole message, or one of its text blocks.
-fn user_says(v: &Value, prefix: &str) -> bool {
-    let starts = |s: &str| s.starts_with(prefix);
-    let content = &v["message"]["content"];
-    v["type"] == "user"
-        && (content.as_str().is_some_and(starts)
-            || content.as_array().is_some_and(|a| a.iter().any(|b| b["text"].as_str().is_some_and(starts))))
-}
-
-/// Model and context tokens of an assistant transcript line: what it was sent
-/// (input, cache writes and cache reads), and the model as requested. The
-/// main transcript skips the sidechain lines of subagents; a subagent's own
-/// transcript is all sidechain. A line with no tokens (an API error, an
-/// interrupt) is not a turn.
-pub fn parse_turn(line: &str, b_main_chain: bool) -> Option<(String, u64)> {
-    if !line.contains("\"usage\"") {
-        return None;
-    }
-    let v: Value = serde_json::from_str(line).ok()?;
-    if v["type"] != "assistant" || (b_main_chain && v["isSidechain"] == Value::Bool(true)) {
-        return None;
-    }
-    let u = &v["message"]["usage"];
-    let keys = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
-    let tokens: u64 = keys.iter().map(|k| u[k].as_u64().unwrap_or(0)).sum();
-    let model = v["requestedModel"].as_str().or(v["message"]["model"].as_str())?;
-    (tokens > 0).then(|| (model.to_string(), tokens))
-}
-
-/// Tokens left in context by a `/compact`, from its boundary line.
-fn parse_compaction(line: &str) -> Option<u64> {
-    if !line.contains("compact_boundary") {
-        return None;
-    }
-    // parsed, not matched: a user message can hold the word
-    let v: Value = serde_json::from_str(line).ok()?;
-    if v["subtype"] != "compact_boundary" {
-        return None;
-    }
-    v["compactMetadata"]["postTokens"].as_u64()
+    lines::tail(&String::from_utf8_lossy(&read().unwrap_or_default()), b_main_chain)
 }
 
 /// Every window of the status line's `rate_limits`, so a new one (a
@@ -704,20 +584,6 @@ fn epoch(since: Duration) -> Option<SystemTime> {
 mod tests {
     use super::*;
 
-    const TURN: &str = r#"{"type":"assistant","isSidechain":true,"message":{"model":"m","usage":{"input_tokens":2,"cache_creation_input_tokens":40,"cache_read_input_tokens":900,"output_tokens":7}}}"#;
-
-    #[test]
-    fn an_interruption_is_claude_codes_own_user_line() {
-        let list = r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
-        assert!(is_interrupt(list));
-        assert!(is_interrupt(r#"{"type":"user","message":{"content":"[Request interrupted by user for tool use]"}}"#));
-        // the words quoted inside a message, or said by the assistant, are no interruption
-        assert!(!is_interrupt(
-            r#"{"type":"user","message":{"content":"what does [Request interrupted by user] mean?"}}"#
-        ));
-        assert!(!is_interrupt(&list.replace("\"user\"", "\"assistant\"")));
-    }
-
     #[test]
     fn last_line_is_the_last_whole_line() {
         let path = std::env::temp_dir().join(format!("cagentmon-last-{}.jsonl", std::process::id()));
@@ -729,53 +595,6 @@ mod tests {
         fs::write(&path, format!("{}\nend\n", "x".repeat(LAST_LINE as usize + 10))).unwrap();
         assert_eq!(last_line(&path).as_deref(), Some("end"));
         fs::remove_file(&path).unwrap();
-    }
-
-    #[test]
-    fn a_turn_counts_input_and_both_cache_figures() {
-        assert_eq!(parse_turn(TURN, false), Some(("m".to_string(), 942)));
-        assert_eq!(parse_turn(TURN, true), None, "a sidechain line is not the main context");
-        assert_eq!(parse_turn(r#"{"type":"user","message":{"usage":{}}}"#, false), None);
-    }
-
-    #[test]
-    fn a_turn_names_the_requested_model_and_skips_empty_turns() {
-        let one_m =
-            r#"{"type":"assistant","requestedModel":"m[1m]","message":{"model":"m","usage":{"input_tokens":5}}}"#;
-        assert_eq!(parse_turn(one_m, true), Some(("m[1m]".to_string(), 5)));
-        let error = r#"{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0}}}"#;
-        assert_eq!(parse_turn(error, true), None);
-    }
-
-    /// A transcript line of `kind` written at 2026-12-02 08:14:00 UTC, with `rest` as its other fields.
-    fn line(kind: &str, rest: &str) -> String {
-        format!(r#"{{"type":"{kind}","timestamp":"2026-12-02T08:14:00.000Z",{rest}}}"#)
-    }
-
-    #[test]
-    fn a_turn_is_over_on_its_closing_lines_with_their_time() {
-        let over = |l: &str| turn_over(l, true).map(|at| at.is_some());
-        for end in TURN_ENDS {
-            assert_eq!(over(&line("system", &format!(r#""subtype":"{end}""#))), Some(true), "{end}");
-        }
-        let at = UNIX_EPOCH + Duration::from_secs(1_796_199_240);
-        assert_eq!(turn_over(&line("system", r#""subtype":"turn_duration""#), true), Some(Some(at)));
-        // a turn cut short, a terminal's slash command output: none runs either
-        let interrupted =
-            line("user", r#""message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}"#);
-        assert_eq!(over(&interrupted), Some(true));
-        let output = line("user", r#""message":{"content":"<local-command-stdout>Compacted</local-command-stdout>"}"#);
-        assert_eq!(over(&output), Some(true));
-        // a retry mid-turn, a prompt, a reply: a turn runs
-        assert_eq!(over(&line("system", r#""subtype":"api_error""#)), Some(false));
-        assert_eq!(over(&line("user", r#""message":{"content":"go"}"#)), Some(false));
-        assert_eq!(turn_over(TURN, false), Some(None));
-        // the lines around the conversation, and a subagent's in its session's transcript, say nothing
-        assert_eq!(turn_over(r#"{"type":"file-history-snapshot","snapshot":{}}"#, true), None);
-        assert_eq!(turn_over(TURN, true), None);
-        assert_eq!(turn_over("{cut", true), None);
-        // a closing line without a time cannot be placed before the busy status
-        assert_eq!(turn_over(r#"{"type":"system","subtype":"turn_duration"}"#, true), Some(None));
     }
 
     #[test]
@@ -821,16 +640,6 @@ mod tests {
         assert_eq!(state(""), None);
         // a status has none
         assert_eq!(spinner_state(&["✢ Compacting conversation… (1s · thinking)".to_string()]), None);
-    }
-
-    #[test]
-    fn a_transcript_timestamp_reads_as_utc() {
-        assert_eq!(parse_utc("1970-01-01T00:00:00.000Z"), Some(UNIX_EPOCH));
-        let ms = |s: u64, ms: u64| Some(UNIX_EPOCH + Duration::from_millis(s * 1000 + ms));
-        assert_eq!(parse_utc("2026-12-02T08:14:00.250Z"), ms(1_796_199_240, 250));
-        // a leap day, and a timestamp with no fraction
-        assert_eq!(parse_utc("2024-02-29T00:00:00Z"), ms(1_709_164_800, 0));
-        assert_eq!(parse_utc("2026-12-02 08:14"), None);
     }
 
     #[test]
@@ -889,9 +698,11 @@ mod tests {
         fs::create_dir_all(dir.join("sessions")).unwrap();
         fs::create_dir_all(&project).unwrap();
         // two transcripts: one ends on a closed turn, one on a prompt, a second before the status changed
-        let closed = line("system", r#""subtype":"turn_duration""#);
-        fs::write(project.join("closed.jsonl"), format!("{TURN}\n{closed}\n")).unwrap();
-        fs::write(project.join("open.jsonl"), line("user", r#""message":{"content":"go"}"#) + "\n").unwrap();
+        let turn = r#"{"type":"assistant","message":{"model":"m[1m]","usage":{"input_tokens":942}}}"#;
+        let closed = r#"{"type":"system","subtype":"turn_duration","timestamp":"2026-12-02T08:14:00.000Z"}"#;
+        let prompt = r#"{"type":"user","message":{"content":"go"},"timestamp":"2026-12-02T08:14:00.000Z"}"#;
+        fs::write(project.join("closed.jsonl"), format!("{turn}\n{closed}\n")).unwrap();
+        fs::write(project.join("open.jsonl"), format!("{prompt}\n")).unwrap();
         // what the terminal of each busy session shows
         let screens = ["", "✽ Baking… (3s · thinking)", "❯ /compact\n✢ Compacting conversation… (1s)"];
         let auto = "● ok\n✢ Compacting conversation… (1s)";
@@ -923,6 +734,9 @@ mod tests {
             let s = &found[&(pid as u32)];
             assert_eq!((&s.status, s.verb.as_deref()), (&c.5, c.6), "case {pid}");
         }
+        // the context, from the same transcript
+        let ctx = found[&0].ctx.as_ref().map(|c| (c.tokens, c.window));
+        assert_eq!((ctx, found[&1].ctx.is_none()), (Some((942, Some(ONE_MILLION))), true));
         // a terminal that cannot be read: what the file and the transcript say
         let found = Claude::new(dir.clone()).sessions(|_, _| true, |_| Err("gone".into()));
         assert_eq!([&found[&3].status, &found[&6].status], [&Status::Busy, &manual]);
@@ -941,34 +755,6 @@ mod tests {
         assert_eq!(by(&format!("❯ go\n\n● ok\n\n✻ Baked for 1s · done 0:17{spinner}")), Compaction::Auto);
         assert_eq!(by(&format!("❯ /compact\n  ⎿  Compacted{spinner}")), Compaction::Auto);
         assert_eq!(by(&format!("{spinner}/compact")), Compaction::Auto, "typed below, not run yet");
-    }
-
-    #[test]
-    fn a_tail_ending_on_a_closed_turn_has_none_running() {
-        let path = std::env::temp_dir().join(format!("cagentmon-tail-{}.jsonl", std::process::id()));
-        let main_turn = TURN.replace(r#""isSidechain":true"#, r#""isSidechain":false"#);
-        // as during a /compact: the turn closed, then only a file snapshot at the prompt
-        let closed = format!(
-            "{main_turn}\n{}\n{}\n",
-            line("system", r#""subtype":"turn_duration""#),
-            r#"{"type":"file-history-snapshot"}"#
-        );
-        fs::write(&path, &closed).unwrap();
-        let t = read_tail(&path, closed.len() as u64, true);
-        assert_eq!(t.turn_over_at, Some(UNIX_EPOCH + Duration::from_secs(1_796_199_240)));
-        assert_eq!(t.turn, Some(("m".to_string(), 942)));
-        // a prompt written after it: a turn runs
-        let asked = format!("{closed}{}\n", line("user", r#""message":{"content":"go"}"#));
-        fs::write(&path, &asked).unwrap();
-        assert_eq!(read_tail(&path, asked.len() as u64, true).turn_over_at, None);
-        fs::remove_file(&path).unwrap();
-    }
-
-    #[test]
-    fn a_compaction_gives_the_tokens_it_left() {
-        let boundary = r#"{"type":"system","subtype":"compact_boundary","compactMetadata":{"preTokens":196166,"postTokens":21568}}"#;
-        assert_eq!(parse_compaction(boundary), Some(21568));
-        assert_eq!(parse_compaction(r#"{"type":"user","message":"what is compact_boundary?"}"#), None);
     }
 
     #[test]

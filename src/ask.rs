@@ -55,15 +55,6 @@ pub struct Asked {
     error: Option<String>,
 }
 
-/// The question a transcript line asks, when it calls AskUserQuestion.
-pub fn asked(v: &Value) -> Option<Asked> {
-    let call = v["message"]["content"]
-        .as_array()?
-        .iter()
-        .find(|b| b["type"] == "tool_use" && b["name"] == "AskUserQuestion")?;
-    from_call(call["id"].as_str()?, &call["input"])
-}
-
 /// Where the hook saves each session's last question: `%LOCALAPPDATA%\cagentmon\asked`.
 fn saved_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("cagentmon").join("asked")
@@ -98,7 +89,7 @@ pub fn saved(session: &str) -> Option<(SystemTime, Asked)> {
 }
 
 /// The questions of the AskUserQuestion call `id`, from its input.
-fn from_call(id: &str, input: &Value) -> Option<Asked> {
+pub fn from_call(id: &str, input: &Value) -> Option<Asked> {
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let questions: Vec<Question> = input["questions"]
         .as_array()?
@@ -116,13 +107,6 @@ fn from_call(id: &str, input: &Value) -> Option<Asked> {
         .collect();
     let picks = questions.iter().map(|q| Pick { chosen: vec![false; q.options.len()], ..Pick::default() }).collect();
     Some(Asked { id: id.to_string(), questions, picks, sent: None, error: None })
-}
-
-/// Whether a transcript line holds the result of the call `id`: answered, cancelled or refused.
-pub fn answers(v: &Value, id: &str) -> bool {
-    v["message"]["content"]
-        .as_array()
-        .is_some_and(|c| c.iter().any(|b| b["type"] == "tool_result" && b["tool_use_id"] == id))
 }
 
 /// Whether cagentmon can type the answers to `a` into the terminal of `ss`
@@ -535,22 +519,16 @@ mod tests {
     }
 
     #[test]
-    fn a_question_is_read_from_its_call_and_answered_by_its_result() {
-        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"AskUserQuestion",
-            "input":{"questions":[{"question":"Which?","header":"Pick","multiSelect":true,
-            "options":[{"label":"A","description":"first"},{"label":"B","description":"second"}]}]}}]}}"#;
-        let a = asked(&serde_json::from_str(&call.replace('\n', "")).unwrap()).unwrap();
+    fn a_question_is_read_from_its_call_s_input() {
+        let input = r#"{"questions":[{"question":"Which?","header":"Pick","multiSelect":true,
+            "options":[{"label":"A","description":"first"},{"label":"B","description":"second"}]}]}"#;
+        let a = from_call("toolu_1", &serde_json::from_str(input).unwrap()).unwrap();
         assert_eq!(a.id, "toolu_1");
         let mut expected = question(true, 0);
         (expected.header, expected.text) = ("Pick".into(), "Which?".into());
         expected.options = vec![("A".into(), "first".into()), ("B".into(), "second".into())];
         assert_eq!(a.questions, [expected]);
         assert_eq!(a.picks[0].chosen, [false, false]);
-        let result: Value = serde_json::from_str(
-            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}}"#,
-        )
-        .unwrap();
-        assert!(answers(&result, "toolu_1") && !answers(&result, "toolu_2"));
-        assert!(asked(&result).is_none());
+        assert!(from_call("toolu_1", &Value::Null).is_none());
     }
 }

@@ -505,6 +505,9 @@ is late or has stopped.
   - claude-hud's copy of the last status line's input,
     `plugins/claude-hud/heartbeat.json`, for the quotas and the context window
     size of its model.
+- `src/lines.rs` reads the lines of a transcript into what they say, for the
+  sessions' context and for the followed transcripts: no other file knows
+  their format.
 - `src/tree.rs` builds the trees (a child older than its parent holds a reused
   PID and is left out), sums each subtree, and gives each box its row. Each
   subtree's height is remembered from one sample to the next, by PID and
