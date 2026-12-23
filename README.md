@@ -621,7 +621,7 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
   it: it reads higher than Task Manager, which shows the busiest engine, and
   can pass 100%.
 - Only `claude.exe` and the Docker VM start trees. Another agent program would
-  need its process name added to `ROOTS` in `src/sample.rs`.
+  need its process name added to `ROOTS` in `src/tree.rs`.
 - Without administrator rights, the Docker VM's memory may read low, and its
   start time reads "started at an unknown time".
 - With no terminal to read, compacting is inferred, as Claude Code writes

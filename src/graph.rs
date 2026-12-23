@@ -159,7 +159,7 @@ pub struct Menu {
 impl Menu {
     fn new(popup: Id, arc: &Arc<Snapshot>, i: usize, rect: Rect) -> Self {
         Menu {
-            key: arc.keys[i].clone(),
+            key: arc.nodes[i].key.clone(),
             popup,
             rect,
             last: arc.clone(),
@@ -198,22 +198,22 @@ enum CloseStep {
 
 /// The area the boxes take, with a margin: what Fit shows, given as is to the
 /// scene. `Rect::ZERO`, the scene's own fit, draws one frame zoomed in first.
-pub fn bounds(nodes: &[Node], rows: &[f32]) -> Rect {
+pub fn bounds(nodes: &[Node]) -> Rect {
     if nodes.is_empty() {
         return Rect::ZERO;
     }
-    let all = (0..nodes.len()).fold(Rect::NOTHING, |r, i| r.union(place(&nodes[i], rows[i])));
+    let all = nodes.iter().fold(Rect::NOTHING, |r, n| r.union(place(n)));
     all.expand(10.0)
 }
 
-/// Where the box of node `n` at `row` sits, taller with an illustration or a verb.
-fn place(n: &Node, row: f32) -> Rect {
+/// Where the box of node `n` sits, taller with an illustration or a verb.
+fn place(n: &Node) -> Rect {
     let more = match n {
         n if n.b_art => ART,
         n if n.b_verb => LINE,
         _ => 0.0,
     };
-    Rect::from_min_size(pos2(n.depth as f32 * COL, row * ROW), NODE + vec2(0.0, more))
+    Rect::from_min_size(pos2(n.depth as f32 * COL, n.row * ROW), NODE + vec2(0.0, more))
 }
 
 /// The graph of `snap`. `prev` is the snapshot before it, and `t` the time
@@ -222,7 +222,7 @@ fn place(n: &Node, row: f32) -> Rect {
 pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t: f32, view: &mut View) {
     let snap = arc.map(|a| a.as_ref());
     // none with no box: the scene would fit its empty content, zoomed in on the origin
-    let fit = snap.filter(|s| !s.nodes.is_empty()).map(|s| bounds(&s.nodes, &s.rows));
+    let fit = snap.filter(|s| !s.nodes.is_empty()).map(|s| bounds(&s.nodes));
     // wrapped: a narrow graph, beside the transcripts at the right, would clip its last items
     ui.horizontal_wrapped(|ui| {
         ui.heading("Agents");
@@ -230,7 +230,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             let roots: Vec<usize> = (0..s.nodes.len()).filter(|&i| s.nodes[i].parent.is_none()).collect();
             let mut sum = Stats::default();
             for &i in &roots {
-                sum += s.totals[i];
+                sum += s.nodes[i].total;
             }
             ui.label(format!(
                 "{} trees, {} processes, {} subagents: CPU {:.1}%, private {}",
@@ -299,7 +299,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
     }
     // ease out: quick, then settling
     let k = 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
-    let rect_of = |s: &Snapshot, i: usize| place(&s.nodes[i], s.rows[i]);
+    let rect_of = |s: &Snapshot, i: usize| place(&s.nodes[i]);
     let before = prev.map(index).unwrap_or_default();
     // the box of an open menu, alive: its index and where it stays
     let pinned = view
@@ -309,7 +309,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         .map(|m| (m.at, Rect::from_min_size(m.rect.min, rect_of(s, m.at).size())));
     // where each box is drawn, and how opaque
     let placed: Vec<(Rect, f32)> = (0..s.nodes.len())
-        .map(|i| match (pinned, prev, before.get(s.keys[i].as_str())) {
+        .map(|i| match (pinned, prev, before.get(s.nodes[i].key.as_str())) {
             (Some((at, rect)), ..) if at == i => (rect, 1.0),
             (_, Some(p), Some(&j)) => (rect_of(p, j).lerp_towards(&rect_of(s, i), k), 1.0),
             _ => (rect_of(s, i), k),
@@ -318,7 +318,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
     let menu_key = view.menu.as_ref().map(|m| m.key.as_str());
     let gone: Vec<usize> = match prev {
         Some(p) if k < 1.0 => (0..p.nodes.len())
-            .filter(|&j| !now.contains_key(p.keys[j].as_str()) && menu_key != Some(p.keys[j].as_str()))
+            .filter(|&j| !now.contains_key(p.nodes[j].key.as_str()) && menu_key != Some(p.nodes[j].key.as_str()))
             .collect(),
         _ => Vec::new(),
     };
@@ -336,7 +336,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             for &j in &gone {
                 if let Some(pj) = p.nodes[j].parent {
                     // from where its parent is drawn now, when the parent is still there
-                    let from = now.get(p.keys[pj].as_str()).map_or(rect_of(p, pj), |&i| placed[i].0);
+                    let from = now.get(p.nodes[pj].key.as_str()).map_or(rect_of(p, pj), |&i| placed[i].0);
                     edge(ui, from, rect_of(p, j), 1.0 - k);
                 }
             }
@@ -359,14 +359,14 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             }
             let stroke = Stroke::new(2.0, ui.visuals().selection.stroke.color);
             // inside the margin: a view fitted on the tree clips what lies past it
-            ui.painter().rect_stroke(tree_rect(&s.nodes, &s.rows, root), 8.0, stroke, StrokeKind::Inside);
+            ui.painter().rect_stroke(tree_rect(&s.nodes, root), 8.0, stroke, StrokeKind::Inside);
         }
         for (i, &(rect, alpha)) in placed.iter().enumerate() {
             let hover = node(ui, s, i, rect, alpha, false);
             // hover and the menu use the box's final place, not the one it glides through
             let at = pinned.filter(|p| p.0 == i).map_or(rect_of(s, i), |p| p.1);
-            let resp = ui.interact(at, node_id(&s.keys[i]), Sense::click()).on_hover_text(hover);
-            let popup = node_id(&s.keys[i]).with("menu");
+            let resp = ui.interact(at, node_id(&s.nodes[i].key), Sense::click()).on_hover_text(hover);
+            let popup = node_id(&s.nodes[i].key).with("menu");
             if resp.secondary_clicked() {
                 *menu = Some(Menu::new(popup, arc, i, at));
             }
@@ -389,8 +389,8 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             // without its illustration or verb
             let rect = Rect::from_min_size(rect.min, NODE);
             let hover = node(ui, &last, i, rect, 1.0, true);
-            let resp = ui.interact(rect, node_id(&last.keys[i]), Sense::click()).on_hover_text(hover);
-            let popup = node_id(&last.keys[i]).with("menu");
+            let resp = ui.interact(rect, node_id(&last.nodes[i].key), Sense::click()).on_hover_text(hover);
+            let popup = node_id(&last.nodes[i].key).with("menu");
             // a right-click here takes over its menu opened from the list of roots
             if resp.secondary_clicked()
                 && let Some(m) = menu.as_mut()
@@ -432,8 +432,8 @@ pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
         view.roots.retain(|(k, _)| now.contains_key(k.as_str()));
     }
     for (i, n) in s.nodes.iter().enumerate() {
-        if n.parent.is_none() && !view.roots.iter().any(|(k, _)| k == &s.keys[i]) {
-            view.roots.push((s.keys[i].clone(), String::new()));
+        if n.parent.is_none() && !view.roots.iter().any(|(k, _)| k == &s.nodes[i].key) {
+            view.roots.push((s.nodes[i].key.clone(), String::new()));
         }
     }
     let View { scene, b_auto_fit, compact, menu, follow, roots, .. } = view;
@@ -475,12 +475,12 @@ pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
                 let resp = ui.add(item(label, c.border));
                 let resp = resp.on_hover_text(format!("{}\n\nClick: fit the graph on this tree", c.hover));
                 if resp.clicked() {
-                    *scene = tree_rect(&s.nodes, &s.rows, i);
+                    *scene = tree_rect(&s.nodes, i);
                     *b_auto_fit = false;
                     compact.store(false, Ordering::Relaxed);
                 }
                 if resp.secondary_clicked() {
-                    *menu = Some(Menu::new(popup, arc, i, place(&s.nodes[i], s.rows[i])));
+                    *menu = Some(Menu::new(popup, arc, i, place(&s.nodes[i])));
                 }
                 context_menu(&resp, popup, s, i, true, menu, follow);
             }
@@ -489,11 +489,11 @@ pub fn roots(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, view: &mut View) {
 }
 
 /// The area of the tree under root `root`, with Fit's margin.
-fn tree_rect(nodes: &[Node], rows: &[f32], root: usize) -> Rect {
+fn tree_rect(nodes: &[Node], root: usize) -> Rect {
     let mut all = Rect::NOTHING;
     let mut todo = vec![root];
     while let Some(i) = todo.pop() {
-        all = all.union(place(&nodes[i], rows[i]));
+        all = all.union(place(&nodes[i]));
         todo.extend(&nodes[i].children);
     }
     all.expand(10.0)
@@ -617,7 +617,7 @@ struct Target<'a> {
 }
 
 fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
-    let procs = s.totals[i].procs;
+    let procs = s.nodes[i].total.procs;
     match s.nodes[i].item {
         Item::Agent(a) => {
             let a = &s.agents[a];
@@ -665,13 +665,15 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
 
 /// Whether every box of `a` sits where it does in `b`, and no box came or went.
 pub fn same_layout(a: &Snapshot, b: &Snapshot) -> bool {
-    let shape = |n: &Node| (n.depth, n.b_art, n.b_verb);
-    a.keys == b.keys && a.rows == b.rows && a.nodes.iter().map(shape).eq(b.nodes.iter().map(shape))
+    fn shape(n: &Node) -> (&str, f32, usize, bool, bool) {
+        (&n.key, n.row, n.depth, n.b_art, n.b_verb)
+    }
+    a.nodes.iter().map(shape).eq(b.nodes.iter().map(shape))
 }
 
 /// Each node's index by its key.
 fn index(s: &Snapshot) -> HashMap<&str, usize> {
-    s.keys.iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect()
+    s.nodes.iter().enumerate().map(|(i, n)| (n.key.as_str(), i)).collect()
 }
 
 /// What one box shows.
@@ -833,7 +835,7 @@ fn donut(painter: &Painter, center: Pos2, frac: f32, color: Color32, track: Colo
 
 fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
     let n = &s.nodes[i];
-    let t = &s.totals[i];
+    let t = &s.nodes[i].total;
     let tree_line = format!("tree  {} procs  {:.1}%  {}", t.procs, t.cpu, size(t.private));
     let p = match n.item {
         Item::Agent(a) => {
@@ -958,14 +960,17 @@ fn heat(cpu: f32) -> Color32 {
 mod tests {
     use super::*;
 
-    fn nodes(depths: &[usize]) -> Vec<Node> {
-        depths
-            .iter()
-            .map(|&depth| Node {
+    /// Nodes of these depths and rows.
+    fn nodes(at: &[(usize, f32)]) -> Vec<Node> {
+        at.iter()
+            .map(|&(depth, row)| Node {
                 item: Item::Proc(0),
+                key: String::new(),
                 parent: None,
                 depth,
                 children: vec![],
+                total: Stats::default(),
+                row,
                 b_art: false,
                 b_verb: false,
             })
@@ -985,16 +990,16 @@ mod tests {
     #[test]
     fn bounds_change_with_the_columns_and_rows_drawn() {
         // 2 columns, 2 rows
-        let old = bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 1.0]);
+        let old = bounds(&nodes(&[(0, 0.0), (1, 0.0), (1, 1.0)]));
         // other boxes over the same columns and rows: the same area
-        assert_eq!(bounds(&nodes(&[0, 1, 0]), &[0.0, 1.0, 1.0]), old);
+        assert_eq!(bounds(&nodes(&[(0, 0.0), (1, 1.0), (0, 1.0)])), old);
         // one row fewer, as after a compaction: smaller
-        assert_ne!(bounds(&nodes(&[0, 1]), &[0.0, 0.0]), old);
+        assert_ne!(bounds(&nodes(&[(0, 0.0), (1, 0.0)])), old);
         // one column fewer, as when the deepest process ends: smaller
-        assert_ne!(bounds(&nodes(&[0, 0]), &[0.0, 1.0]), old);
+        assert_ne!(bounds(&nodes(&[(0, 0.0), (0, 1.0)])), old);
         // one row more: larger
-        assert_ne!(bounds(&nodes(&[0, 1, 1]), &[0.0, 0.0, 2.0]), old);
-        assert_eq!(bounds(&[], &[]), Rect::ZERO);
+        assert_ne!(bounds(&nodes(&[(0, 0.0), (1, 0.0), (1, 2.0)])), old);
+        assert_eq!(bounds(&[]), Rect::ZERO);
     }
 
     #[test]
@@ -1042,12 +1047,11 @@ mod tests {
     #[test]
     fn a_tree_rect_covers_its_root_and_descendants_only() {
         // tree 0: 0 -> 1 -> 2, and 0 -> 3; tree 4 alone, on the rows below
-        let mut n = nodes(&[0, 1, 2, 1, 0]);
+        let mut n = nodes(&[(0, 0.0), (1, 0.0), (2, 0.0), (1, 1.0), (0, 2.0)]);
         (n[0].children, n[1].children) = (vec![1, 3], vec![2]);
-        let rows = [0.0, 0.0, 0.0, 1.0, 2.0];
-        let tree = tree_rect(&n, &rows, 0);
-        assert_eq!(tree, place(&n[0], 0.0).union(place(&n[2], 0.0)).union(place(&n[3], 1.0)).expand(10.0));
-        assert!(!tree.intersects(place(&n[4], 2.0)));
-        assert_eq!(tree_rect(&n, &rows, 4), place(&n[4], 2.0).expand(10.0));
+        let tree = tree_rect(&n, 0);
+        assert_eq!(tree, place(&n[0]).union(place(&n[2])).union(place(&n[3])).expand(10.0));
+        assert!(!tree.intersects(place(&n[4])));
+        assert_eq!(tree_rect(&n, 4), place(&n[4]).expand(10.0));
     }
 }

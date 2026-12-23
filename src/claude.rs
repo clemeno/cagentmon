@@ -261,6 +261,8 @@ fn spinner(lines: &[String]) -> Option<(&str, &str)> {
 
 /// A subagent still running inside a session's process.
 pub struct Agent {
+    /// The PID of its session's claude.exe.
+    pub session: u32,
     /// Its transcript's file name, `agent-<hex>`: the same from one sample to the next.
     pub id: String,
     /// Its transcript, `agent-<hex>.jsonl`.
@@ -425,10 +427,15 @@ impl Claude {
             .collect()
     }
 
+    /// The subagents running in `sessions`, given by PID.
+    pub fn agents(&mut self, sessions: &HashMap<u32, Session>) -> Vec<Agent> {
+        sessions.iter().flat_map(|(&pid, s)| self.agents_of(pid, &s.id)).collect()
+    }
+
     /// Subagents of a session not marked finished, whose transcript grew
     /// within `AGENT_QUIET`, or within `INTERRUPTED_KEEP` for one that ends
     /// on an interruption: `projects/<project>/<session>/subagents/`.
-    pub fn agents(&mut self, session: &str) -> Vec<Agent> {
+    fn agents_of(&mut self, pid: u32, session: &str) -> Vec<Agent> {
         let Some(dir) = self.project(session).map(|p| p.join(session).join("subagents")) else {
             return Vec::new();
         };
@@ -459,6 +466,7 @@ impl Claude {
                     return None;
                 }
                 Some(Agent {
+                    session: pid,
                     id: log.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
                     path: log.clone(),
                     started: created.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()),

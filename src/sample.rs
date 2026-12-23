@@ -11,10 +11,8 @@ use sysinfo::{DiskKind, Disks, Gpus, ProcessRefreshKind, ProcessesToUpdate, Syst
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
 use crate::claude::{Agent, Claude, Quota, Session};
-use crate::tree::{self, Band, Item, Node, Proc, Stats};
+use crate::tree::{Node, Proc, Stats, Trees};
 
-/// Process names that start a tree: Claude sessions, and the Docker / WSL VM.
-const ROOTS: [&str; 3] = ["claude.exe", "vmmemwsl", "vmmem"];
 /// Time between two samples.
 pub const INTERVAL: Duration = Duration::from_secs(2);
 /// Samples of history behind the side panel's charts: two minutes.
@@ -49,11 +47,6 @@ pub struct Point {
 pub struct Snapshot {
     pub procs: Vec<Proc>,
     pub nodes: Vec<Node>,
-    /// Each node's key, the same from one snapshot to the next.
-    pub keys: Vec<String>,
-    /// The row of each node in the graph.
-    pub rows: Vec<f32>,
-    pub totals: Vec<Stats>,
     /// By the PID of their claude.exe.
     pub sessions: HashMap<u32, Session>,
     pub agents: Vec<Agent>,
@@ -81,8 +74,7 @@ struct Sampler {
     disks: Disks,
     gpus: Gpus,
     claude: Claude,
-    /// The graph's layout memory, by node key.
-    bands: HashMap<String, Band>,
+    trees: Trees,
     /// The graph's Auto-compact toggle.
     compact: Arc<AtomicBool>,
     /// The graph's Animations toggle.
@@ -125,7 +117,7 @@ impl Sampler {
             disks: Disks::new_with_refreshed_list()?,
             gpus: Gpus::new_with_refreshed_list()?,
             claude: Claude::new(std::env::home_dir().expect("a home folder").join(".claude")),
-            bands: HashMap::new(),
+            trees: Trees::default(),
             compact,
             animations,
             history: VecDeque::with_capacity(HISTORY),
@@ -180,39 +172,9 @@ impl Sampler {
         let is_live =
             |pid, start: Option<u64>| claudes.get(&pid).is_some_and(|&s| start.is_none_or(|t| t.abs_diff(s) <= 1));
         let sessions = self.claude.sessions(is_live, crate::terminal::screen);
-        let mut nodes = tree::forest(&procs, |p| ROOTS.iter().any(|r| p.name.eq_ignore_ascii_case(r)));
-        // every session box gets its subagents, a session nested in another one's tree included
-        let mut agents = Vec::new();
-        for i in 0..nodes.len() {
-            let Item::Proc(p) = nodes[i].item else { continue };
-            if let Some(s) = sessions.get(&procs[p].pid) {
-                nodes[i].b_art =
-                    self.animations.load(Ordering::Relaxed) && s.art().and_then(crate::art::illustration).is_some();
-                nodes[i].b_verb = !nodes[i].b_art && s.verb.is_some();
-                let depth = nodes[i].depth + 1;
-                for a in self.claude.agents(&s.id) {
-                    tree::attach(&mut nodes, Some(i), Item::Agent(agents.len()), depth);
-                    agents.push(a);
-                }
-            }
-        }
-        tree::sort_children(&mut nodes, |item| match item {
-            Item::Proc(i) => procs[i].start,
-            Item::Agent(a) => agents[a].started,
-        });
-        let totals = tree::totals(&nodes, |item| match item {
-            Item::Proc(i) => procs[i].stats,
-            Item::Agent(_) => Stats::default(),
-        });
-        // a reused PID comes with another start time, so it gets a new key
-        let keys: Vec<String> = nodes
-            .iter()
-            .map(|n| match n.item {
-                Item::Proc(i) => format!("{}@{}", procs[i].pid, procs[i].start),
-                Item::Agent(a) => agents[a].id.clone(),
-            })
-            .collect();
-        let rows = tree::rows(&nodes, &keys, &mut self.bands, at, self.compact.load(Ordering::Relaxed));
+        let agents = self.claude.agents(&sessions);
+        let (b_animations, b_compact) = (self.animations.load(Ordering::Relaxed), self.compact.load(Ordering::Relaxed));
+        let nodes = self.trees.build(&procs, &sessions, &agents, at, b_animations, b_compact);
 
         let mem = memory();
         self.disks.refresh(true);
@@ -255,9 +217,6 @@ impl Sampler {
         Snapshot {
             procs,
             nodes,
-            keys,
-            rows,
-            totals,
             sessions,
             agents,
             quotas,
