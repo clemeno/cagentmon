@@ -12,10 +12,10 @@ use std::time::SystemTime;
 use eframe::egui::{self, Button, RichText, TextEdit, Ui};
 use serde_json::Value;
 
-use crate::act::{self, Key};
 use crate::claude::{Session, Status};
 use crate::colors::ALERT;
 use crate::dialog;
+use crate::terminal::{self, Key};
 
 /// One question of the dialog.
 #[derive(Debug, PartialEq)]
@@ -245,7 +245,7 @@ pub fn show(ui: &mut Ui, a: &mut Asked, target: Result<(u32, u64), String>) {
                 // a key every 350 ms: seconds of typing, off the window's thread
                 std::thread::spawn(move || {
                     // a panic may come after some keys: no second try then
-                    let result = std::panic::catch_unwind(|| act::answer(pid, start, &plan))
+                    let result = std::panic::catch_unwind(|| terminal::answer(pid, start, &plan))
                         .unwrap_or_else(|_| Err((1, "the typing stopped on an internal error".into())));
                     *sent.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
                     ctx.request_repaint();
@@ -507,7 +507,8 @@ mod tests {
             // the dialog drops what is typed within 700 ms of its showing
             std::thread::sleep(std::time::Duration::from_secs(2));
             let plan = keys(&a.questions, &a.picks);
-            act::answer(pid, start, &plan).unwrap_or_else(|(i, e)| panic!("question {}: after {i} keys: {e}", n + 1));
+            terminal::answer(pid, start, &plan)
+                .unwrap_or_else(|(i, e)| panic!("question {}: after {i} keys: {e}", n + 1));
             let mut answer = String::new();
             wait(&format!("answer {} in the transcript", n + 1), 60, || {
                 answer = result_text(&session, &a.id).unwrap_or_default();

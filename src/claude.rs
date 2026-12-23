@@ -78,6 +78,36 @@ impl Status {
             other => Status::Unknown(other.into()),
         }
     }
+
+    /// Whether a message typed at the session's prompt now lands there, idle
+    /// or busy (a turn or a compaction running: Claude Code holds the message
+    /// until it can take it), or why not: a dialog that would take its keys,
+    /// an unknown status.
+    pub fn takes_messages(&self) -> Result<(), &'static str> {
+        match self {
+            Status::Idle | Status::Busy | Status::Compacting(_) => Ok(()),
+            // the typed Enter would answer it: approve a permission, pick an option
+            Status::Question | Status::Waiting(_) => Err("the session waits on a dialog in its terminal"),
+            Status::Unknown(_) => Err("the session's status is unknown"),
+        }
+    }
+
+    /// Whether text typed at the session's prompt now lands there while it is
+    /// idle (no turn, no compaction), or why not.
+    pub fn takes_typing(&self) -> Result<(), &'static str> {
+        match self {
+            Status::Idle => Ok(()),
+            // the typed Enter would answer its question
+            Status::Question | Status::Waiting(_) => Err("the session waits for an answer in its terminal"),
+            Status::Compacting(_) => Err("the session is compacting"),
+            Status::Busy | Status::Unknown(_) => Err("the session is busy: available once it is idle"),
+        }
+    }
+
+    /// Whether keys typed into the session's terminal now answer its question, or why not.
+    pub fn takes_answers(&self) -> Result<(), &'static str> {
+        if *self == Status::Question { Ok(()) } else { Err("the session no longer waits on its question") }
+    }
 }
 
 impl fmt::Display for Status {
@@ -136,31 +166,16 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a message typed into its terminal now lands at its prompt, idle
-    /// or busy (a turn or a compaction running: Claude Code holds the message
-    /// until it can take it), or why not: no terminal prompt, a dialog that
-    /// would take its keys, an unknown status.
+    /// Whether it has a prompt in a terminal, and its status lets a message go there now, or why not.
     pub fn takes_messages(&self) -> Result<(), &'static str> {
         self.has_prompt()?;
-        match self.status {
-            Status::Idle | Status::Busy | Status::Compacting(_) => Ok(()),
-            // the typed Enter would answer it: approve a permission, pick an option
-            Status::Question | Status::Waiting(_) => Err("the session waits on a dialog in its terminal"),
-            Status::Unknown(_) => Err("the session's status is unknown"),
-        }
+        self.status.takes_messages()
     }
 
-    /// Whether text typed into its terminal now lands at its prompt while it
-    /// is idle (no turn, no compaction), or why not.
+    /// Whether it has a prompt in a terminal, and is idle there, or why not.
     pub fn takes_typing(&self) -> Result<(), &'static str> {
         self.has_prompt()?;
-        match self.status {
-            Status::Idle => Ok(()),
-            // the typed Enter would answer its question
-            Status::Question | Status::Waiting(_) => Err("the session waits for an answer in its terminal"),
-            Status::Compacting(_) => Err("the session is compacting"),
-            Status::Busy | Status::Unknown(_) => Err("the session is busy: available once it is idle"),
-        }
+        self.status.takes_typing()
     }
 
     /// What its illustration is named after: its spinner's verb, or `/compact`
@@ -339,7 +354,7 @@ impl Claude {
     /// The session files that `is_live` accepts, given their PID and their
     /// process's start in Unix seconds; a file left by a dead session, or
     /// caught mid-write, is skipped. `screen` reads the lines of a session's
-    /// terminal (`act::screen`): called for a busy one that has a prompt.
+    /// terminal (`terminal::screen`): called for a busy one that has a prompt.
     pub fn sessions(
         &mut self,
         is_live: impl Fn(u32, Option<u64>) -> bool,

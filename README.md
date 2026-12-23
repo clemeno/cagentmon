@@ -514,7 +514,9 @@ is late or has stopped.
   menu, `src/panel.rs` the side panel.
 - `src/act.rs` does what the menu and the prompts ask outside the window:
   bring a window forward, start Windows Terminal, VS Code or Explorer, run
-  `taskkill`, type into a session's console.
+  `taskkill`.
+- `src/terminal.rs` reads a session's console and types into it: before each
+  paste or key, it checks that the session still takes it.
 - `src/transcript.rs` follows the transcripts in their panel,
   reading each one as it grows, with each one's prompt and its queue;
   `src/paste.rs` saves the images pasted into a prompt as PNG files.

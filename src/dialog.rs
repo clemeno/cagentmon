@@ -27,7 +27,7 @@ const PARTS: [(&str, &str); 7] = [
         "{options:*,defaultValue:*,onChange:*,onSubmit:*,onFocus:*,onCancel:*,isDisabled:*,submitButtonText:",
     ),
     ("multi-select", "{isDisabled:*,refuseInput:*,visibleOptionCount:*,overflowHint:"),
-    // what drops a key typed too soon into a dialog: the pace of `act::answer` lives by it
+    // what drops a key typed too soon into a dialog: the pace of `terminal::answer` lives by it
     ("key guard", "{wantsEveryKey;last={input:"),
 ];
 

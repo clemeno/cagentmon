@@ -23,7 +23,7 @@ use crate::marks::Mark;
 use crate::paste::Pasted;
 use crate::sample::Snapshot;
 use crate::tree::Item;
-use crate::{act, ask, marks, redact};
+use crate::{act, ask, marks, redact, terminal};
 
 /// Bytes read from the end of a transcript when it starts being followed.
 /// shortcut: a single line longer than this at the end (an API request
@@ -303,7 +303,7 @@ impl Watch {
     }
 
     /// Types what waits into `target`, the session at its prompt, with
-    /// `paste` (`act::paste`): the paths of the images not pasted yet at
+    /// `paste` (`terminal::paste`): the paths of the images not pasted yet at
     /// once, then the queued messages and Enter, `ATTACHING` seconds after
     /// the last image. A failed try waits `RETRY` seconds for the next, and
     /// types again only what did not go.
@@ -852,7 +852,7 @@ fn prompt(ui: &mut Ui, w: &mut Watch, snap: Option<&Snapshot>) {
             w.send_error = None;
         }
     });
-    w.deliver(ui.input(|i| i.time), target, act::paste);
+    w.deliver(ui.input(|i| i.time), target, terminal::paste);
 }
 
 /// Whether `e` is an Enter that sends the prompt: not Shift+Enter, which

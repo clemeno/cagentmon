@@ -179,7 +179,7 @@ impl Sampler {
             procs.iter().filter(|p| p.name.eq_ignore_ascii_case("claude.exe")).map(|p| (p.pid, p.start)).collect();
         let is_live =
             |pid, start: Option<u64>| claudes.get(&pid).is_some_and(|&s| start.is_none_or(|t| t.abs_diff(s) <= 1));
-        let sessions = self.claude.sessions(is_live, crate::act::screen);
+        let sessions = self.claude.sessions(is_live, crate::terminal::screen);
         let mut nodes = tree::forest(&procs, |p| ROOTS.iter().any(|r| p.name.eq_ignore_ascii_case(r)));
         // every session box gets its subagents, a session nested in another one's tree included
         let mut agents = Vec::new();

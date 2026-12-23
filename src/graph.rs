@@ -19,7 +19,7 @@ use crate::colors::{self, ALERT, BUSY, COMPACTING, COMPACTING_AUTO, IDLE};
 use crate::sample::Snapshot;
 use crate::transcript::Watch;
 use crate::tree::{self, Item, Node, Stats};
-use crate::{act, age, art, at, since, size, started};
+use crate::{act, age, art, at, since, size, started, terminal};
 
 const NODE: egui::Vec2 = vec2(300.0, 74.0);
 /// The box's corner radius and border width.
@@ -552,7 +552,7 @@ fn context_menu(
             if !m.b_compact_confirm {
                 m.b_compact_confirm = true;
             } else {
-                match act::send(pid, start, "/compact") {
+                match terminal::send(pid, start, "/compact") {
                     Ok(()) => ui.close(),
                     Err(e) => m.error = Some(e),
                 }

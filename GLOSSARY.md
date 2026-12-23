@@ -19,5 +19,10 @@ What a session is doing: idle, busy, compacting, waiting on its question, waitin
 dialog, or unknown. One at a time, decided from its file, its transcript and its spinner.
 _Avoid_: state (what the spinner says Claude is at, "still thinking")
 
+**Terminal**:
+The console a session runs in, seen from outside: read for its spinner, typed into for the user.
+A session in VS Code has none.
+_Avoid_: window (Windows Terminal's, which **Open** brings forward)
+
 **Compaction**:
 A session summing up its context to free room: manual on `/compact`, automatic otherwise.

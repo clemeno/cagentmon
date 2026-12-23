@@ -17,6 +17,7 @@ mod panel;
 mod paste;
 mod redact;
 mod sample;
+mod terminal;
 mod transcript;
 mod tree;
 
@@ -217,9 +218,9 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     // act's child, reading or typing into a session's terminal: no window
-    if let Some(flag @ (act::SCREEN | act::TYPE)) = std::env::args().nth(1).as_deref() {
+    if let Some(flag @ (terminal::SCREEN | terminal::TYPE)) = std::env::args().nth(1).as_deref() {
         let pid = std::env::args().nth(2).unwrap_or_default();
-        match pid.parse().map_err(|_| format!("not a PID: {pid}")).and_then(|pid| act::run_child(flag, pid)) {
+        match pid.parse().map_err(|_| format!("not a PID: {pid}")).and_then(|pid| terminal::run_child(flag, pid)) {
             Ok(text) => _ = std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes()),
             Err(e) => {
                 eprintln!("cagentmon {flag}: {e}");
