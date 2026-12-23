@@ -76,8 +76,8 @@ pub struct Session {
     /// read a session file field instead if one comes.
     pub compaction: Option<Compaction>,
     pub ctx: Option<Context>,
-    /// The verb of its spinner, "Caramelizing", or one of `STATUSES`, read off its terminal while
-    /// busy: no file records it.
+    /// The verb of its spinner, "Caramelizing", one of `STATUSES` or a todo's words, read off its
+    /// terminal while busy: no file records it.
     pub verb: Option<String>,
     /// What its spinner says Claude is at beside the verb, one of `STATES`.
     pub state: Option<&'static str>,
@@ -129,6 +129,13 @@ impl Session {
         let verb = self.verb.as_deref()?;
         Some(if verb == COMPACTING && self.compaction == Some(Compaction::Manual) { "/compact" } else { verb })
     }
+
+    /// What its spinner says, as text: "Caramelizing… still thinking".
+    pub fn spinner_text(&self) -> Option<String> {
+        // "thought for" goes without its time, which is not kept
+        let state = self.state.map_or(String::new(), |s| format!(" {}", s.trim_end_matches(" for")));
+        Some(format!("{}…{state}", self.verb.as_ref()?))
+    }
 }
 
 /// What started the compaction the spinner shows on a terminal's `lines`: the
@@ -144,6 +151,8 @@ fn compaction(lines: &[String]) -> Compaction {
 /// as in `✻ Waiting for API response · will retry in 9s`, and while it compacts.
 const STATUSES: [&str; 2] = ["Waiting for API response", COMPACTING];
 const COMPACTING: &str = "Compacting conversation";
+/// The marks the spinner turns through.
+const MARKS: &str = "·✢✳*✶✻✽";
 /// What the end of the spinner's parentheses can say Claude is at, before an effort or a time, as in
 /// `(1m 8s · ↓ 4.7k tokens · still thinking with xhigh effort)`; last, the one others start with.
 pub const STATES: [&str; 9] = [
@@ -161,8 +170,8 @@ pub const STATES: [&str; 9] = [
 /// The verb of Claude Code's spinner on a terminal's `lines`, as in
 /// `✽ Caramelizing… (1m 57s · ↓ 12.1k tokens)`: the lowest line of a mark,
 /// a space, one capitalized word and an ellipsis ending it or before " (".
-/// A todo in progress takes the verb's place with its own words, and so does
-/// one of `STATUSES`: that one is returned as a verb.
+/// One of `STATUSES` may take the verb's place, or several words: a todo in
+/// progress, or a status not known yet. All are returned as a verb.
 pub fn spinner_verb(lines: &[String]) -> Option<String> {
     spinner(lines).map(|(verb, _)| verb.to_owned())
 }
@@ -187,9 +196,10 @@ fn spinner(lines: &[String]) -> Option<(&str, &str)> {
             return Some((*status, ""));
         }
         let (word, after) = text.split_once('…')?;
-        let b_word =
-            word.starts_with(char::is_uppercase) && word.chars().all(|c| c.is_alphabetic() || matches!(c, '-' | '\''));
-        (!mark.is_alphanumeric() && b_word && (after.is_empty() || after.starts_with(" ("))).then_some((word, after))
+        // several words only after a mark of the spinner's: a message's ● comes before "Reading 3 files…" too
+        let b_verb = word.starts_with(char::is_uppercase)
+            && (MARKS.contains(mark) || word.chars().all(|c| c.is_alphabetic() || matches!(c, '-' | '\'')));
+        (!mark.is_alphanumeric() && b_verb && (after.is_empty() || after.starts_with(" ("))).then_some((word, after))
     })
 }
 
@@ -701,7 +711,7 @@ mod tests {
     }
 
     #[test]
-    fn the_spinner_verb_is_its_lowest_line_of_a_mark_and_one_word() {
+    fn the_spinner_verb_is_its_lowest_line_of_a_mark_and_words() {
         let verb = |screen: &str| spinner_verb(&screen.lines().map(String::from).collect::<Vec<_>>());
         // as read off a session's console, under a command cut short and above a tip
         let screen =
@@ -716,8 +726,11 @@ mod tests {
         // a verb again below what an earlier message says of it
         assert_eq!(verb("● Waiting for API response is shown\n✻ Baking…").as_deref(), Some("Baking"));
         assert_eq!(verb("❯ Waiting for API response"), None);
-        // a todo in progress, a subagent still running, typed text, an idle screen
-        for screen in ["✶ Running tests… (2s)", "  ⎿  Running…", "❯ Wait… what", "❯ ", ""] {
+        // a todo in progress, or a status not known yet
+        assert_eq!(verb("✶ Running 2 tests… (2s)").as_deref(), Some("Running 2 tests"));
+        // a message, a subagent still running, typed text, an idle screen
+        for screen in ["● Reading 3 files… (ctrl+o to expand)", "  ⎿  Running…", "❯ Wait… what", "❯ ", ""]
+        {
             assert_eq!(verb(screen), None, "{screen}");
         }
     }
@@ -787,6 +800,15 @@ mod tests {
         assert_eq!(session("cli", "interactive", "idle", false).takes_messages(), Ok(()));
         assert!(session("cli", "interactive", "waiting", false).takes_messages().unwrap_err().contains("dialog"));
         assert!(session("claude-vscode", "interactive", "busy", false).takes_messages().is_err());
+        // what its box says of its spinner
+        let text = |verb: Option<&str>, state| {
+            let busy = session("cli", "interactive", "busy", false);
+            Session { verb: verb.map(String::from), state, ..busy }.spinner_text()
+        };
+        assert_eq!(text(Some("Baking"), Some("still thinking")).as_deref(), Some("Baking… still thinking"));
+        assert_eq!(text(Some("Baking"), Some("thought for")).as_deref(), Some("Baking… thought"));
+        assert_eq!(text(Some("Running tests"), None).as_deref(), Some("Running tests…"));
+        assert_eq!(text(None, None), None);
     }
 
     #[test]

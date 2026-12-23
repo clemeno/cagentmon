@@ -65,7 +65,8 @@ Beside its exe, `cagentmon.json` keeps the window's width and height (in
 points at 100% zoom) and its place on the desktop (in pixels), neither
 while it is minimized or maximized; the followed transcripts panel's layout,
 its height at the bottom and its width at the right (also at 100% zoom); the
-followed transcripts; and whether **Auto-fit** and **Auto-compact** are on.
+followed transcripts; and whether **Auto-fit**, **Auto-compact** and
+**Animations** are on.
 cagentmon reads it at start, and writes it a second after one of them
 changes and when it closes, so a copied folder takes them along. At start,
 the window opens where Windows puts it for a moment, then moves to its
@@ -73,7 +74,7 @@ place, unless the monitor it was on is gone; the transcripts whose session
 or subagent still runs reopen, and the others leave the file. A field it
 lacks or cannot read takes its default: a 1500 × 900 window where Windows
 puts it, a transcripts panel at the bottom, 320 points high (480 wide at the
-right), no transcript followed, both toggles off. When the folder is
+right), no transcript followed, every toggle off. When the folder is
 read-only, the reason the file was not written goes to
 `%TEMP%\cagentmon.log`.
 
@@ -132,17 +133,21 @@ prompt writes its line at once; `/compact` writes its lines only once done. A
 background agent keeps a session busy after its turn closed, but busy since
 before that line, so it does not count.
 
-A busy session's box shows the animated illustration of its spinner's verb
-under its text, across its width inside the border, or that of "Waiting for
-API response" while the API does not answer, or of "Compacting conversation"
-while it compacts by itself, or of `/compact` while that runs. A badge over its
-top right corner says what the spinner adds after the verb: thinking, still
+A busy session's box shows what its spinner says as one more line of text:
+its verb, then what Claude is at, "Caramelizing… still thinking"; or a todo in
+progress, or a status such as "Waiting for API response".
+
+With **Animations** on, the animated illustration of the verb takes that
+line's place, across the box's width inside the border; "Waiting for API
+response", "Compacting conversation" and `/compact` have theirs too. A badge
+over its top right corner says what Claude is at: thinking, still
 thinking, thinking more, thinking some more, deep in thought, thought for,
 picking the thought back up, running tool for, ran tool for. It takes 5 rows
-then, which its children share, and one row again once no spinner shows.
+then, which its children share, and one row again once no spinner shows. What
+has no illustration, as a todo or a verb of a newer Claude Code, stays text.
 
-The last line of text of every box is when it started, on the PC's clock, then how
-long ago: `started 2026-12-02 09:14 (12 min)`.
+The line above that, the last one of every other box, is when it started, on
+the PC's clock, then how long ago: `started 2026-12-02 09:14 (12 min)`.
 A subagent starts when its transcript was created.
 
 The bar along the bottom of each box is its CPU use (its subtree's, for a box
@@ -156,7 +161,7 @@ past 100%),
 refresh, boxes glide to their new place in 0.3 s, new ones fade in, and ended
 ones fade out where they were.
 
-Two toggles beside **Fit**, off at the first start, then as last left (see
+Three toggles beside **Fit**, off at the first start, then as last left (see
 Usage):
 
 - **Auto-compact** packs the boxes tight at each refresh: no spare rows, no
@@ -165,6 +170,8 @@ Usage):
 - **Auto-fit** fits the whole graph in view after each refresh that makes its
   drawn area larger or smaller, and once when turned on. With both on, a
   refresh is compacted first, then fitted to the compacted area.
+- **Animations** shows the animated illustration of each busy session's
+  spinner verb in place of the verb, from the next refresh.
 
 **Transcripts**, after them, places the followed transcripts panel:
 **Bottom**, under the graph and Trees, or **Right**, between Trees and the

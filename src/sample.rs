@@ -85,19 +85,26 @@ struct Sampler {
     bands: HashMap<String, Band>,
     /// The graph's Auto-compact toggle.
     compact: Arc<AtomicBool>,
+    /// The graph's Animations toggle.
+    animations: Arc<AtomicBool>,
     history: VecDeque<Point>,
     last: Instant,
 }
 
 /// Starts the sampling thread; each new snapshot lands in the returned slot
 /// and repaints `ctx`. While `compact` is set, each sample packs the graph's
-/// layout tight. The thread only ends by a panic, which main's hook logs.
-pub fn spawn(ctx: eframe::egui::Context, compact: Arc<AtomicBool>) -> (Shared, JoinHandle<()>) {
+/// layout tight; while `animations` is, busy sessions get their illustration.
+/// The thread only ends by a panic, which main's hook logs.
+pub fn spawn(
+    ctx: eframe::egui::Context,
+    compact: Arc<AtomicBool>,
+    animations: Arc<AtomicBool>,
+) -> (Shared, JoinHandle<()>) {
     let shared: Shared = Arc::default();
     let slot = shared.clone();
     // built on its own thread: sysinfo's GPU query handle cannot move between threads
     let thread = std::thread::spawn(move || {
-        let mut s = Sampler::new(compact).expect("sysinfo starts");
+        let mut s = Sampler::new(compact, animations).expect("sysinfo starts");
         // the first sample only sets the baselines of the per-second rates
         s.sample();
         s.history.clear();
@@ -112,7 +119,7 @@ pub fn spawn(ctx: eframe::egui::Context, compact: Arc<AtomicBool>) -> (Shared, J
 }
 
 impl Sampler {
-    fn new(compact: Arc<AtomicBool>) -> Result<Self, sysinfo::Error> {
+    fn new(compact: Arc<AtomicBool>, animations: Arc<AtomicBool>) -> Result<Self, sysinfo::Error> {
         Ok(Sampler {
             sys: System::new()?,
             disks: Disks::new_with_refreshed_list()?,
@@ -120,6 +127,7 @@ impl Sampler {
             claude: Claude::new(std::env::home_dir().expect("a home folder").join(".claude")),
             bands: HashMap::new(),
             compact,
+            animations,
             history: VecDeque::with_capacity(HISTORY),
             last: Instant::now(),
         })
@@ -178,7 +186,9 @@ impl Sampler {
         for i in 0..nodes.len() {
             let Item::Proc(p) = nodes[i].item else { continue };
             if let Some(s) = sessions.get(&procs[p].pid) {
-                nodes[i].b_art = s.art().and_then(crate::art::illustration).is_some();
+                nodes[i].b_art =
+                    self.animations.load(Ordering::Relaxed) && s.art().and_then(crate::art::illustration).is_some();
+                nodes[i].b_verb = !nodes[i].b_art && s.verb.is_some();
                 let depth = nodes[i].depth + 1;
                 for a in self.claude.agents(&s.id) {
                     tree::attach(&mut nodes, Some(i), Item::Agent(agents.len()), depth);

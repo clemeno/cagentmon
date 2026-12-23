@@ -71,6 +71,8 @@ pub struct Node {
     pub children: Vec<usize>,
     /// A session whose spinner verb has an illustration, shown under its text.
     pub b_art: bool,
+    /// A session whose spinner verb shows as one more line of text instead.
+    pub b_verb: bool,
 }
 
 /// The agent trees, depth-first: each process `is_root` accepts that has no
@@ -132,7 +134,7 @@ fn push(
 /// Appends a node under `parent` and returns its index.
 pub fn attach(nodes: &mut Vec<Node>, parent: Option<usize>, item: Item, depth: usize) -> usize {
     let me = nodes.len();
-    nodes.push(Node { item, parent, depth, children: Vec::new(), b_art: false });
+    nodes.push(Node { item, parent, depth, children: Vec::new(), b_art: false, b_verb: false });
     if let Some(p) = parent {
         nodes[p].children.push(me);
     }
@@ -172,7 +174,8 @@ pub struct Band {
 
 /// Row of each node. Each subtree takes a band of rows: the node on its first
 /// row, its children's bands stacked below in order, one blank row between
-/// trees; a box with an illustration takes `ART_ROWS` at least. A band grows at once when it overflows (a tree with `SLACK` spare
+/// trees; a box with an illustration takes `ART_ROWS` at least, a nested one
+/// with a verb 2. A band grows at once when it overflows (a tree with `SLACK` spare
 /// rows), and shrinks only after `HOLD` with rows to spare: a new box mostly
 /// lands in space already there, and one that ends leaves its space a while.
 /// `keys` name the nodes across samples; `bands` is their memory. `b_compact`
@@ -188,7 +191,12 @@ pub fn rows(
     // children come after their parent, so backward gives each child's height first
     for i in (0..nodes.len()).rev() {
         let kids = nodes[i].children.iter().map(|&k| height[k]).sum::<u32>();
-        let own = if nodes[i].b_art { ART_ROWS } else { 1 };
+        let own = match &nodes[i] {
+            n if n.b_art => ART_ROWS,
+            // a root's verb line fits in the blank row under its tree
+            n if n.b_verb && n.parent.is_some() => 2,
+            _ => 1,
+        };
         let need = kids.max(own);
         let slack = if nodes[i].parent.is_none() && !b_compact { SLACK } else { 0 };
         // the rows beside an illustration are spare already
@@ -383,6 +391,21 @@ mod tests {
         assert_eq!(kids(0), (6.0, 6.0));
         assert_eq!(kids(3), (6.0, 6.0));
         assert_eq!(kids(6), (9.0, 7.0));
+    }
+
+    #[test]
+    fn rows_make_room_for_a_verb_line_only_under_a_nested_session() {
+        // a session, its two children, then another session
+        let mut nodes = Vec::new();
+        for (i, parent) in [None, Some(0), Some(0), None].into_iter().enumerate() {
+            attach(&mut nodes, parent, Item::Proc(i), usize::from(parent.is_some()));
+        }
+        let keys: Vec<String> = (0..nodes.len()).map(|i| i.to_string()).collect();
+        let layout = |nodes: &[Node]| rows(nodes, &keys, &mut HashMap::new(), Instant::now(), true);
+        nodes[0].b_verb = true;
+        assert_eq!(layout(&nodes), [0.0, 0.0, 1.0, 3.0]);
+        nodes[1].b_verb = true;
+        assert_eq!(layout(&nodes), [0.0, 0.0, 2.0, 4.0]);
     }
 
     #[test]

@@ -22,7 +22,7 @@ pub const TRANSCRIPTS_MIN: f32 = 120.0;
 
 /// The window's size and the transcripts panel's height and width in points
 /// at zoom 1, the window's place, the transcripts panel's layout, the
-/// followed transcripts, Auto-fit and Auto-compact.
+/// followed transcripts, Auto-fit, Auto-compact and Animations.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
     pub size: [f32; 2],
@@ -39,6 +39,7 @@ pub struct Config {
     pub follow: Vec<(String, PathBuf)>,
     pub b_auto_fit: bool,
     pub b_auto_compact: bool,
+    pub b_animations: bool,
 }
 
 impl Default for Config {
@@ -52,6 +53,7 @@ impl Default for Config {
             follow: Vec::new(),
             b_auto_fit: false,
             b_auto_compact: false,
+            b_animations: false,
         }
     }
 }
@@ -88,6 +90,7 @@ fn parse(v: &Value) -> Config {
         follow: v["follow"].as_array().map(|a| a.iter().filter_map(watch).collect()).unwrap_or_default(),
         b_auto_fit: v["auto_fit"].as_bool().unwrap_or(d.b_auto_fit),
         b_auto_compact: v["auto_compact"].as_bool().unwrap_or(d.b_auto_compact),
+        b_animations: v["animations"].as_bool().unwrap_or(d.b_animations),
     }
 }
 
@@ -103,6 +106,7 @@ fn text(c: &Config) -> String {
         "follow": follow,
         "auto_fit": c.b_auto_fit,
         "auto_compact": c.b_auto_compact,
+        "animations": c.b_animations,
     });
     if let Some([x, y]) = c.pos {
         v["x"] = x.into();
@@ -127,6 +131,7 @@ mod tests {
             follow: vec![("cagentmon".into(), PathBuf::from(r"C:\Users\x\.claude\projects\p\1.jsonl"))],
             b_auto_fit: true,
             b_auto_compact: true,
+            b_animations: true,
         };
         assert_eq!(parse(&serde_json::from_str(&text(&c)).unwrap()), c);
         let bad = json!({

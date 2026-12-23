@@ -15,5 +15,5 @@ description: Screenshot cagentmon's window from a debug build, in either transcr
    pwsh -NoProfile -File screenshot.ps1 -Layout right -Follow "$HOME/.claude/projects/C--tools-cagentmon/$CLAUDE_CODE_SESSION_ID.jsonl" -Out ".scratch/tmp/${CLAUDE_CODE_SESSION_ID:0:8}/right.png"
    ```
 
-   `-Width` and `-Height` set the window's size in points, `-Wait` the seconds before the capture (6 by default: the first refresh, then the followed transcript). It prints the PNG's path and size in pixels, and warns when the screen was too small for the size asked; the window shows for those seconds.
+   `-Width` and `-Height` set the window's size in points, `-Animations` turns that toggle on, `-Wait` the seconds before the capture (6 by default: the first refresh, then the followed transcript). It prints the PNG's path and size in pixels, and warns when the screen was too small for the size asked; the window shows for those seconds.
 4. Read each PNG with the Read tool. A shot is done when every widget the change adds or moves is in sight, whole and reachable: nothing clipped at a panel's edge, no text over another.

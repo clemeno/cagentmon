@@ -24,6 +24,8 @@ const NODE: egui::Vec2 = vec2(300.0, 74.0);
 /// The box's corner radius and border width.
 const RADIUS: f32 = 6.0;
 const BORDER: f32 = 1.5;
+/// The height of a line of text, a session's spinner verb without its illustration included.
+const LINE: f32 = 16.0;
 /// The side of a session's spinner verb illustration, between its text and the CPU bar, as wide as that
 /// bar: clear of the border.
 const ART: f32 = NODE.x - 2.0 * RADIUS;
@@ -126,6 +128,9 @@ pub struct View {
     /// Pack the layout tight at each refresh: read by the sampling thread, so
     /// compaction comes before the auto-fit check of the same refresh.
     pub compact: Arc<AtomicBool>,
+    /// Show the animated illustration of a spinner's verb, not the verb: read by the
+    /// sampling thread, as the layout makes room for it.
+    pub animations: Arc<AtomicBool>,
     /// The box whose right-click menu is open.
     pub menu: Option<Menu>,
     /// The transcripts followed in their panel.
@@ -207,10 +212,14 @@ pub fn bounds(nodes: &[Node], rows: &[f32]) -> Rect {
     all.expand(10.0)
 }
 
-/// Where the box of node `n` at `row` sits, taller with an illustration.
+/// Where the box of node `n` at `row` sits, taller with an illustration or a verb.
 fn place(n: &Node, row: f32) -> Rect {
-    let art = if n.b_art { ART } else { 0.0 };
-    Rect::from_min_size(pos2(n.depth as f32 * COL, row * ROW), NODE + vec2(0.0, art))
+    let more = match n {
+        n if n.b_art => ART,
+        n if n.b_verb => LINE,
+        _ => 0.0,
+    };
+    Rect::from_min_size(pos2(n.depth as f32 * COL, row * ROW), NODE + vec2(0.0, more))
 }
 
 /// The graph of `snap`. `prev` is the snapshot before it, and `t` the time
@@ -255,6 +264,11 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         let compact_hint = "At each refresh, pack the boxes tight: no spare rows, no space kept for boxes that ended";
         if ui.toggle_value(&mut b_compact, "Auto-compact").on_hover_text(compact_hint).changed() {
             view.compact.store(b_compact, Ordering::Relaxed);
+        }
+        let mut b_animations = view.animations.load(Ordering::Relaxed);
+        let animations_hint = "From the next refresh, show the animated illustration of a busy session's spinner verb";
+        if ui.toggle_value(&mut b_animations, "Animations").on_hover_text(animations_hint).changed() {
+            view.animations.store(b_animations, Ordering::Relaxed);
         }
         ui.label("Transcripts");
         egui::ComboBox::from_id_salt("transcripts_layout")
@@ -378,7 +392,7 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         }
         // the box of an open menu that has ended: where it was, as it last was
         if let Some((last, i, rect)) = menu.as_ref().filter(|m| !m.b_alive).map(|m| (m.last.clone(), m.at, m.rect)) {
-            // without its illustration
+            // without its illustration or verb
             let rect = Rect::from_min_size(rect.min, NODE);
             let hover = node(ui, &last, i, rect, 1.0, true);
             let resp = ui.interact(rect, node_id(&last.keys[i]), Sense::click()).on_hover_text(hover);
@@ -657,7 +671,7 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
 
 /// Whether every box of `a` sits where it does in `b`, and no box came or went.
 pub fn same_layout(a: &Snapshot, b: &Snapshot) -> bool {
-    let shape = |n: &Node| (n.depth, n.b_art);
+    let shape = |n: &Node| (n.depth, n.b_art, n.b_verb);
     a.keys == b.keys && a.rows == b.rows && a.nodes.iter().map(shape).eq(b.nodes.iter().map(shape))
 }
 
@@ -674,10 +688,13 @@ struct Card<'a> {
     line3: String,
     /// When it started, and how long ago.
     line4: String,
+    /// What its spinner says, when no illustration shows it.
+    line5: String,
     hover: String,
     /// CPU of the bar along the bottom, in percent of the machine.
     cpu: f32,
     ctx: Option<&'a Context>,
+    /// What its illustration is named after, when it shows.
     verb: Option<&'a str>,
     /// What Claude is at beside the verb, a badge over its illustration.
     state: Option<&'static str>,
@@ -695,6 +712,7 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
         card.line3 = String::new();
         card.cpu = 0.0;
         card.verb = None;
+        card.line5 = String::new();
         card.hover = format!("Ended.\n{}", card.hover);
     }
     let mut painter = ui.painter().with_clip_rect(rect);
@@ -709,7 +727,7 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     painter.rect_filled(bar, 0.0, heat(card.cpu));
     painter.rect_stroke(rect, RADIUS, Stroke::new(BORDER, card.border), StrokeKind::Inside);
 
-    let at = |row: f32| rect.min + vec2(8.0, 5.0 + row * 16.0);
+    let at = |row: f32| rect.min + vec2(8.0, 5.0 + row * LINE);
     let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
     if let Some(scene) = card.verb.and_then(art::illustration) {
         // down to the CPU bar, whose place it leaves free
@@ -753,7 +771,9 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
     let strong = ui.visuals().strong_text_color();
     sharp_text(&painter.with_clip_rect(title_clip), zoom, at(0.0), Align2::LEFT_TOP, &card.title, title_font, strong);
     let (normal, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
-    for (row, line, color) in [(1.0, &card.line2, normal), (2.0, &card.line3, weak), (3.0, &card.line4, weak)] {
+    let lines =
+        [(1.0, &card.line2, normal), (2.0, &card.line3, weak), (3.0, &card.line4, weak), (4.0, &card.line5, normal)];
+    for (row, line, color) in lines {
         sharp_text(&painter, zoom, at(row), Align2::LEFT_TOP, line, FontId::monospace(11.0), color);
     }
     hover
@@ -843,6 +863,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 line2: a.description.clone(),
                 line3,
                 line4: started(a.started),
+                line5: String::new(),
                 hover: format!("{}\n{}\n{state}", a.kind, a.description),
                 cpu: 0.0,
                 ctx: a.ctx.as_ref(),
@@ -880,6 +901,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             ),
             line3: tree_line,
             line4: started(p.start),
+            line5: ss.spinner_text().filter(|_| n.b_verb).unwrap_or_default(),
             hover: format!(
                 "Session {} ({})\n{}\nclaude.exe itself: {own}\n{cmd}{}{}",
                 ss.id,
@@ -890,11 +912,11 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                     Some(Compaction::Auto) => "\nCompacting by itself",
                     None => "",
                 },
-                ss.verb.as_ref().map_or(String::new(), |v| format!("\nSpinner: {v}… {}", ss.state.unwrap_or_default())),
+                ss.spinner_text().map_or(String::new(), |t| format!("\nSpinner: {t}")),
             ),
             cpu: t.cpu,
             ctx: ss.ctx.as_ref(),
-            verb: ss.art(),
+            verb: ss.art().filter(|_| n.b_art),
             state: ss.state,
         },
         None => Card {
@@ -910,6 +932,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             line2: if b_claude && n.parent.is_none() { format!("no session file  {own}") } else { own.clone() },
             line3: if n.children.is_empty() { String::new() } else { tree_line },
             line4: started(p.start),
+            line5: String::new(),
             hover: format!("{cmd}\n{own}"),
             cpu: if n.children.is_empty() { p.stats.cpu } else { t.cpu },
             ctx: None,
@@ -951,7 +974,14 @@ mod tests {
     fn nodes(depths: &[usize]) -> Vec<Node> {
         depths
             .iter()
-            .map(|&depth| Node { item: Item::Proc(0), parent: None, depth, children: vec![], b_art: false })
+            .map(|&depth| Node {
+                item: Item::Proc(0),
+                parent: None,
+                depth,
+                children: vec![],
+                b_art: false,
+                b_verb: false,
+            })
             .collect()
     }
 
