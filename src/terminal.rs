@@ -183,7 +183,12 @@ pub const TYPE: &str = "--type";
 /// Windows ends every process attached to a console that closes, whatever its
 /// control handler returns, and the sampler reads a busy one every 2 s.
 fn in_child(flag: &str, pid: u32, input: &str) -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("cannot find cagentmon itself: {e}"))?;
+    let exe = if cfg!(test) {
+        // the tests run in cargo's own program, which knows no flag: the debug build does it for them
+        concat!(env!("CARGO_MANIFEST_DIR"), "/target/debug/cagentmon.exe").into()
+    } else {
+        std::env::current_exe().map_err(|e| format!("cannot find cagentmon itself: {e}"))?
+    };
     let mut child = Command::new(exe)
         .args([flag, &pid.to_string()])
         .creation_flags(CREATE_NO_WINDOW)

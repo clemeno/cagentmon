@@ -442,7 +442,7 @@ from the transcript. It spends a few turns of Sonnet, and takes about half
 a minute:
 
 ```sh
-cargo test live -- --ignored --nocapture
+cargo build && cargo test live -- --ignored --nocapture
 ```
 
 Once `keys` (`src/ask.rs`) follows the new dialog and the test passes, save

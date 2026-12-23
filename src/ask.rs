@@ -388,7 +388,7 @@ mod tests {
     /// dialog needs (README, A new Claude Code version). It spends a few turns
     /// of the model, and shows its console while it runs.
     #[test]
-    #[ignore = "starts Claude Code and has its model ask questions: cargo test live -- --ignored --nocapture"]
+    #[ignore = "starts Claude Code and has its model ask questions: cargo build && cargo test live -- --ignored --nocapture"]
     fn live_answers_reach_claude_code() {
         use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
