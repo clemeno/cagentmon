@@ -301,12 +301,13 @@ images do not load: showing it reads no file and fetches no URL.
 
 A click on a web link, written as Markdown or as a bare `https://…`, opens
 it in a new tab of the default browser. Only `http` and `https` addresses
-open: a click on any other link (a file's path) says so in red. An icon
-after each link copies its address; one after each passage between backticks
-copies its text, and one at the end of each quote copies the quote, without
-its `>` but with its other Markdown. A code block has its own at its top
-right. The icon turns into a ✔ once clicked. Raw, only the links have one,
-and the copy of your last message pinned at the top has none.
+open: a click on any other link (a file's path) says so in red. A link in a
+quote is as gray as the quote, and underlined. An icon after each link
+copies its address; one after each passage between backticks copies its
+text, and one at the end of each quote copies the quote, without its `>`
+but with its other Markdown. A code block has its own at its top right. The
+icon turns into a ✔ once clicked. Raw, only the links have one, and the
+copy of your last message pinned at the top has none.
 
 What egui's fonts lack comes from Windows' fonts, read once
 at start (15 MB of memory): an emoji from Segoe UI Emoji, in color, skin

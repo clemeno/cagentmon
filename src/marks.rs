@@ -26,6 +26,9 @@ pub struct Mark {
     /// What its button copies: a link's address, else the text.
     copy: String,
     b_link: bool,
+    /// The text of a link in a quote, which `markdown` underlines: the viewer would show it as
+    /// gray as the quote. Empty for any other mark.
+    quoted: String,
 }
 
 /// The web addresses in `s`, each without the punctuation of the sentence around it; not
@@ -69,12 +72,15 @@ pub fn scan(text: &str) -> (Vec<Mark>, String) {
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_DEFINITION_LIST;
     let mut marks = Vec::new();
-    // what to insert, and where
-    let mut edits: Vec<(usize, String)> = Vec::new();
+    // what goes where, in place of the text there
+    let mut edits: Vec<(Range<usize>, String)> = Vec::new();
     let mut b_block = false;
     // the links and images around the event, and the address of the link
     let mut depth = 0;
     let mut dest = String::new();
+    // the gray quotes around the event, and the text so far of the link in them
+    let mut quotes = 0;
+    let mut quoted: Option<String> = None;
     // where the last text that a button can follow ends
     let mut end = 0;
     for (event, at) in TextMergeWithOffset::new(Parser::new_ext(text, options).into_offset_iter()) {
@@ -83,7 +89,13 @@ pub fn scan(text: &str) -> (Vec<Mark>, String) {
             Event::Start(Tag::CodeBlock(_)) => b_block = true,
             Event::End(TagEnd::CodeBlock) => b_block = false,
             Event::Start(Tag::Image { .. }) => depth += 1,
+            // not an alert (`> [!NOTE]`), whose links the viewer colors
+            Event::Start(Tag::BlockQuote(_)) => {
+                let b_alert = text[at].trim_start_matches(['>', ' ']).starts_with("[!");
+                quotes += usize::from(quotes > 0 || !b_alert);
+            }
             Event::Start(Tag::Link { dest_url, .. }) => {
+                quoted = (depth == 0 && quotes > 0).then(String::new);
                 depth += 1;
                 dest = dest_url.to_string();
             }
@@ -95,23 +107,30 @@ pub fn scan(text: &str) -> (Vec<Mark>, String) {
                 depth -= 1;
                 end = at.end;
                 if depth == 0 {
-                    edits.push((end, format!("${n}$")));
-                    marks.push(Mark { at, copy: std::mem::take(&mut dest), b_link: true });
+                    let quoted = quoted.take().unwrap_or_default();
+                    let from = if quoted.is_empty() { end } else { at.start };
+                    edits.push((from..end, format!("${n}$")));
+                    marks.push(Mark { at, copy: std::mem::take(&mut dest), b_link: true, quoted });
                 }
             }
             Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) | Event::InlineHtml(_) => {
                 end = at.end;
             }
+            // the text of a link in a quote: drawn from there, not from the viewer's
+            Event::Text(t) | Event::Code(t) if let Some(q) = &mut quoted => q.push_str(&t),
+            Event::SoftBreak | Event::HardBreak if let Some(q) = &mut quoted => q.push(' '),
             Event::Code(code) => {
                 end = at.end;
                 if depth == 0 {
                     let b_link = urls(&code).first() == Some(&(0..code.len()));
-                    if b_link {
-                        edits.push((at.start, "[".into()));
-                        edits.push((end, format!("](<{code}>)")));
+                    let quoted = if b_link && quotes > 0 { code.to_string() } else { String::new() };
+                    if b_link && quoted.is_empty() {
+                        edits.push((at.start..at.start, "[".into()));
+                        edits.push((end..end, format!("](<{code}>)")));
                     }
-                    edits.push((end, format!("${n}$")));
-                    marks.push(Mark { at, copy: code.to_string(), b_link });
+                    let from = if quoted.is_empty() { end } else { at.start };
+                    edits.push((from..end, format!("${n}$")));
+                    marks.push(Mark { at, copy: code.to_string(), b_link, quoted });
                 }
             }
             Event::Text(_) | Event::Html(_) => {
@@ -125,41 +144,53 @@ pub fn scan(text: &str) -> (Vec<Mark>, String) {
                         let i_text = at.start + i;
                         let escapes = text[..i_text].bytes().rev().take_while(|&b| b == b'\\').count();
                         if escapes % 2 == 0 && !found.iter().any(|u| u.contains(&i)) {
-                            edits.push((i_text, "\\".into()));
+                            edits.push((i_text..i_text, "\\".into()));
                         }
                     }
                 }
                 for u in found {
                     let at = at.start + u.start..at.start + u.end;
-                    if b_inline {
-                        edits.push((at.start, "<".into()));
-                        edits.push((at.end, format!(">${}$", marks.len())));
+                    let copy = text[at.clone()].to_string();
+                    let quoted = if b_inline && quotes > 0 { copy.clone() } else { String::new() };
+                    if !quoted.is_empty() {
+                        edits.push((at.clone(), format!("${}$", marks.len())));
+                    } else if b_inline {
+                        edits.push((at.start..at.start, "<".into()));
+                        edits.push((at.end..at.end, format!(">${}$", marks.len())));
                     }
-                    marks.push(Mark { copy: text[at.clone()].to_string(), at, b_link: true });
+                    marks.push(Mark { at, copy, b_link: true, quoted });
                 }
             }
             // a quote of a code block alone has that block's button
-            Event::End(TagEnd::BlockQuote(_)) if end > at.start => {
+            Event::End(TagEnd::BlockQuote(_)) => {
+                quotes = quotes.saturating_sub(1);
+                if end <= at.start {
+                    continue;
+                }
                 let unquoted = |l: &str| match l.trim_start().strip_prefix('>') {
                     Some(l) => l.strip_prefix(' ').unwrap_or(l).to_string(),
                     None => l.to_string(),
                 };
                 let copy = text[at].lines().map(unquoted).collect::<Vec<_>>().join("\n").trim().to_string();
                 // the space keeps it apart from the button of a link or a passage that ends the quote
-                edits.push((end, format!(" ${n}$")));
-                marks.push(Mark { at: end..end, copy, b_link: false });
+                edits.push((end..end, format!(" ${n}$")));
+                marks.push(Mark { at: end..end, copy, b_link: false, quoted: String::new() });
             }
             _ => {}
         }
     }
     // stable: what goes to the same place stays in order
-    edits.sort_by_key(|e| e.0);
+    edits.sort_by_key(|e| e.0.start);
     let mut out = String::with_capacity(text.len() + 8 * edits.len());
     let mut from = 0;
-    for (i, edit) in edits {
-        out.push_str(&text[from..i]);
+    for (at, edit) in edits {
+        out.push_str(&text[from..at.start]);
+        // two formulas side by side would read as one, `$$`
+        if out.ends_with('$') && edit.starts_with('$') {
+            out.push(' ');
+        }
         out.push_str(&edit);
-        from = i;
+        from = at.end;
     }
     out.push_str(&text[from..]);
     (marks, out)
@@ -183,7 +214,12 @@ fn copy_button(ui: &mut Ui, text: &str) {
 pub fn markdown(ui: &mut Ui, cache: &mut CommonMarkCache, text: &str) {
     let (marks, text) = scan(text);
     let button = move |ui: &mut Ui, n: &str, _: bool| match n.parse().ok().and_then(|n: usize| marks.get(n)) {
-        Some(m) => copy_button(ui, &m.copy),
+        Some(m) => {
+            if !m.quoted.is_empty() {
+                ui.hyperlink_to(RichText::new(&m.quoted).weak().underline(), &m.copy);
+            }
+            copy_button(ui, &m.copy);
+        }
         // a formula of the text's own
         None => _ = ui.label(format!("${n}$")),
     };
@@ -300,6 +336,17 @@ mod tests {
     }
 
     #[test]
+    fn a_link_in_a_quote_is_drawn_underlined() {
+        let text = "> [the $x\n> `doc`](https://a.b)`y`https://c.d `http://e` $z\n\n[f](https://g)";
+        let (marks, out) = scan(text);
+        assert_eq!(out, "> $0$`y`$1$ $2$ $3$ \\$z $4$\n\n[f](https://g)$5$");
+        let quoted: Vec<_> = marks.iter().map(|m| &*m.quoted).collect();
+        assert_eq!(quoted, ["the $x doc", "", "https://c.d", "http://e", "", ""]);
+        // the viewer colors an alert's
+        assert_eq!(copies("> [!NOTE]\n> https://a.b").1, "> [!NOTE]\n> <https://a.b>$0$ $1$");
+    }
+
+    #[test]
     fn a_dollar_of_the_text_opens_no_formula() {
         assert_eq!(copies("$HOME is `$x`, \\$5 or \\\\$6").1, "\\$HOME is `$x`$0$, \\$5 or \\\\\\$6");
         let (_, out) = copies("a $b `c`$d **`e`** https://f.g/$h |$|");
@@ -347,14 +394,14 @@ mod tests {
     fn a_click_opens_a_link_and_its_button_copies_it() {
         use eframe::egui::{Context, Event, Modifiers, OutputCommand, PointerButton, RawInput, pos2};
         let mut cache = CommonMarkCache::default();
-        for b_markdown in [false, true] {
+        for (text, b_markdown) in [("https://a.b/c", false), ("https://a.b/c", true), ("> https://a.b/c", true)] {
             let ctx = Context::default();
             let mut frame = |events: Vec<Event>| {
                 let mut out = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
                     if b_markdown {
-                        markdown(ui, &mut cache, "https://a.b/c");
+                        markdown(ui, &mut cache, text);
                     } else {
-                        label(ui, RichText::new("https://a.b/c"), true);
+                        label(ui, RichText::new(text), true);
                     }
                 });
                 out.textures_delta.clear();
@@ -378,7 +425,7 @@ mod tests {
                     b_copied |= matches!(&c, OutputCommand::CopyText(t) if t == "https://a.b/c");
                 }
             }
-            assert_eq!((b_opened, b_copied), (true, true), "markdown: {b_markdown}");
+            assert_eq!((b_opened, b_copied), (true, true), "{text}, markdown: {b_markdown}");
         }
     }
 }
