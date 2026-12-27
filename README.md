@@ -101,7 +101,7 @@ height for its own minute.
 
 | Box | Border | Lines |
 |---|---|---|
-| Claude session | green and breathing when busy, steady green while it waits on you (a permission, a question), gray when idle, orange and breathing while compacting on `/compact`, gold and breathing while compacting by itself | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
+| Claude session | green and breathing when busy or awaiting a shell (its turn is over, a command it left in the background still runs), steady green while it waits on you (a permission, a question), gray when idle, orange and breathing while compacting on `/compact`, gold and breathing while compacting by itself | project (the last two folders of its working directory) and context fill; status and for how long, session name; the whole tree's process count, CPU and private memory |
 | Subagent | purple, breathing | agent type and context fill; its task description; when its transcript last grew |
 | Subagent interrupted | dim purple | as a subagent, with "interrupted" and when instead of the last write; it leaves the graph 2 minutes after |
 | Docker VM | blue | its own figures |
@@ -147,6 +147,9 @@ thinking, thinking more, thinking some more, deep in thought, thought for,
 picking the thought back up, running tool for, ran tool for. It takes 5 rows
 then, which its children share, and one row again once no spinner shows. What
 has no illustration, as a todo or a verb of a newer Claude Code, stays text.
+Once the turn is over with a shell still running, as in "Worked for 8m 58s · 1
+shell still running", the box shows the scene of that verb ("Working"), its
+character waiting before a terminal.
 
 With **Animations** on **Activity**, every session's box shows what it is at,
 from its status and the end of its transcript, so in VS Code too:
@@ -162,6 +165,7 @@ from its status and the end of its transcript, so in VS Code too:
 | using | any other tool: an MCP server's, a skill, a to-do list |
 | receiving | a tool's result came |
 | asking | it waits on you: a permission, a question |
+| waiting | no turn runs, a command left in the background does |
 | idle | no turn runs |
 
 A tool shows until its result comes, and for 3 seconds at least, as most reads
@@ -175,9 +179,10 @@ With **Animations** on **Full**, the two become one: the scene stays that of the
 session's verb, or of the last one its spinner showed, and its character does
 the activity there. The baker reads the book in the kitchen, then dozes off
 beside the oven once the turn is over. In the 41 scenes with no character that
-draws its own arms, as an animal's, two arms come up from below to do it. Until
-cagentmon has seen a verb of the session, as always in VS Code, it shows what
-**Activity** does.
+draws its own arms, as an animal's, two arms come up from below to do it. While
+it awaits a shell, the scene is that of the verb its last turn is summed up
+with, as on **Verb**. Until cagentmon has seen a verb of the session, as always
+in VS Code, it shows what **Activity** does.
 
 The line above that, the last one of every other box, is when it started, on
 the PC's clock, then how long ago: `started 2026-12-02 09:14 (12 min)`.
@@ -350,8 +355,8 @@ at start (15 MB of memory): an emoji from Segoe UI Emoji, in color, skin
 tones and joined emoji (🧑‍💻) included, a flag as its two letters, which is
 all that font has for one; then a symbol from Segoe UI Symbol. The cell's title
 starts with the
-state of what it follows: a session's status (busy, idle, compacting),
-running or interrupted for a subagent, then interrupted, finished or ended
+state of what it follows: a session's status (busy, idle, awaiting a shell,
+compacting), running or interrupted for a subagent, then interrupted, finished or ended
 once it has left the graph.
 An interruption shows as an orange "— interrupted —": Claude Code writes
 `[Request interrupted by user]` into the transcript when a turn is cut short,

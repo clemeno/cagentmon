@@ -49,9 +49,15 @@ The first five follow one another in one stretch of thinking, at about 0, 10, 20
 Not on the spinner at all, but illustrated with it: what a session is at by its status and its transcript, shown in place
 of the verb by the graph's **Animations: Activity**.
 
-- **Activity**: reading, searching, editing, running, browsing, delegating, using, receiving, asking, idle
+- **Activity**: reading, searching, editing, running, browsing, delegating, using, receiving, asking, waiting, idle
 
-"Using" is any tool without a scene of its own, "receiving" a tool's result, "asking" a wait on the user.
+"Using" is any tool without a scene of its own, "receiving" a tool's result, "asking" a wait on the user, "waiting" a
+wait on a command left in the background.
+
+Once a turn is over, the spinner's line sums it up with one of 8 verbs in the past, picked whatever the spinner said, as
+in `✻ Worked for 8m 58s · done 16:03 · 1 shell still running`: Baked, Brewed, Churned, Cogitated, Cooked, Crunched,
+Sautéed, Worked. While that shell runs, the session's file says `"status": "shell"`, and the graph shows the scene of the
+same verb in -ing.
 
 ## How it was found
 

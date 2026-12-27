@@ -6,6 +6,7 @@ from kit import *
 from scenes_states import _wrench
 
 GRAY, RED, GREEN, BLUE = '#8a86c8', '#ff4f5e', '#3fc47c', '#7fd0ff'
+TERM = R(-68, -56, 136, 108, '#161a3c', INK, 3.8, r=9) + P('M-68 -36 V-47 Q-68 -56 -59 -56 H59 Q68 -56 68 -47 V-36 Z', GRAY, INK, 3) + ''.join(C(-56 + i * 13, -46, 4, c) for i, c in enumerate(('#ff6f6f', '#ffd34f', '#6fdc8f')))
 
 
 @act
@@ -40,8 +41,7 @@ def editing(d, h, top, m):
 @act
 def running(d, h, top, m):
 	rows = ''.join(show(L(f'M-52 {y} h{w}', c, 6), (.36 + i * .14, .97)) for i, (y, w, c) in enumerate(((2, 70, BLUE), (16, 48, '#ffd34f'), (30, 60, GRAY))))
-	term = R(-68, -56, 136, 108, '#161a3c', INK, 3.8, r=9) + P('M-68 -36 V-47 Q-68 -56 -59 -56 H59 Q68 -56 68 -47 V-36 Z', GRAY, INK, 3) + ''.join(C(-56 + i * 13, -46, 4, c) for i, c in enumerate(('#ff6f6f', '#ffd34f', '#6fdc8f')))
-	term += G(L('M-52 -26 l10 9 l-10 9', '#8ee07a', 6) + L('M-32 -15 h40', '#ffffff', 6) + rows, sx=m)
+	term = TERM + G(L('M-52 -26 l10 9 l-10 9', '#8ee07a', 6) + L('M-32 -15 h40', '#ffffff', 6) + rows, sx=m)
 	key = show(burst(0, 0, 40, '#eaffd8', '#8ee07a', cyc=4), (.24, .4)) + M('s', [1, 1, .7, .7, 1, 1], C(0, 0, 18, GREEN, INK, 3.4) + G(P('M-5 -8 L9 0 L-5 8 Z', '#ffffff'), sx=m), times=[0, .18, .24, .32, .4, 1])
 	return A((d * 70, h + 14)), A((-d * 70, h + 14)), G(term, 0, h) + G(key, 38 * m, h + 26)
 
@@ -81,6 +81,13 @@ def receiving(d, h, top, m):
 def asking(d, h, top, m):
 	sign = M('r', [-12, 12, -12], G(glyph('?', 0, 0, 1.05, '#ff8f3f'), sx=m), cyc=2)
 	return None, A([(-d * 104, 34), (-d * 82, 16), (-d * 104, 34)], grip='open', cyc=2), G(bubble(0, 0, .95, '', tail=-1) if d > 0 else G(bubble(0, 0, .95, '', tail=-1), sx=-1), d * 112, max(-80, 56 - top)) + G(sign, d * 112, max(-84, 52 - top))
+
+
+@act
+def waiting(d, h, top, m):
+	dots = ''.join(show(C(-28 + i * 14, -17, 4, '#ffffff'), (.15 + i * .2, .97)) for i in range(3))
+	term = TERM + G(L('M-52 -26 l10 9 l-10 9', '#8ee07a', 6) + dots, sx=m)
+	return A((d * 70, h + 14)), A((-d * 70, h + 14)), G(term, 0, h) + hourglass(34 * m, h + 8, .75)
 
 
 @act

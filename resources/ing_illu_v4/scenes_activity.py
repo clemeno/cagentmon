@@ -143,6 +143,16 @@ def activity_asking():
 
 
 @scene(4)
+def activity_waiting():
+	dots = ''.join(show(C(76 + i * 24, 82, 7, '#ffffff'), (.15 + i * .2, .97)) for i in range(3))
+	inner = L('M28 66 l18 16 l-18 16', '#8ee07a', 10) + dots + hourglass(215, 172, 1.7)
+	# its chin on a hand, the fingers of the other tapping the table
+	taps = [(80, 184), (80, 172), (80, 184), (80, 172), (80, 184), (80, 184)]
+	who, arms = _op(170, 300, 1.2, look=.9, face='calm', mou='flat', tilt=-6, nod=1, bob=2, split=True, left=A((-20, 100), grip='flat', bend=1), right=A(taps, grip='flat', cyc=2, times=[0, .1, .2, .3, .4, 1]))
+	return room('#a9dfe0', '#5a93a5', 440) + _win(250, 44, 330, 290, inner, '#10122c') + who + table(500, '#c98455') + arms + cup(440, 575, 1.1, '#ff8f6b') + steam(440, 490, .6) + veil(o=.25)
+
+
+@scene(4)
 def activity_idle():
 	who, arms = _op(290, 300, 1.25, face='closed', mou='smile', brow='soft', tilt=11, nod=1.5, bob=5, split=True, left=A((34, 176), grip='flat'), right=A((-30, 182), grip='flat'))
 	screen = _win(-86, -120, 172, 116, flip(R(20, 62, 12, 24, '#8ee07a'), '', cyc=3), '#161a3c', '#4f4a84') + P('M-20 -4 H20 L26 14 H-26 Z', '#6a669a', INK, 3.4) + R(-46, 12, 92, 10, '#6a669a', INK, 3.4, r=5)

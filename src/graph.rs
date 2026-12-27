@@ -62,7 +62,11 @@ const RING: f32 = 2.5;
 pub fn legend(ui: &mut Ui) {
     let weak = ui.visuals().weak_text_color();
     for (color, text) in [
-        (BUSY, "Claude session busy: the border breathes; steady while it waits on you (a permission, a question)"),
+        (
+            BUSY,
+            "Claude session busy or awaiting a shell: the border breathes; steady while it waits on you (a permission, \
+             a question)",
+        ),
         (COMPACTING, "Claude session compacting its context on /compact: the border breathes"),
         (COMPACTING_AUTO, "Claude session compacting its context by itself, as mid-turn: the border breathes"),
         (IDLE, "Claude session idle, or a top-level claude.exe with no session file"),
@@ -272,8 +276,8 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             .response
             .on_hover_text(
                 "From the next refresh, what each session's box shows: the illustration of its spinner's verb while \
-                 busy, that of its activity, the tool it uses, a result, a wait on you or idle, or in full, the \
-                 activity done by its last verb's character",
+                 busy, that of its activity, the tool it uses, a result, a wait on you or a shell, or idle, or in \
+                 full, the activity done by its last verb's character",
             );
         drop(animations);
         ui.label("Transcripts");
@@ -886,7 +890,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
     match s.sessions.get(&p.pid) {
         Some(ss) => Card {
             border: match (&ss.status, colors::status(&ss.status)) {
-                (Status::Busy | Status::Compacting(_), color) => breathing(ui, color),
+                (Status::Busy | Status::Shell | Status::Compacting(_), color) => breathing(ui, color),
                 // steady: idle, waiting on the user, or unknown
                 (_, color) => color,
             },

@@ -167,12 +167,12 @@ impl Outbox {
         self.images.retain(|p| !p.b_typed);
     }
 
-    /// Drops the messages sent over `SETTLE` seconds ago, once their session is
-    /// idle or gone (none): the transcript will not show them word for word (a
+    /// Drops the messages sent over `SETTLE` seconds ago, once their session runs
+    /// no turn or is gone (none): the transcript will not show them word for word (a
     /// slash command with arguments, written as tags; text edited in the
     /// terminal's prompt before its Enter).
     pub fn settle(&mut self, now: f64, session: Option<&Status>) {
-        if matches!(session, None | Some(Status::Idle | Status::Unknown(_))) {
+        if matches!(session, None | Some(Status::Idle | Status::Shell | Status::Unknown(_))) {
             self.sent.retain(|s| now - s.1 < SETTLE);
         }
     }

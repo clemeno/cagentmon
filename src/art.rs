@@ -42,9 +42,9 @@ const RESULT_SHOWN: Duration = Duration::from_secs(6);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Animations {
     Off,
-    /// A busy session's spinner verb.
+    /// A busy session's spinner verb, or that of the turn before a wait on a shell ("Worked").
     Verb,
-    /// What any session is at: the tool it uses, a result, a wait on the user, idle.
+    /// What any session is at: the tool it uses, a result, a wait on the user or a shell, idle.
     Activity,
     /// The same, done by the character of its last spinner verb, in that verb's scene.
     Full,
@@ -69,12 +69,13 @@ pub fn of(s: &Session, animations: Animations) -> Option<Illustration> {
     let verb = || s.art().and_then(illustration);
     match animations {
         Animations::Off => return None,
-        Animations::Verb => return verb(),
-        Animations::Activity | Animations::Full => {}
+        Animations::Verb if s.status != Status::Shell => return verb(),
+        Animations::Verb | Animations::Activity | Animations::Full => {}
     }
-    let last = s.last_verb.as_deref().filter(|_| animations == Animations::Full).and_then(illustration);
+    let last = s.last_verb.as_deref().filter(|_| animations != Animations::Activity).and_then(illustration);
     let act = match &s.status {
         Status::Idle => Some("idle"),
+        Status::Shell => Some("waiting"),
         Status::Question | Status::Waiting(_) => Some("asking"),
         // by its status: a session in VS Code has no spinner to say it
         Status::Compacting(Compaction::Manual) => return illustration("/compact"),
@@ -251,8 +252,8 @@ mod tests {
 
     #[test]
     fn a_spinner_verb_finds_its_illustration_by_file_stem() {
-        // the 187 verbs, 3 statuses, 9 states and 10 activities of docs/spinner-verbs.md, each checked by resources/ing_illu_v4/draw.py
-        assert_eq!(ILLUSTRATIONS.len(), 209);
+        // the 187 verbs, 3 statuses, 9 states and 11 activities of docs/spinner-verbs.md, each checked by resources/ing_illu_v4/draw.py
+        assert_eq!(ILLUSTRATIONS.len(), 210);
         assert_eq!(illustration("Flambéing").map(|i| i.stem), Some("flambing"));
         assert_eq!(illustration("Beboppin'").map(|i| i.stem), Some("beboppin"));
         assert_eq!(illustration("Dilly-dallying").map(|i| i.stem), Some("dilly-dallying"));
@@ -296,6 +297,7 @@ mod tests {
         use Animations::{Activity, Off, Verb};
         for (status, verb, by_verb, by_activity) in [
             (Status::Idle, None, None, Some("activity-idle")),
+            (Status::Shell, None, Some("activity-waiting"), Some("activity-waiting")),
             (Status::Question, None, None, Some("activity-asking")),
             (Status::Waiting("permission prompt".into()), None, None, Some("activity-asking")),
             (Status::Busy, Some("Baking"), Some("baking"), Some("baking")),
@@ -313,6 +315,10 @@ mod tests {
         let reading = Session { call: Some(call), verb: Some("Baking".into()), ..Session::sample(Status::Busy) };
         assert_eq!(of(&reading, Activity).map(|i| i.stem), Some("activity-reading"));
         assert_eq!(of(&reading, Verb).map(|i| i.stem), Some("baking"));
+        // "Worked", its shell still running
+        let worked = Session { last_verb: Some("Working".into()), ..Session::sample(Status::Shell) };
+        assert_eq!(of(&worked, Verb).map(|i| (i.stem, i.act)), Some(("working", Some("waiting"))));
+        assert_eq!(of(&worked, Activity).map(|i| i.stem), Some("activity-waiting"));
     }
 
     #[test]
@@ -328,6 +334,7 @@ mod tests {
         assert_eq!(shown(Status::Busy, baking, baking, None), Some(("baking", None)));
         // no spinner, or one without a verb: the last one
         assert_eq!(shown(Status::Idle, None, baking, None), Some(("baking", Some("idle"))));
+        assert_eq!(shown(Status::Shell, None, baking, None), Some(("baking", Some("waiting"))));
         assert_eq!(shown(Status::Question, None, baking, None), Some(("baking", Some("asking"))));
         assert_eq!(shown(Status::Busy, Some("Running 2 tests"), baking, None), Some(("baking", None)));
         assert_eq!(shown(Status::Compacting(Compaction::Manual), None, baking, None), Some(("compact", None)));
@@ -360,7 +367,7 @@ mod tests {
 
     #[test]
     fn every_illustration_draws_at_any_time() {
-        const ACTS: [&str; 10] = [
+        const ACTS: [&str; 11] = [
             "reading",
             "searching",
             "editing",
@@ -370,6 +377,7 @@ mod tests {
             "using",
             "receiving",
             "asking",
+            "waiting",
             "idle",
         ];
         // the 187 verbs, whose characters do each act

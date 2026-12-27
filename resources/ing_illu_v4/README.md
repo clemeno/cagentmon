@@ -14,7 +14,7 @@ The SVGs are generated: edit the scenes, never the SVGs.
 - `scenes_activity.py` holds the `activity-*.svg`, what a session is at whatever its verb (reading, running a command,
   idle…): one operator plays them all.
 - `actions.py`: the same activities as the character of any verb's scene does them, in place of its own gesture. `chara`
-  draws all ten beside that gesture, each a layer `<!--for reading--><g display="none">…</g><!--/-->`, which the app
+  draws all eleven beside that gesture, each a layer `<!--for reading--><g display="none">…</g><!--/-->`, which the app
   picks from (`pick` in `src/art.rs`); a viewer shows the gesture alone. A scene without `chara` gets two arms from
   below the canvas.
 - `python -I draw.py [verb…]` redraws all the scenes or those named, checks each file and rebuilds `gallery.html`.

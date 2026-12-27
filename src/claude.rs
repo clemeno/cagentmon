@@ -46,6 +46,8 @@ pub enum Compaction {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Status {
     Idle,
+    /// No turn runs, but a command left in the background does: its end will start one.
+    Shell,
     /// A turn runs.
     Busy,
     /// Its context is being compacted, which its file calls busy too.
@@ -63,6 +65,7 @@ impl Status {
     fn read(file: &Value) -> Self {
         match file["status"].as_str().unwrap_or("") {
             "idle" => Status::Idle,
+            "shell" => Status::Shell,
             "busy" => Status::Busy,
             "waiting" => match file["waitingFor"].as_str().unwrap_or("") {
                 WAITING_QUESTION => Status::Question,
@@ -78,7 +81,7 @@ impl Status {
     /// an unknown status.
     pub fn takes_messages(&self) -> Result<(), &'static str> {
         match self {
-            Status::Idle | Status::Busy | Status::Compacting(_) => Ok(()),
+            Status::Idle | Status::Shell | Status::Busy | Status::Compacting(_) => Ok(()),
             // the typed Enter would answer it: approve a permission, pick an option
             Status::Question | Status::Waiting(_) => Err("the session waits on a dialog in its terminal"),
             Status::Unknown(_) => Err("the session's status is unknown"),
@@ -89,7 +92,7 @@ impl Status {
     /// idle (no turn, no compaction), or why not.
     pub fn takes_typing(&self) -> Result<(), &'static str> {
         match self {
-            Status::Idle => Ok(()),
+            Status::Idle | Status::Shell => Ok(()),
             // the typed Enter would answer its question
             Status::Question | Status::Waiting(_) => Err("the session waits for an answer in its terminal"),
             Status::Compacting(_) => Err("the session is compacting"),
@@ -107,6 +110,7 @@ impl fmt::Display for Status {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
             Status::Idle => "idle",
+            Status::Shell => "awaiting a shell",
             Status::Busy => "busy",
             Status::Compacting(_) => "compacting",
             Status::Question | Status::Waiting(_) => "waiting",
@@ -142,7 +146,8 @@ pub struct Session {
     /// The verb of its spinner, "Caramelizing", one of `STATUSES` or a todo's words, read off its
     /// terminal while busy: no file records it.
     pub verb: Option<String>,
-    /// That verb or, without a spinner, the last one it showed; never one of `STATUSES` or a todo.
+    /// That verb or, without a spinner, the last one it showed, or the `past_verb` of one awaiting a shell;
+    /// never one of `STATUSES` or a todo.
     pub last_verb: Option<String>,
     /// What its spinner says Claude is at beside the verb, one of `STATES`.
     pub state: Option<&'static str>,
@@ -233,6 +238,15 @@ pub fn spinner_verb(lines: &[String]) -> Option<String> {
 fn spinner_state(lines: &[String]) -> Option<&'static str> {
     let (_, after) = spinner(lines)?;
     after.split(['(', '·']).find_map(|part| STATES.into_iter().find(|s| part.trim_start().starts_with(s)))
+}
+
+/// The verb Claude Code sums up the last turn with on a terminal's `lines`, as its spinner would say it:
+/// "Working" for `✻ Worked for 8m 58s · done 16:03 · 1 shell still running`.
+fn past_verb(lines: &[String]) -> Option<String> {
+    lines.iter().rev().find_map(|line| {
+        let text = line.trim_start().strip_prefix(|c: char| MARKS.contains(c))?.strip_prefix(' ')?;
+        Some(format!("{}ing", text.split_once(" for ")?.0.strip_suffix("ed")?))
+    })
 }
 
 /// The verb of `spinner_verb` and what follows its ellipsis, nothing for one of `STATUSES`.
@@ -345,7 +359,7 @@ impl Claude {
     /// The session files that `is_live` accepts, given their PID and their
     /// process's start in Unix seconds; a file left by a dead session, or
     /// caught mid-write, is skipped. `screen` reads the lines of a session's
-    /// terminal (`terminal::screen`): called for a busy one that has a prompt.
+    /// terminal (`terminal::screen`): called for one busy or awaiting a shell that has a prompt.
     pub fn sessions(
         &mut self,
         is_live: impl Fn(u32, Option<u64>) -> bool,
@@ -403,19 +417,23 @@ impl Claude {
                     state: None,
                     call: tail.and_then(|t| t.call),
                 };
-                if b_busy
+                if (b_busy || session.status == Status::Shell)
                     && session.has_prompt().is_ok()
                     && let Ok(lines) = screen(pid)
                 {
-                    session.verb = spinner_verb(&lines);
-                    session.state = spinner_state(&lines);
+                    if b_busy {
+                        session.verb = spinner_verb(&lines);
+                        session.state = spinner_state(&lines);
+                    } else {
+                        session.last_verb = past_verb(&lines);
+                    }
                     if session.verb.as_deref() == Some(COMPACTING) {
                         session.status = Status::Compacting(compaction(&lines));
                     }
                 }
                 // a todo has no illustration, and a status is no verb
                 let b_verb = |v: &&String| !STATUSES.contains(&v.as_str()) && art::illustration(v).is_some();
-                if let Some(verb) = session.verb.as_ref().filter(b_verb) {
+                if let Some(verb) = session.verb.as_ref().or(session.last_verb.as_ref()).filter(b_verb) {
                     self.verbs.insert(session.id.clone(), verb.clone());
                 }
                 session.last_verb = self.verbs.get(&session.id).cloned();
@@ -661,6 +679,22 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_that_is_over_leaves_its_verb_in_the_past() {
+        let verb = |line: &str| past_verb(&["✻ Baked for 1s · done 0:17".into(), line.into(), "❯ ".into()]);
+        // the 8 of Claude Code 2.1.358
+        for past in ["Baked", "Brewed", "Churned", "Cogitated", "Cooked", "Crunched", "Sautéed", "Worked"] {
+            // as read off a session's console
+            let ing = verb(&format!("✻ {past} for 8m 58s · done 16:03 · 1 shell still running")).unwrap();
+            assert!(art::illustration(&ing).is_some(), "{ing}");
+        }
+        assert_eq!(verb("✻ Worked for 9s · 1 shell still running").as_deref(), Some("Working"));
+        // a message, typed text
+        for line in ["● Worked for 9s", "❯ Worked for 9s"] {
+            assert_eq!(verb(line).as_deref(), Some("Baking"), "{line}");
+        }
+    }
+
+    #[test]
     fn the_spinner_state_is_read_before_an_effort_or_a_time() {
         let state = |after: &str| spinner_state(&[format!("✽ Propagating… {after}")]);
         // as read off a session's console through one stretch of thinking
@@ -690,6 +724,7 @@ mod tests {
         let at_prompt = Session::sample;
         let compacting = || Status::Compacting(Compaction::Manual);
         assert_eq!(at_prompt(Status::Idle).takes_typing(), Ok(()));
+        assert_eq!(at_prompt(Status::Shell).takes_typing(), Ok(()));
         assert_eq!(session("cli", "", Status::Idle).takes_typing(), Ok(()));
         let why = |s: Session| s.takes_typing().unwrap_err();
         assert!(why(session("claude-vscode", "interactive", Status::Idle)).contains("terminal"));
@@ -701,7 +736,7 @@ mod tests {
         assert_eq!(at_prompt(Status::Busy).has_prompt(), Ok(()));
         assert!(session("claude-vscode", "interactive", Status::Idle).has_prompt().is_err());
         // a message goes mid-turn, compacting included, never into a dialog
-        for status in [Status::Busy, compacting(), Status::Idle] {
+        for status in [Status::Busy, compacting(), Status::Idle, Status::Shell] {
             assert_eq!(at_prompt(status).takes_messages(), Ok(()));
         }
         let why = |s: Session| s.takes_messages().unwrap_err();
@@ -750,6 +785,7 @@ mod tests {
             ("waiting", "permission prompt", "cli", "open", "", Status::Waiting("permission prompt".into()), None),
             ("waiting", "", "cli", "open", "", Status::Waiting(String::new()), None),
             ("paused", "", "cli", "closed", screens[1], Status::Unknown("paused".into()), None),
+            ("shell", "", "cli", "over", "✻ Worked for 9s · 1 shell still running", Status::Shell, None),
         ];
         let since = 1_796_199_241_000_u64;
         for (pid, c) in cases.iter().enumerate() {
@@ -764,6 +800,7 @@ mod tests {
             let s = &found[&(pid as u32)];
             assert_eq!((&s.status, s.verb.as_deref()), (&c.5, c.6), "case {pid}");
         }
+        assert_eq!(found[&11].last_verb.as_deref(), Some("Working"));
         // the verb outlives its spinner, for its session only; a compaction is none
         let found_later = claude.sessions(|_, _| true, |_| Ok(vec![]));
         let last = |pid: u32| (found_later[&pid].verb.as_deref(), found_later[&pid].last_verb.as_deref());

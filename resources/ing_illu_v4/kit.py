@@ -974,6 +974,15 @@ def cup(x, y, s=1, c='#ff8f6b', inside='#7a4a35', handle=1):
 	return G(L(f'M{26 * handle} -44 q{30 * handle} 2 {20 * handle} 24 q{-6 * handle} 8 {-24 * handle} 6', INK, 13) + L(f'M{26 * handle} -44 q{30 * handle} 2 {20 * handle} 24 q{-6 * handle} 8 {-24 * handle} 6', c, 6) + P('M-32 -62 L-26 -8 Q-24 0 -14 0 H14 Q24 0 26 -8 L32 -62 Z', lin(lt(c, .3), c, dk(c, .2), x2=1, y2=0), INK, 3.6) + E(0, -62, 32, 9, lt(c, .5), INK, 3.4) + E(0, -61, 25, 6, inside), x, y, s)
 
 
+def hourglass(x, y, s=1):
+	"""An hourglass, 100 high, whose sand runs down, then which turns over, once a loop."""
+	glass, c, runs = 'M-24 -40 H24 C24 -14 5 -10 5 0 C5 10 24 14 24 40 H-24 C-24 14 -5 10 -5 0 C-5 -10 -24 -14 -24 -40 Z', '#ffb03f', [0, .8, 1]
+	left = M('s', [(1, 1), (0, 0), (0, 0)], P('M0 0 C-5 -10 -19 -12 -21 -26 H21 C19 -12 5 -10 0 0 Z', c), times=runs, ease=False)
+	fallen = M('s', [(1, 0), (1, 1), (1, 1)], P('M-22 40 C-20 28 -8 20 0 18 C8 20 20 28 22 40 Z', c), piv=(0, 40), times=runs, ease=False)
+	caps = ''.join(R(-32, y_, 64, 11, '#a8643f', INK, 3.4, r=4) for y_ in (-50, 39))
+	return G(M('r', [0, 0, 180], P(glass, '#dff3ff') + left + show(L('M0 0 V36', c, 3), (0, .8)) + fallen + P(glass, None, INK, 3.8) + caps, times=runs), x, y, s)
+
+
 def flask(x, y, s=1, c='#58d0a8', level=.6):
 	top = -20 - 60 * level
 	w = 58 - 40 * level

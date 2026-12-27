@@ -18,6 +18,6 @@ pub fn status(status: &Status) -> Color32 {
         Status::Idle => IDLE,
         Status::Compacting(Compaction::Manual) => COMPACTING,
         Status::Compacting(Compaction::Auto) => COMPACTING_AUTO,
-        Status::Busy | Status::Question | Status::Waiting(_) | Status::Unknown(_) => BUSY,
+        Status::Busy | Status::Shell | Status::Question | Status::Waiting(_) | Status::Unknown(_) => BUSY,
     }
 }
