@@ -7,6 +7,8 @@ SKIN, SKIN_SHADE = '#ffe0cc', '#f2a994'
 DUR = 3.0  # seconds per cycle of the scene being drawn, set by start()
 _defs = {}
 SCENES = {}
+ACTS = {}  # what the characters can do besides their scene's own gesture (actions.py)
+_acting = False
 
 
 def scene(dur):
@@ -17,15 +19,35 @@ def scene(dur):
 	return add
 
 
-def start(dur):
-	"""Begins a scene that loops every `dur` seconds."""
-	global DUR
-	DUR = dur
+def act(f):
+	"""Registers what characters do under the name of its function."""
+	ACTS[f.__name__] = f
+	return f
+
+
+def start(dur, acting=False):
+	"""Begins a scene that loops every `dur` seconds; `acting`: its characters can do each of `ACTS` too."""
+	global DUR, _acting
+	DUR, _acting = dur, acting
 	_defs.clear()
+
+
+def alt(usual, **acts):
+	"""`usual`, and hidden beside it what the app draws in its place while the character does one of `acts` (src/art.rs `pick`)."""
+	if not _acting:
+		return usual
+	assert '<!--' not in usual + ''.join(acts.values()), 'pick reads no layer inside another'
+	return f'<!--not {",".join(acts)}-->{usual}<!--/-->' + ''.join(f'<!--for {k}--><g display="none">{v}</g><!--/-->' for k, v in acts.items())
 
 
 def finish(body):
 	"""The whole SVG of the scene begun last."""
+	if _acting:
+		if '<!--for reading' not in body:
+			# a creature or a thing: two arms come from below the canvas to do it
+			body += alt('', **{k: G(back + front, 300, 440, 1.5) for k, (back, front) in _acts(300, 440, 1.5, 1, '#3f4c86').items()})
+		# night falls on an idle one
+		body += alt('', idle=R(0, 0, 600, 600, '#1b1a50', o=.32))
 	defs = ''.join(_defs.values())
 	return ('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">\n'
 		f'<defs>{defs}</defs>\n{body}\n</svg>\n')
@@ -556,9 +578,9 @@ def head(hair='brown', bangs='swept', back='bob', eye='blue', face='open', brow=
 			out += E(side * 49 + look * 7, 45, 13, 7.5, '#ff8f8f', o=.5) + L(f'M{n(side * 49 + look * 7 - 6)} 48 l4 -7 M{n(side * 49 + look * 7 + 2)} 48 l4 -7', '#e8657a', 2, .75)
 	out += L(f'M{n(look * 10 - 1)} 36 l{3 if look >= 0 else -3} 4', '#c97a6c', 3)
 	if talk:
-		out += flip(*[mouth(k, look) for k in talk[0]], cyc=talk[1])
+		out += alt(flip(*[mouth(k, look) for k in talk[0]], cyc=talk[1]), idle=mouth('smile', look))
 	else:
-		out += mouth(mou, look)
+		out += alt(mouth(mou, look), idle=mouth('smile', look))
 	open_ = eyes(face, e, lash, look, brow)
 	if blink and face not in ('happy', 'closed', 'tight', 'spiral', 'blank'):
 		shut = eyes('closed', e, lash, look, brow)
@@ -567,7 +589,7 @@ def head(hair='brown', bangs='swept', back='bob', eye='blue', face='open', brow=
 	else:
 		eye_part = open_
 	# brows and lashes show through the hair, as anime draws them
-	out += under + hair_front(bangs, c, spiky, ahoge) + eye_part + extra
+	out += under + hair_front(bangs, c, spiky, ahoge) + alt(eye_part, idle=eyes('closed', e, lash, look, 'soft')) + extra
 	if tilt:
 		out = G(out, 0, 80, r=tilt).replace('>', '><g transform="translate(0 -80)">', 1) + '</g>'
 	return M('r', [-nod, nod, -nod], out, piv=(0, 90)) if nod else out
@@ -582,17 +604,43 @@ def chara(x, y, s=1, sx=1, r=0, hair='brown', back='bob', top='hoodie', c='#5b8f
 	hc, sc = HAIR.get(hair, hair), sleeve or c
 	if not legs and not low and y + 262 * s < 600:  # else its body ends in mid-air
 		legs = stand()
-	rest = lambda side: A((side * 62, 258), back=True)
-	arms = {side: a or rest(side) for side, a in ((-1, left), (1, right))}
-	draw = {side: arm(side, a[0], sc, bare=short, **a[1]) for side, a in arms.items()}
-	hidden = ''.join(draw[k] for k in draw if arms[k][1].get('back'))
-	front = ''.join(draw[k] for k in draw if not arms[k][1].get('back'))
+	hidden, front = _arms(left, right, sc, short)
+	front += over
+	if _acting:
+		acts = _acts(x, y, s, sx, sc, short)
+		hidden = alt(hidden, **{k: a for k, (a, _) in acts.items()})
+		front = alt(front, **{k: b for k, (_, b) in acts.items()})
 	body = hair_back(back, hc) + behind + hidden + legs + neck + torso(top, c, c2, c3) + low + first
 	def place(part):
 		part = M('t', [0, bob, 0], part, cyc=bobs) if bob else part
 		return G(part, x, y, s, r, sx=sx if sx != 1 else None)
 	body += head(hair=hair, **face) + mid
-	return (place(body), place(front + over)) if split else place(body + front + over)
+	return (place(body), place(front)) if split else place(body + front)
+
+
+def _arms(left, right, c, short=False):
+	"""The arms A(…) or hanging: those behind the body, then those over it."""
+	out = ['', '']
+	for side, a in ((-1, left), (1, right)):
+		target, kw = a or A((side * 62, 258), back=True)
+		out[not kw.get('back')] += arm(side, target, c, bare=short, **kw)
+	return out
+
+
+def _acts(x, y, s, sx, c, short=False):
+	"""The arms of a character at x, y doing each of `ACTS`, as `_arms`."""
+	ahead, behind = ((600 - x) / s, x / s)[::sx]
+	# 190 from its face, the widest prop fits
+	d = 1 if ahead >= min(190, behind) else -1
+	h = max(56, min(128, (600 - y) / s - 56))
+	out = {}
+	for name, f in ACTS.items():
+		# a scene that moves a character drawn at 0,0 says nothing of the room above it
+		main, other, over = f(d, h, y / s if y > 40 else 200, sx)
+		under = main[1].pop('under', '') if main else ''
+		back, front = _arms(*(other, main)[::d], c, short)
+		out[name] = back, under + front + over
+	return out
 
 
 def stand(c='#3f4c86', shoe='#5a4a6a', w=26, **kw):

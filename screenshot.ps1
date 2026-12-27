@@ -11,8 +11,8 @@ param(
     [ValidateSet('bottom', 'right')][string]$Layout = 'bottom',
     # a running session's or subagent's .jsonl: without one, no transcripts panel shows
     [string]$Follow,
-    # the illustrations the sessions show: none, their spinner verb's or their activity's
-    [ValidateSet('off', 'verb', 'activity')][string]$Animations = 'off',
+    # the illustrations the sessions show: none, their spinner verb's, their activity's, or both in one
+    [ValidateSet('off', 'verb', 'activity', 'full')][string]$Animations = 'off',
     # seconds before the capture: the first snapshot comes after about 2, a reopened transcript after it
     [int]$Wait = 6
 )

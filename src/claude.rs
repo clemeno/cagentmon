@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
+use crate::art;
 use crate::lines::{self, Call, Tail};
 
 /// A subagent whose transcript has not grown for this long counts as gone.
@@ -141,6 +142,8 @@ pub struct Session {
     /// The verb of its spinner, "Caramelizing", one of `STATUSES` or a todo's words, read off its
     /// terminal while busy: no file records it.
     pub verb: Option<String>,
+    /// That verb or, without a spinner, the last one it showed; never one of `STATUSES` or a todo.
+    pub last_verb: Option<String>,
     /// What its spinner says Claude is at beside the verb, one of `STATES`.
     pub state: Option<&'static str>,
     /// Its last tool call, since its last prompt.
@@ -307,6 +310,8 @@ pub struct Claude {
     quotas: (Vec<Quota>, Option<SystemTime>),
     /// What the end of each transcript said, by its length then.
     tails: HashMap<PathBuf, (u64, Tail)>,
+    /// The last verb each session's spinner showed, by its id.
+    verbs: HashMap<String, String>,
 }
 
 impl Claude {
@@ -394,6 +399,7 @@ impl Claude {
                     ctx,
                     id,
                     verb: None,
+                    last_verb: None,
                     state: None,
                     call: tail.and_then(|t| t.call),
                 };
@@ -407,6 +413,12 @@ impl Claude {
                         session.status = Status::Compacting(compaction(&lines));
                     }
                 }
+                // a todo has no illustration, and a status is no verb
+                let b_verb = |v: &&String| !STATUSES.contains(&v.as_str()) && art::illustration(v).is_some();
+                if let Some(verb) = session.verb.as_ref().filter(b_verb) {
+                    self.verbs.insert(session.id.clone(), verb.clone());
+                }
+                session.last_verb = self.verbs.get(&session.id).cloned();
                 (pid, session)
             })
             .collect()
@@ -599,6 +611,7 @@ impl Session {
             since: UNIX_EPOCH,
             ctx: None,
             verb: None,
+            last_verb: None,
             state: None,
             call: None,
         }
@@ -745,11 +758,16 @@ mod tests {
             fs::write(dir.join(format!("sessions/{pid}.json")), file.to_string()).unwrap();
         }
         let screen = |pid: u32| Ok(cases[pid as usize].4.lines().map(String::from).collect());
-        let found = Claude::new(dir.clone()).sessions(|_, _| true, screen);
+        let mut claude = Claude::new(dir.clone());
+        let found = claude.sessions(|_, _| true, screen);
         for (pid, c) in cases.iter().enumerate() {
             let s = &found[&(pid as u32)];
             assert_eq!((&s.status, s.verb.as_deref()), (&c.5, c.6), "case {pid}");
         }
+        // the verb outlives its spinner, for its session only; a compaction is none
+        let found_later = claude.sessions(|_, _| true, |_| Ok(vec![]));
+        let last = |pid: u32| (found_later[&pid].verb.as_deref(), found_later[&pid].last_verb.as_deref());
+        assert_eq!([last(2), last(0)], [(None, Some("Baking")), (None, None)]);
         // the context, from the same transcript
         let ctx = found[&0].ctx.as_ref().map(|c| (c.tokens, c.window));
         assert_eq!((ctx, found[&1].ctx.is_none()), (Some((942, Some(ONE_MILLION))), true));

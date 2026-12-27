@@ -12,11 +12,17 @@ use resvg::{tiny_skia, usvg};
 use crate::claude::{Compaction, Session, Status};
 use crate::lines::Call;
 
-/// A file stem and its SVG text.
-pub type Illustration = (&'static str, &'static str);
+/// A file of resources/ing_illu_v4, and what its character does in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Illustration {
+    pub stem: &'static str,
+    svg: &'static str,
+    /// One of actions.py's, "reading"; none for the scene's own gesture.
+    pub act: Option<&'static str>,
+}
 
-/// Each illustration under its file stem (build.rs).
-static ILLUSTRATIONS: &[Illustration] = include!(concat!(env!("OUT_DIR"), "/illustrations.rs"));
+/// The SVG text of each illustration under its file stem (build.rs).
+static ILLUSTRATIONS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/illustrations.rs"));
 /// Frames drawn per second of an animation.
 pub const FPS: f32 = 30.0;
 /// How an animated part starts: its `<g>`, then the animation saying how it moves.
@@ -40,10 +46,12 @@ pub enum Animations {
     Verb,
     /// What any session is at: the tool it uses, a result, a wait on the user, idle.
     Activity,
+    /// The same, done by the character of its last spinner verb, in that verb's scene.
+    Full,
 }
 
 impl Animations {
-    pub const ALL: [Self; 3] = [Self::Off, Self::Verb, Self::Activity];
+    pub const ALL: [Self; 4] = [Self::Off, Self::Verb, Self::Activity, Self::Full];
 
     /// Its name in the graph's list and, in lower case, in `cagentmon.json`.
     pub fn name(self) -> &'static str {
@@ -51,6 +59,7 @@ impl Animations {
             Self::Off => "Off",
             Self::Verb => "Verb",
             Self::Activity => "Activity",
+            Self::Full => "Full",
         }
     }
 }
@@ -58,22 +67,26 @@ impl Animations {
 /// The illustration of session `s` that `animations` asks for.
 pub fn of(s: &Session, animations: Animations) -> Option<Illustration> {
     let verb = || s.art().and_then(illustration);
-    match (animations, &s.status) {
-        (Animations::Off, _) => None,
-        (Animations::Verb, _) => verb(),
-        (Animations::Activity, status) => match status {
-            Status::Idle => illustration("activity-idle"),
-            Status::Question | Status::Waiting(_) => illustration("activity-asking"),
-            // by its status: a session in VS Code has no spinner to say it
-            Status::Compacting(Compaction::Manual) => illustration("/compact"),
-            Status::Compacting(Compaction::Auto) => illustration("Compacting conversation"),
-            // between two tools, its verb, or Thinking for a todo or no terminal to read
-            Status::Busy => {
-                let call = s.call.as_ref().and_then(|c| activity(c, SystemTime::now()));
-                call.and_then(illustration).or_else(verb).or_else(|| illustration("Thinking"))
-            }
-            Status::Unknown(_) => None,
-        },
+    match animations {
+        Animations::Off => return None,
+        Animations::Verb => return verb(),
+        Animations::Activity | Animations::Full => {}
+    }
+    let last = s.last_verb.as_deref().filter(|_| animations == Animations::Full).and_then(illustration);
+    let act = match &s.status {
+        Status::Idle => Some("idle"),
+        Status::Question | Status::Waiting(_) => Some("asking"),
+        // by its status: a session in VS Code has no spinner to say it
+        Status::Compacting(Compaction::Manual) => return illustration("/compact"),
+        Status::Compacting(Compaction::Auto) => return illustration("Compacting conversation"),
+        Status::Busy => s.call.as_ref().and_then(|c| activity(c, SystemTime::now())),
+        Status::Unknown(_) => return None,
+    };
+    match act {
+        Some(_) if last.is_some() => last.map(|i| Illustration { act, ..i }),
+        Some(act) => illustration(&format!("activity-{act}")),
+        // between two tools, its verb, or Thinking for a todo or no terminal to read
+        None => verb().or(last).or_else(|| illustration("Thinking")),
     }
 }
 
@@ -81,17 +94,17 @@ pub fn of(s: &Session, animations: Animations) -> Option<Illustration> {
 fn activity(call: &Call, now: SystemTime) -> Option<&'static str> {
     let b_within = |t, shown| now.duration_since(t).unwrap_or_default() < shown;
     if call.done_at.is_some() && !b_within(call.at, CALL_SHOWN) {
-        return call.done_at.filter(|&t| b_within(t, RESULT_SHOWN)).map(|_| "activity-receiving");
+        return call.done_at.filter(|&t| b_within(t, RESULT_SHOWN)).map(|_| "receiving");
     }
     Some(match call.tool.as_str() {
-        "Read" => "activity-reading",
-        "Grep" | "Glob" | "ToolSearch" | "LSP" => "activity-searching",
-        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => "activity-editing",
-        "Bash" | "PowerShell" => "activity-running",
-        "WebFetch" | "WebSearch" => "activity-browsing",
+        "Read" => "reading",
+        "Grep" | "Glob" | "ToolSearch" | "LSP" => "searching",
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => "editing",
+        "Bash" | "PowerShell" => "running",
+        "WebFetch" | "WebSearch" => "browsing",
         // named Task in older versions
-        "Agent" | "Task" => "activity-delegating",
-        _ => "activity-using",
+        "Agent" | "Task" => "delegating",
+        _ => "using",
     })
 }
 
@@ -100,15 +113,15 @@ fn activity(call: &Call, now: SystemTime) -> Option<&'static str> {
 pub fn illustration(verb: &str) -> Option<Illustration> {
     let stem: String =
         verb.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-').collect();
-    ILLUSTRATIONS.iter().find(|(s, _)| *s == stem).copied()
+    ILLUSTRATIONS.iter().find(|(s, _)| *s == stem).map(|&(stem, svg)| Illustration { stem, svg, act: None })
 }
 
-/// The texture of illustration `stem` to show now, `px` pixels a side, `MAX_PX`
+/// The texture of `illustration` to show now, `px` pixels a side, `MAX_PX`
 /// at most, drawn on first use; while it moves, it asks for a repaint at its next frame.
-pub fn texture(ctx: &egui::Context, stem: &'static str, svg: &str, px: u32) -> Option<TextureId> {
+pub fn texture(ctx: &egui::Context, illustration: Illustration, px: u32) -> Option<TextureId> {
+    let Illustration { stem, svg, act } = illustration;
     let px = px.min(MAX_PX);
-    let parts = parts(svg);
-    let count = parts.first().map_or(1, |p| (p.dur * FPS).round().max(1.0) as usize);
+    let count = parts(svg).next().map_or(1, |p| (p.dur * FPS).round().max(1.0) as usize);
     let now = ctx.input(|i| i.time);
     let i = (now * f64::from(FPS)) as usize % count;
     if count > 1 {
@@ -118,7 +131,7 @@ pub fn texture(ctx: &egui::Context, stem: &'static str, svg: &str, px: u32) -> O
     let drawn = ctx.data_mut(|d| {
         let frames = &mut d.get_temp_mut_or_default::<Frames>(id).0;
         frames.retain(|_, (shown_at, _)| now - *shown_at < KEEP);
-        let (shown_at, set) = frames.entry((stem, px)).or_insert_with(|| (now, vec![None; count]));
+        let (shown_at, set) = frames.entry((stem, act, px)).or_insert_with(|| (now, vec![None; count]));
         *shown_at = now;
         set[i].clone()
     });
@@ -126,21 +139,21 @@ pub fn texture(ctx: &egui::Context, stem: &'static str, svg: &str, px: u32) -> O
         return Some(texture.id());
     }
     let texture = ctx.load_texture(
-        format!("{stem} {px} {i}"),
-        render(&at(svg, &parts, i as f32 / FPS), px)?,
+        format!("{stem} {act:?} {px} {i}"),
+        render(&at(&pick(svg, act), i as f32 / FPS), px)?,
         TextureOptions::LINEAR,
     );
     ctx.data_mut(|d| {
-        if let Some((_, set)) = d.get_temp_mut_or_default::<Frames>(id).0.get_mut(&(stem, px)) {
+        if let Some((_, set)) = d.get_temp_mut_or_default::<Frames>(id).0.get_mut(&(stem, act, px)) {
             set[i] = Some(texture.clone());
         }
     });
     Some(texture.id())
 }
 
-/// The frames drawn so far, by illustration and size in pixels, and when each set was last shown.
+/// The frames drawn so far, by illustration (its stem and act) and size in pixels, and when each set was last shown.
 #[derive(Clone, Default)]
-struct Frames(HashMap<(&'static str, u32), (f64, Set)>);
+struct Frames(HashMap<(&'static str, Option<&'static str>, u32), (f64, Set)>);
 
 /// One illustration's frames at one size, none where not drawn yet.
 type Set = Vec<Option<TextureHandle>>;
@@ -157,42 +170,59 @@ struct Part {
     dur: f32,
 }
 
+/// `svg` with its characters doing `act`: kit.py's `alt` writes, one after the other, the layers
+/// `<!--not reading,idle-->…<!--/-->`, drawn but for these acts, and `<!--for idle--><g display="none">…</g><!--/-->`.
+fn pick(svg: &str, act: Option<&str>) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some((before, layer)) = rest.split_once("<!--")
+        && let Some((head, layer)) = layer.split_once("-->")
+        && let Some((body, after)) = layer.split_once("<!--/-->")
+    {
+        out += before;
+        let (kind, acts) = head.split_once(' ').unwrap_or_default();
+        if acts.split(',').any(|a| Some(a) == act) == (kind == "for") {
+            out += &body.replacen(r#" display="none""#, "", 1);
+        }
+        rest = after;
+    }
+    out + rest
+}
+
 /// The animated parts of `svg`; one draw.py would refuse is left still.
-fn parts(svg: &str) -> Vec<Part> {
-    svg.match_indices(ANIM)
-        .filter_map(|(at, _)| {
-            let end = at + svg[at..].find("/>")? + 2;
-            let tag = &svg[at..end];
-            let attr = |name: &str| {
-                let key = format!(" {name}=\"");
-                let from = tag.find(&key)? + key.len();
-                Some(&tag[from..from + tag[from..].find('"')?])
-            };
-            let numbers = |list: &str| list.split_whitespace().map(|x| x.parse().ok()).collect::<Option<Vec<f32>>>();
-            let values: Vec<Vec<f32>> = attr("values")?.split(';').map(numbers).collect::<Option<_>>()?;
-            let times = match attr("keyTimes") {
-                Some(list) => numbers(&list.replace(';', " "))?,
-                None => (0..values.len()).map(|i| i as f32 / (values.len() - 1) as f32).collect(),
-            };
-            let dur: f32 = attr("dur")?.strip_suffix('s')?.parse().ok()?;
-            let kind = attr("type")?.to_owned();
-            (values.len() >= 2 && times.len() == values.len() && dur > 0.0).then_some(Part {
-                span: at..end,
-                kind,
-                values,
-                times,
-                dur,
-            })
+fn parts(svg: &str) -> impl Iterator<Item = Part> {
+    svg.match_indices(ANIM).filter_map(|(at, _)| {
+        let end = at + svg[at..].find("/>")? + 2;
+        let tag = &svg[at..end];
+        let attr = |name: &str| {
+            let key = format!(" {name}=\"");
+            let from = tag.find(&key)? + key.len();
+            Some(&tag[from..from + tag[from..].find('"')?])
+        };
+        let numbers = |list: &str| list.split_whitespace().map(|x| x.parse().ok()).collect::<Option<Vec<f32>>>();
+        let values: Vec<Vec<f32>> = attr("values")?.split(';').map(numbers).collect::<Option<_>>()?;
+        let times = match attr("keyTimes") {
+            Some(list) => numbers(&list.replace(';', " "))?,
+            None => (0..values.len()).map(|i| i as f32 / (values.len() - 1) as f32).collect(),
+        };
+        let dur: f32 = attr("dur")?.strip_suffix('s')?.parse().ok()?;
+        let kind = attr("type")?.to_owned();
+        (values.len() >= 2 && times.len() == values.len() && dur > 0.0).then_some(Part {
+            span: at..end,
+            kind,
+            values,
+            times,
+            dur,
         })
-        .collect()
+    })
 }
 
 /// `svg` at `t` seconds: each animated part's `<g>` takes the transform its
 /// values reach then, linearly between two.
-fn at(svg: &str, parts: &[Part], t: f32) -> String {
+fn at(svg: &str, t: f32) -> String {
     let mut out = String::with_capacity(svg.len());
     let mut from = 0;
-    for p in parts {
+    for p in parts(svg) {
         let f = t % p.dur / p.dur;
         let i = (0..p.times.len() - 1).rev().find(|&i| p.times[i] <= f).unwrap_or(0);
         let span = p.times[i + 1] - p.times[i];
@@ -223,13 +253,13 @@ mod tests {
     fn a_spinner_verb_finds_its_illustration_by_file_stem() {
         // the 187 verbs, 3 statuses, 9 states and 10 activities of docs/spinner-verbs.md, each checked by resources/ing_illu_v4/draw.py
         assert_eq!(ILLUSTRATIONS.len(), 209);
-        assert_eq!(illustration("Flambéing").map(|i| i.0), Some("flambing"));
-        assert_eq!(illustration("Beboppin'").map(|i| i.0), Some("beboppin"));
-        assert_eq!(illustration("Dilly-dallying").map(|i| i.0), Some("dilly-dallying"));
-        assert!(illustration("Caramelizing").is_some_and(|i| i.1.starts_with("<svg")));
-        assert_eq!(illustration("Waiting for API response").map(|i| i.0), Some("waitingforapiresponse"));
-        assert_eq!(illustration("Compacting conversation").map(|i| i.0), Some("compactingconversation"));
-        assert_eq!(illustration("/compact").map(|i| i.0), Some("compact"));
+        assert_eq!(illustration("Flambéing").map(|i| i.stem), Some("flambing"));
+        assert_eq!(illustration("Beboppin'").map(|i| i.stem), Some("beboppin"));
+        assert_eq!(illustration("Dilly-dallying").map(|i| i.stem), Some("dilly-dallying"));
+        assert!(illustration("Caramelizing").is_some_and(|i| i.svg.starts_with("<svg")));
+        assert_eq!(illustration("Waiting for API response").map(|i| i.stem), Some("waitingforapiresponse"));
+        assert_eq!(illustration("Compacting conversation").map(|i| i.stem), Some("compactingconversation"));
+        assert_eq!(illustration("/compact").map(|i| i.stem), Some("compact"));
         for state in crate::claude::STATES {
             assert!(illustration(&format!("state-{state}")).is_some(), "{state}");
         }
@@ -245,14 +275,15 @@ mod tests {
             activity(&Call { tool: tool.into(), at: ago(at), done_at: done.map(ago) }, now)
         };
         // a long command, then its result for a while
-        assert_eq!(shown("Bash", 600, None), Some("activity-running"));
-        assert_eq!(shown("Bash", 600, Some(5)), Some("activity-receiving"));
+        assert_eq!(shown("Bash", 600, None), Some("running"));
+        assert_eq!(shown("Bash", 600, Some(5)), Some("receiving"));
         assert_eq!(shown("Bash", 600, Some(6)), None);
         // a quick read still shows before its result
-        assert_eq!(shown("Read", 2, Some(2)), Some("activity-reading"));
-        assert_eq!(shown("Read", 3, Some(3)), Some("activity-receiving"));
+        assert_eq!(shown("Read", 2, Some(2)), Some("reading"));
+        assert_eq!(shown("Read", 3, Some(3)), Some("receiving"));
         for tool in ["Read", "Grep", "Edit", "Bash", "WebFetch", "Agent", "mcp__x__y"] {
-            assert!(shown(tool, 0, None).and_then(illustration).is_some(), "{tool}");
+            let act = shown(tool, 0, None).unwrap();
+            assert!(illustration(&format!("activity-{act}")).is_some(), "{tool}");
         }
     }
 
@@ -260,7 +291,7 @@ mod tests {
     fn a_session_s_illustration_follows_its_status() {
         let stem = |status: Status, verb: Option<&str>, animations| {
             let s = Session { verb: verb.map(String::from), ..Session::sample(status) };
-            of(&s, animations).map(|i| i.0)
+            of(&s, animations).map(|i| i.stem)
         };
         use Animations::{Activity, Off, Verb};
         for (status, verb, by_verb, by_activity) in [
@@ -280,15 +311,43 @@ mod tests {
         }
         let call = Call { tool: "Read".into(), at: SystemTime::now(), done_at: None };
         let reading = Session { call: Some(call), verb: Some("Baking".into()), ..Session::sample(Status::Busy) };
-        assert_eq!(of(&reading, Activity).map(|i| i.0), Some("activity-reading"));
-        assert_eq!(of(&reading, Verb).map(|i| i.0), Some("baking"));
+        assert_eq!(of(&reading, Activity).map(|i| i.stem), Some("activity-reading"));
+        assert_eq!(of(&reading, Verb).map(|i| i.stem), Some("baking"));
+    }
+
+    #[test]
+    fn in_full_the_last_verb_does_the_activity() {
+        let shown = |status: Status, verb: Option<&str>, last: Option<&str>, call: Option<&str>| {
+            let call = call.map(|tool| Call { tool: tool.into(), at: SystemTime::now(), done_at: None });
+            let own = |v: Option<&str>| v.map(String::from);
+            let s = Session { verb: own(verb), last_verb: own(last), call, ..Session::sample(status) };
+            of(&s, Animations::Full).map(|i| (i.stem, i.act))
+        };
+        let baking = Some("Baking");
+        assert_eq!(shown(Status::Busy, baking, baking, Some("Read")), Some(("baking", Some("reading"))));
+        assert_eq!(shown(Status::Busy, baking, baking, None), Some(("baking", None)));
+        // no spinner, or one without a verb: the last one
+        assert_eq!(shown(Status::Idle, None, baking, None), Some(("baking", Some("idle"))));
+        assert_eq!(shown(Status::Question, None, baking, None), Some(("baking", Some("asking"))));
+        assert_eq!(shown(Status::Busy, Some("Running 2 tests"), baking, None), Some(("baking", None)));
+        assert_eq!(shown(Status::Compacting(Compaction::Manual), None, baking, None), Some(("compact", None)));
+        // no verb seen yet, as in VS Code: as on Activity
+        assert_eq!(shown(Status::Idle, None, None, None), Some(("activity-idle", None)));
+        assert_eq!(shown(Status::Busy, None, None, None), Some(("thinking", None)));
+    }
+
+    #[test]
+    fn a_layer_shows_for_its_acts_only() {
+        let svg = r#"<a/><!--not reading,idle--><b/><!--/--><!--for reading--><g display="none"><c/></g><!--/--><!--for idle--><g display="none"><d/></g><!--/--><e/>"#;
+        assert_eq!(pick(svg, None), "<a/><b/><e/>");
+        assert_eq!(pick(svg, Some("reading")), "<a/><g><c/></g><e/>");
+        assert_eq!(pick(svg, Some("editing")), "<a/><b/><e/>");
     }
 
     #[test]
     fn a_part_takes_the_transform_its_values_reach_at_that_time() {
         let svg = r#"<a/><g><animateTransform attributeName="transform" type="rotate" values="0 10 10;90 10 10;0 10 10" keyTimes="0;0.25;1" dur="2s" repeatCount="indefinite"/><b/></g>"#;
-        let moving = parts(svg);
-        let frame = |t| at(svg, &moving, t);
+        let frame = |t| at(svg, t);
         assert_eq!(frame(0.0), r#"<a/><g transform="rotate(0 10 10)"><b/></g>"#);
         // halfway to 90°, then halfway back, and the same a cycle later
         assert_eq!(frame(0.25), r#"<a/><g transform="rotate(45 10 10)"><b/></g>"#);
@@ -296,16 +355,46 @@ mod tests {
         assert_eq!(frame(2.25), frame(0.25));
         // values evenly spread when no keyTimes say when
         let svg = r#"<g><animateTransform attributeName="transform" type="translate" values="0 0;10 -4" dur="1s" repeatCount="indefinite"/></g>"#;
-        assert_eq!(at(svg, &parts(svg), 0.5), r#"<g transform="translate(5 -2)"></g>"#);
+        assert_eq!(at(svg, 0.5), r#"<g transform="translate(5 -2)"></g>"#);
     }
 
     #[test]
     fn every_illustration_draws_at_any_time() {
-        for (stem, svg) in ILLUSTRATIONS {
-            let parts = parts(svg);
+        const ACTS: [&str; 10] = [
+            "reading",
+            "searching",
+            "editing",
+            "running",
+            "browsing",
+            "delegating",
+            "using",
+            "receiving",
+            "asking",
+            "idle",
+        ];
+        // the 187 verbs, whose characters do each act
+        assert_eq!(ILLUSTRATIONS.iter().filter(|(_, svg)| svg.contains("<!--for ")).count(), 187);
+        let draws = |stem: &str, svg: &str| {
+            let parts: Vec<_> = parts(svg).collect();
             assert_eq!(parts.len(), svg.matches("<animateTransform").count(), "{stem}: a part it cannot play");
             let dur = parts.first().map_or(1.0, |p| p.dur);
-            assert!(render(&at(svg, &parts, dur / 3.0), 24).is_some(), "{stem}");
-        }
+            assert!(render(&at(svg, dur / 3.0), 24).is_some(), "{stem}");
+        };
+        // 2 000 drawings: on 8 threads
+        std::thread::scope(|scope| {
+            for some in ILLUSTRATIONS.chunks(ILLUSTRATIONS.len().div_ceil(8)) {
+                scope.spawn(move || {
+                    for (stem, svg) in some {
+                        let own = pick(svg, None);
+                        assert!(!own.contains("display"), "{stem}: a hidden layer left");
+                        draws(stem, &own);
+                        for act in ACTS.into_iter().filter(|_| svg.contains("<!--for ")) {
+                            assert!(svg.contains(&format!("<!--for {act}-->")), "{stem} {act}");
+                            draws(stem, &pick(svg, Some(act)));
+                        }
+                    }
+                });
+            }
+        });
     }
 }

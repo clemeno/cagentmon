@@ -171,6 +171,14 @@ only the model works, the box shows the verb's illustration with its badge, or
 that of "Thinking" when there is none; and while compacting, that of the
 compaction.
 
+With **Animations** on **Full**, the two become one: the scene stays that of the
+session's verb, or of the last one its spinner showed, and its character does
+the activity there. The baker reads the book in the kitchen, then dozes off
+beside the oven once the turn is over. In the 41 scenes with no character that
+draws its own arms, as an animal's, two arms come up from below to do it. Until
+cagentmon has seen a verb of the session, as always in VS Code, it shows what
+**Activity** does.
+
 The line above that, the last one of every other box, is when it started, on
 the PC's clock, then how long ago: `started 2026-12-02 09:14 (12 min)`.
 A subagent starts when its transcript was created.
@@ -198,7 +206,8 @@ left (see Usage):
 - **Animations** picks what each session's box shows from the next refresh:
   **Verb**, the animated illustration of a busy session's spinner verb in
   place of the verb; **Activity**, that of what any session is at, idle
-  included; or **Off**, text alone.
+  included; **Full**, that activity done by the character of the session's
+  last verb; or **Off**, text alone.
 
 **Transcripts**, after them, places the followed transcripts panel:
 **Bottom**, under the graph and Trees, or **Right**, between Trees and the

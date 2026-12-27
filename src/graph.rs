@@ -272,7 +272,8 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
             .response
             .on_hover_text(
                 "From the next refresh, what each session's box shows: the illustration of its spinner's verb while \
-                 busy, or that of its activity, the tool it uses, a result, a wait on you or idle",
+                 busy, that of its activity, the tool it uses, a result, a wait on you or idle, or in full, the \
+                 activity done by its last verb's character",
             );
         drop(animations);
         ui.label("Transcripts");
@@ -742,10 +743,10 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
         let z = (zoom * 4.0).ceil() / 4.0;
         let badge = card.state.and_then(|state| art::illustration(&format!("state-{state}")));
         let corner = Rect::from_min_size(square.right_top() - vec2(BADGE, 0.0), egui::Vec2::splat(BADGE));
-        for ((stem, svg), at) in [(scene, square)].into_iter().chain(badge.map(|b| (b, corner))) {
+        for (illustration, at) in [(scene, square)].into_iter().chain(badge.map(|b| (b, corner))) {
             let px = (at.width() * z * ui.ctx().pixels_per_point()).round() as u32;
             if ui.is_rect_visible(at)
-                && let Some(texture) = art::texture(ui.ctx(), stem, svg, px)
+                && let Some(texture) = art::texture(ui.ctx(), illustration, px)
             {
                 painter.image(texture, at, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
             }
@@ -917,7 +918,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             ctx: ss.ctx.as_ref(),
             art: n.art,
             // an activity says it itself, where the badge would hide it
-            state: ss.state.filter(|_| n.art.is_none_or(|(stem, _)| !stem.starts_with("activity-"))),
+            state: ss.state.filter(|_| n.art.is_none_or(|i| i.act.is_none() && !i.stem.starts_with("activity-"))),
         },
         None => Card {
             border: if p.name.to_ascii_lowercase().starts_with("vmmem") {
