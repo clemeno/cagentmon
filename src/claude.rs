@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
-use crate::lines::{self, Tail};
+use crate::lines::{self, Call, Tail};
 
 /// A subagent whose transcript has not grown for this long counts as gone.
 /// shortcut: older Claude versions never mark a subagent finished, so this
@@ -143,6 +143,8 @@ pub struct Session {
     pub verb: Option<String>,
     /// What its spinner says Claude is at beside the verb, one of `STATES`.
     pub state: Option<&'static str>,
+    /// Its last tool call, since its last prompt.
+    pub call: Option<Call>,
 }
 
 impl Session {
@@ -378,7 +380,7 @@ impl Claude {
                 let b_busy = status == Status::Busy;
                 // busy since after that line: a background agent keeps a closed turn busy since its start
                 let b_inferred = b_busy
-                    && tail.and_then(|t| t.turn_over_at).is_some_and(|at| since > at)
+                    && tail.as_ref().and_then(|t| t.turn_over_at).is_some_and(|at| since > at)
                     && SystemTime::now().duration_since(since).unwrap_or_default() >= COMPACT_AFTER;
                 let mut session = Session {
                     name: text(&v, "name"),
@@ -393,6 +395,7 @@ impl Claude {
                     id,
                     verb: None,
                     state: None,
+                    call: tail.and_then(|t| t.call),
                 };
                 if b_busy
                     && session.has_prompt().is_ok()
@@ -581,6 +584,28 @@ fn epoch(since: Duration) -> Option<SystemTime> {
 }
 
 #[cfg(test)]
+impl Session {
+    /// A session at a terminal's prompt, for tests.
+    pub fn sample(status: Status) -> Self {
+        Session {
+            id: String::new(),
+            name: String::new(),
+            cwd: String::new(),
+            status,
+            entrypoint: "cli".into(),
+            kind: "interactive".into(),
+            version: String::new(),
+            transcript: None,
+            since: UNIX_EPOCH,
+            ctx: None,
+            verb: None,
+            state: None,
+            call: None,
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -645,20 +670,11 @@ mod tests {
     #[test]
     fn a_terminal_session_takes_typing_when_idle_and_messages_outside_a_dialog() {
         let session = |entrypoint: &str, kind: &str, status: Status| Session {
-            id: String::new(),
-            name: String::new(),
-            cwd: String::new(),
-            status,
             entrypoint: entrypoint.into(),
             kind: kind.into(),
-            version: String::new(),
-            transcript: None,
-            since: SystemTime::UNIX_EPOCH,
-            ctx: None,
-            verb: None,
-            state: None,
+            ..Session::sample(status)
         };
-        let at_prompt = |status: Status| session("cli", "interactive", status);
+        let at_prompt = Session::sample;
         let compacting = || Status::Compacting(Compaction::Manual);
         assert_eq!(at_prompt(Status::Idle).takes_typing(), Ok(()));
         assert_eq!(session("cli", "", Status::Idle).takes_typing(), Ok(()));

@@ -24,8 +24,8 @@ mod transcript;
 mod tree;
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -108,7 +108,7 @@ impl eframe::App for App {
         self.config.b_auto_fit = self.view.b_auto_fit;
         self.config.b_transcripts_right = self.view.b_transcripts_right;
         self.config.b_auto_compact = self.view.compact.load(std::sync::atomic::Ordering::Relaxed);
-        self.config.b_animations = self.view.animations.load(std::sync::atomic::Ordering::Relaxed);
+        self.config.animations = *self.view.animations.lock().unwrap_or_else(|e| e.into_inner());
         let snap = self.shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
         // the first snapshot tells which of the saved transcripts still run: the others are dropped
         if let Some(s) = snap.as_deref()
@@ -257,7 +257,7 @@ fn main() -> eframe::Result {
                 egui::GlyphRasterizer::new("cagentmon::copy_icon", copy).with_priority(egui::FontPriority::Highest),
             );
             let compact = Arc::new(AtomicBool::new(config.b_auto_compact));
-            let animations = Arc::new(AtomicBool::new(config.b_animations));
+            let animations = Arc::new(Mutex::new(config.animations));
             let (shared, sampler) = sample::spawn(cc.egui_ctx.clone(), compact.clone(), animations.clone());
             // opens on the first trees at full size; Fit shows them all
             let scene = egui::Rect::from_min_size(egui::pos2(-10.0, -10.0), egui::vec2(1150.0, 820.0));

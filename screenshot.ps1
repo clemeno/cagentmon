@@ -11,8 +11,8 @@ param(
     [ValidateSet('bottom', 'right')][string]$Layout = 'bottom',
     # a running session's or subagent's .jsonl: without one, no transcripts panel shows
     [string]$Follow,
-    # the illustrations of the spinner verbs, not the verbs
-    [switch]$Animations,
+    # the illustrations the sessions show: none, their spinner verb's or their activity's
+    [ValidateSet('off', 'verb', 'activity')][string]$Animations = 'off',
     # seconds before the capture: the first snapshot comes after about 2, a reopened transcript after it
     [int]$Wait = 6
 )
@@ -27,7 +27,7 @@ $dir = "$PSScriptRoot\target\screenshot"
 New-Item -ItemType Directory -Force $dir | Out-Null
 # a copy, so its cagentmon.json is not that of target\debug\cagentmon.exe
 Copy-Item "$PSScriptRoot\target\debug\cagentmon.exe" $dir -Force
-$config = @{ width = $Width; height = $Height; x = 100; y = 100; transcripts_layout = $Layout; follow = @(); animations = [bool]$Animations }
+$config = @{ width = $Width; height = $Height; x = 100; y = 100; transcripts_layout = $Layout; follow = @(); animations = $Animations }
 if ($Follow) { $config.follow = @(@{ title = (Split-Path -LeafBase $Follow); path = (Resolve-Path $Follow).Path }) }
 $config | ConvertTo-Json -Depth 3 | Set-Content "$dir\cagentmon.json" -Encoding utf8NoBOM
 

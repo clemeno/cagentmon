@@ -2,8 +2,8 @@
 //! subagent, laid out left to right from each Claude session; and its legend.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 use std::path::Path;
@@ -14,20 +14,21 @@ use eframe::egui::{
     Stroke, StrokeKind, Ui, emath::TSTransform, epaint::TextShape, pos2, vec2,
 };
 
+use crate::art::{self, Animations, Illustration};
 use crate::claude::{Compaction, Context, INTERRUPTED_KEEP, Status};
 use crate::colors::{self, ALERT, BUSY, COMPACTING, COMPACTING_AUTO, IDLE};
 use crate::sample::Snapshot;
 use crate::transcript::Watch;
 use crate::tree::{self, Item, Node, Stats};
-use crate::{act, age, art, at, since, size, started, terminal};
+use crate::{act, age, at, since, size, started, terminal};
 
 const NODE: egui::Vec2 = vec2(300.0, 74.0);
 /// The box's corner radius and border width.
 const RADIUS: f32 = 6.0;
 const BORDER: f32 = 1.5;
-/// The height of a line of text, a session's spinner verb without its illustration included.
+/// The height of a line of text, a session's spinner verb without an illustration included.
 const LINE: f32 = 16.0;
-/// The side of a session's spinner verb illustration, between its text and the CPU bar, as wide as that
+/// The side of a session's illustration, between its text and the CPU bar, as wide as that
 /// bar: clear of the border.
 const ART: f32 = NODE.x - 2.0 * RADIUS;
 /// The side of the badge over its top right corner, saying what Claude is at ("still thinking").
@@ -122,9 +123,9 @@ pub struct View {
     /// Pack the layout tight at each refresh: read by the sampling thread, so
     /// compaction comes before the auto-fit check of the same refresh.
     pub compact: Arc<AtomicBool>,
-    /// Show the animated illustration of a spinner's verb, not the verb: read by the
-    /// sampling thread, as the layout makes room for it.
-    pub animations: Arc<AtomicBool>,
+    /// The animated illustrations the sessions show: read by the sampling thread,
+    /// as the layout makes room for them.
+    pub animations: Arc<Mutex<Animations>>,
     /// The box whose right-click menu is open.
     pub menu: Option<Menu>,
     /// The transcripts followed in their panel.
@@ -209,7 +210,7 @@ pub fn bounds(nodes: &[Node]) -> Rect {
 /// Where the box of node `n` sits, taller with an illustration or a verb.
 fn place(n: &Node) -> Rect {
     let more = match n {
-        n if n.b_art => ART,
+        n if n.art.is_some() => ART,
         n if n.b_verb => LINE,
         _ => 0.0,
     };
@@ -259,11 +260,21 @@ pub fn show(ui: &mut Ui, arc: Option<&Arc<Snapshot>>, prev: Option<&Snapshot>, t
         if ui.toggle_value(&mut b_compact, "Auto-compact").on_hover_text(compact_hint).changed() {
             view.compact.store(b_compact, Ordering::Relaxed);
         }
-        let mut b_animations = view.animations.load(Ordering::Relaxed);
-        let animations_hint = "From the next refresh, show the animated illustration of a busy session's spinner verb";
-        if ui.toggle_value(&mut b_animations, "Animations").on_hover_text(animations_hint).changed() {
-            view.animations.store(b_animations, Ordering::Relaxed);
-        }
+        ui.label("Animations");
+        let mut animations = view.animations.lock().unwrap_or_else(|e| e.into_inner());
+        egui::ComboBox::from_id_salt("animations")
+            .selected_text(animations.name())
+            .show_ui(ui, |ui| {
+                for a in Animations::ALL {
+                    ui.selectable_value(&mut *animations, a, a.name());
+                }
+            })
+            .response
+            .on_hover_text(
+                "From the next refresh, what each session's box shows: the illustration of its spinner's verb while \
+                 busy, or that of its activity, the tool it uses, a result, a wait on you or idle",
+            );
+        drop(animations);
         ui.label("Transcripts");
         egui::ComboBox::from_id_salt("transcripts_layout")
             .selected_text(if view.b_transcripts_right { "Right" } else { "Bottom" })
@@ -666,7 +677,7 @@ fn target(s: &Snapshot, i: usize, b_alive: bool) -> Target<'_> {
 /// Whether every box of `a` sits where it does in `b`, and no box came or went.
 pub fn same_layout(a: &Snapshot, b: &Snapshot) -> bool {
     fn shape(n: &Node) -> (&str, f32, usize, bool, bool) {
-        (&n.key, n.row, n.depth, n.b_art, n.b_verb)
+        (&n.key, n.row, n.depth, n.art.is_some(), n.b_verb)
     }
     a.nodes.iter().map(shape).eq(b.nodes.iter().map(shape))
 }
@@ -690,9 +701,8 @@ struct Card<'a> {
     /// CPU of the bar along the bottom, in percent of the machine.
     cpu: f32,
     ctx: Option<&'a Context>,
-    /// What its illustration is named after, when it shows.
-    verb: Option<&'a str>,
-    /// What Claude is at beside the verb, a badge over its illustration.
+    art: Option<Illustration>,
+    /// What its spinner says Claude is at beside the verb, a badge over its illustration.
     state: Option<&'static str>,
 }
 
@@ -707,7 +717,7 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
         // its last figures, no longer true
         card.line3 = String::new();
         card.cpu = 0.0;
-        card.verb = None;
+        card.art = None;
         card.line5 = String::new();
         card.hover = format!("Ended.\n{}", card.hover);
     }
@@ -725,7 +735,7 @@ fn node(ui: &mut Ui, s: &Snapshot, i: usize, rect: Rect, alpha: f32, b_ended: bo
 
     let at = |row: f32| rect.min + vec2(8.0, 5.0 + row * LINE);
     let zoom = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
-    if let Some(scene) = card.verb.and_then(art::illustration) {
+    if let Some(scene) = card.art {
         // down to the CPU bar, whose place it leaves free
         let square = Rect::from_min_size(rect.min + vec2(RADIUS, NODE.y - BORDER - 5.0), egui::Vec2::splat(ART));
         // drawn at its size on screen, in quarter steps as `sharp_text`
@@ -863,7 +873,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
                 hover: format!("{}\n{}\n{state}", a.kind, a.description),
                 cpu: 0.0,
                 ctx: a.ctx.as_ref(),
-                verb: None,
+                art: None,
                 state: None,
             };
         }
@@ -905,8 +915,9 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             ),
             cpu: t.cpu,
             ctx: ss.ctx.as_ref(),
-            verb: ss.art().filter(|_| n.b_art),
-            state: ss.state,
+            art: n.art,
+            // an activity says it itself, where the badge would hide it
+            state: ss.state.filter(|_| n.art.is_none_or(|(stem, _)| !stem.starts_with("activity-"))),
         },
         None => Card {
             border: if p.name.to_ascii_lowercase().starts_with("vmmem") {
@@ -925,7 +936,7 @@ fn card<'a>(ui: &Ui, s: &'a Snapshot, i: usize) -> Card<'a> {
             hover: format!("{cmd}\n{own}"),
             cpu: if n.children.is_empty() { p.stats.cpu } else { t.cpu },
             ctx: None,
-            verb: None,
+            art: None,
             state: None,
         },
     }
@@ -971,7 +982,7 @@ mod tests {
                 children: vec![],
                 total: Stats::default(),
                 row,
-                b_art: false,
+                art: None,
                 b_verb: false,
             })
             .collect()

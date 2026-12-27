@@ -92,6 +92,19 @@ pub struct Tail {
     pub turn: Option<(String, u64)>,
     /// When its last line of the conversation was written, if no turn runs after it.
     pub turn_over_at: Option<SystemTime>,
+    /// Its `last_call`; none for a subagent's.
+    pub call: Option<Call>,
+}
+
+/// A tool call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Call {
+    /// The tool's name: "Bash", "mcp__server__tool".
+    pub tool: String,
+    /// When it was made.
+    pub at: SystemTime,
+    /// When the last result of its message came, once it has its own.
+    pub done_at: Option<SystemTime>,
 }
 
 /// Reads the end of a transcript, from its last line up to its last assistant
@@ -111,7 +124,54 @@ pub fn tail(end: &str, b_main_chain: bool) -> Tail {
             break;
         }
     }
-    Tail { turn, turn_over_at: over.flatten() }
+    let call = if b_main_chain { last_call(end) } else { None };
+    Tail { turn, turn_over_at: over.flatten(), call }
+}
+
+/// The call that says what a session is at: of the last message that made any,
+/// the last one still without a result, or else the last one; none since a prompt.
+fn last_call(end: &str) -> Option<Call> {
+    let mut answered: Vec<String> = Vec::new();
+    let mut done_at = None;
+    // the last call answered, and its message's id
+    let mut last: Option<(Value, Call)> = None;
+    for line in end.lines().rev() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        let Some(at) = v["timestamp"].as_str().and_then(parse_utc) else { continue };
+        if v["isSidechain"] == Value::Bool(true) {
+            continue;
+        }
+        let blocks = v["message"]["content"].as_array().into_iter().flatten();
+        match v["type"].as_str() {
+            Some("user") => {
+                // a call before a prompt is over, even left without a result by a session that was killed
+                if entries(&v).iter().any(|e| matches!(e, Entry::User { .. })) {
+                    break;
+                }
+                let before = answered.len();
+                answered.extend(blocks.filter_map(|b| b["tool_use_id"].as_str()).map(String::from));
+                if answered.len() > before {
+                    done_at = done_at.or(Some(at));
+                }
+            }
+            // one line per block, all with their message's id
+            Some("assistant") => {
+                let id = &v["message"]["id"];
+                if last.as_ref().is_some_and(|(of, _)| of != id) {
+                    break;
+                }
+                for b in blocks.filter(|b| b["type"] == "tool_use").rev() {
+                    let tool = b["name"].as_str().unwrap_or_default().to_string();
+                    if !answered.iter().any(|a| b["id"] == a.as_str()) {
+                        return Some(Call { tool, at, done_at: None });
+                    }
+                    last.get_or_insert_with(|| (id.clone(), Call { tool, at, done_at }));
+                }
+            }
+            _ => {}
+        }
+    }
+    last.map(|(_, call)| call)
 }
 
 /// Whether a transcript line is Claude Code's mark of a turn cut short.
@@ -624,6 +684,41 @@ mod tests {
         }
         // a closing line without a time cannot be placed before the busy status
         assert_eq!(over(&format!("{closed}\n{}", r#"{"type":"system","subtype":"turn_duration"}"#)), None);
+    }
+
+    #[test]
+    fn the_last_call_is_the_one_still_running_or_the_last_one_done() {
+        let at = |sec: u64| UNIX_EPOCH + Duration::from_secs(1_796_199_240 + sec);
+        let line = |sec: u64, kind: &str, rest: &str| line_at(&format!("2026-12-02T08:14:{sec:02}.000Z"), kind, rest);
+        let call = |sec, message: &str, id: &str, tool: &str| {
+            let block = format!(r#"{{"type":"tool_use","id":"{id}","name":"{tool}","input":{{}}}}"#);
+            line(sec, "assistant", &format!(r#""message":{{"id":"{message}","content":[{block}]}}"#))
+        };
+        let result = |sec, id: &str| {
+            let block = format!(r#"{{"type":"tool_result","tool_use_id":"{id}","content":"ok"}}"#);
+            line(sec, "user", &format!(r#""message":{{"content":[{block}]}}"#))
+        };
+        let last = |lines: &[String]| tail(&lines.join("\n"), true).call;
+        let is =
+            |tool: &str, made, done: Option<u64>| Some(Call { tool: tool.into(), at: at(made), done_at: done.map(at) });
+        // two calls of one message, the second one done first
+        let mut lines = vec![call(1, "m1", "a", "Bash"), call(2, "m1", "b", "Read")];
+        assert_eq!(last(&lines), is("Read", 2, None));
+        lines.push(result(3, "b"));
+        assert_eq!(last(&lines), is("Bash", 1, None));
+        lines.push(result(9, "a"));
+        assert_eq!(last(&lines), is("Read", 2, Some(9)));
+        // words after them, the lines around the conversation and a subagent's change nothing
+        lines.push(line(10, "assistant", r#""message":{"id":"m2","content":[{"type":"text","text":"Done."}]}"#));
+        lines.push(r#"{"type":"mode"}"#.into());
+        lines.push(call(11, "s1", "s", "Grep").replacen('{', r#"{"isSidechain":true,"#, 1));
+        assert_eq!(last(&lines), is("Read", 2, Some(9)));
+        // the next message's call, never answered, is over at the next prompt
+        lines.push(call(12, "m3", "c", "Edit"));
+        assert_eq!(last(&lines), is("Edit", 12, None));
+        assert_eq!(tail(&lines.join("\n"), false).call, None, "a subagent's own transcript");
+        lines.push(line(20, "user", r#""message":{"content":"go on"}"#));
+        assert_eq!(last(&lines), None);
     }
 
     #[test]

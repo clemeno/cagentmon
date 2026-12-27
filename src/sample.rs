@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 use sysinfo::{DiskKind, Disks, Gpus, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
+use crate::art::Animations;
 use crate::claude::{Agent, Claude, Quota, Session};
 use crate::tree::{Node, Proc, Stats, Trees};
 
@@ -77,20 +78,20 @@ struct Sampler {
     trees: Trees,
     /// The graph's Auto-compact toggle.
     compact: Arc<AtomicBool>,
-    /// The graph's Animations toggle.
-    animations: Arc<AtomicBool>,
+    /// The graph's Animations list.
+    animations: Arc<Mutex<Animations>>,
     history: VecDeque<Point>,
     last: Instant,
 }
 
 /// Starts the sampling thread; each new snapshot lands in the returned slot
 /// and repaints `ctx`. While `compact` is set, each sample packs the graph's
-/// layout tight; while `animations` is, busy sessions get their illustration.
+/// layout tight; sessions get the illustrations `animations` says.
 /// The thread only ends by a panic, which main's hook logs.
 pub fn spawn(
     ctx: eframe::egui::Context,
     compact: Arc<AtomicBool>,
-    animations: Arc<AtomicBool>,
+    animations: Arc<Mutex<Animations>>,
 ) -> (Shared, JoinHandle<()>) {
     let shared: Shared = Arc::default();
     let slot = shared.clone();
@@ -111,7 +112,7 @@ pub fn spawn(
 }
 
 impl Sampler {
-    fn new(compact: Arc<AtomicBool>, animations: Arc<AtomicBool>) -> Result<Self, sysinfo::Error> {
+    fn new(compact: Arc<AtomicBool>, animations: Arc<Mutex<Animations>>) -> Result<Self, sysinfo::Error> {
         Ok(Sampler {
             sys: System::new()?,
             disks: Disks::new_with_refreshed_list()?,
@@ -173,8 +174,9 @@ impl Sampler {
             |pid, start: Option<u64>| claudes.get(&pid).is_some_and(|&s| start.is_none_or(|t| t.abs_diff(s) <= 1));
         let sessions = self.claude.sessions(is_live, crate::terminal::screen);
         let agents = self.claude.agents(&sessions);
-        let (b_animations, b_compact) = (self.animations.load(Ordering::Relaxed), self.compact.load(Ordering::Relaxed));
-        let nodes = self.trees.build(&procs, &sessions, &agents, at, b_animations, b_compact);
+        let animations = *self.animations.lock().unwrap_or_else(|e| e.into_inner());
+        let b_compact = self.compact.load(Ordering::Relaxed);
+        let nodes = self.trees.build(&procs, &sessions, &agents, at, animations, b_compact);
 
         let mem = memory();
         self.disks.refresh(true);

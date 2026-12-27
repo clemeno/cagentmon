@@ -6,7 +6,7 @@ use std::ops::AddAssign;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use crate::art;
+use crate::art::{self, Animations, Illustration};
 use crate::claude::{Agent, Session};
 
 /// How long a subtree keeps rows it no longer needs: boxes that come and go
@@ -82,8 +82,8 @@ pub struct Node {
     pub total: Stats,
     /// Its row in the graph.
     pub row: f32,
-    /// A session whose spinner verb has an illustration, shown under its text.
-    pub b_art: bool,
+    /// A session's illustration, shown under its text.
+    pub art: Option<Illustration>,
     /// A session whose spinner verb shows as one more line of text instead.
     pub b_verb: bool,
 }
@@ -106,15 +106,15 @@ impl Trees {
     /// The agent trees at `now`, depth-first, each node placed: every process
     /// of `ROOTS` with no such ancestor, then all its descendants, then the
     /// subagents of each session in it (`sessions` is by PID).
-    /// `b_animations`: a busy session shows its illustration, when its verb
-    /// has one. `b_compact`: every subtree packed tight.
+    /// `animations`: the illustrations the sessions show, those that have one.
+    /// `b_compact`: every subtree packed tight.
     pub fn build(
         &mut self,
         procs: &[Proc],
         sessions: &HashMap<u32, Session>,
         agents: &[Agent],
         now: Instant,
-        b_animations: bool,
+        animations: Animations,
         b_compact: bool,
     ) -> Vec<Node> {
         let mut nodes = forest(procs);
@@ -123,8 +123,8 @@ impl Trees {
             let Item::Proc(p) = nodes[i].item else { continue };
             let pid = procs[p].pid;
             let Some(s) = sessions.get(&pid) else { continue };
-            nodes[i].b_art = b_animations && s.art().and_then(art::illustration).is_some();
-            nodes[i].b_verb = !nodes[i].b_art && s.verb.is_some();
+            nodes[i].art = art::of(s, animations);
+            nodes[i].b_verb = nodes[i].art.is_none() && s.verb.is_some();
             let depth = nodes[i].depth + 1;
             for (a, agent) in agents.iter().enumerate().filter(|(_, a)| a.session == pid) {
                 attach(&mut nodes, Some(i), depth, Item::Agent(a), agent.id.clone(), Stats::default());
@@ -165,7 +165,7 @@ impl Trees {
         for (i, n) in nodes.iter().enumerate().rev() {
             let kids = n.children.iter().map(|&k| height[k]).sum::<u32>();
             let own = match n {
-                n if n.b_art => ART_ROWS,
+                n if n.art.is_some() => ART_ROWS,
                 // a root's verb line fits in the blank row under its tree
                 n if n.b_verb && n.parent.is_some() => 2,
                 _ => 1,
@@ -265,17 +265,7 @@ fn push(
 /// Appends a node under `parent`, with its `own` stats, and returns its index.
 fn attach(nodes: &mut Vec<Node>, parent: Option<usize>, depth: usize, item: Item, key: String, own: Stats) -> usize {
     let me = nodes.len();
-    nodes.push(Node {
-        item,
-        key,
-        parent,
-        depth,
-        children: Vec::new(),
-        total: own,
-        row: 0.0,
-        b_art: false,
-        b_verb: false,
-    });
+    nodes.push(Node { item, key, parent, depth, children: Vec::new(), total: own, row: 0.0, art: None, b_verb: false });
     if let Some(p) = parent {
         nodes[p].children.push(me);
     }
@@ -315,20 +305,7 @@ mod tests {
 
     /// The session files of `pids`, each busy with the spinner's `verb`.
     fn busy(pids: &[u32], verb: &str) -> HashMap<u32, Session> {
-        let session = || Session {
-            id: String::new(),
-            name: String::new(),
-            cwd: String::new(),
-            status: Status::Busy,
-            entrypoint: "cli".into(),
-            kind: String::new(),
-            version: String::new(),
-            transcript: None,
-            since: SystemTime::UNIX_EPOCH,
-            ctx: None,
-            verb: Some(verb.into()),
-            state: None,
-        };
+        let session = || Session { verb: Some(verb.into()), ..Session::sample(Status::Busy) };
         pids.iter().map(|&pid| (pid, session())).collect()
     }
 
@@ -348,7 +325,7 @@ mod tests {
 
     /// The trees of `procs` alone, sampled once.
     fn once(procs: &[Proc]) -> Vec<Node> {
-        Trees::default().build(procs, &HashMap::new(), &[], Instant::now(), false, false)
+        Trees::default().build(procs, &HashMap::new(), &[], Instant::now(), Animations::Off, false)
     }
 
     #[test]
@@ -378,7 +355,7 @@ mod tests {
         let procs = [p(10, 1, 100, "claude.exe"), p(20, 10, 101, "a"), p(30, 10, 103, "claude.exe")];
         let agents = [agent(30, "agent-n", 104), agent(10, "agent-a", 102), agent(99, "agent-gone", 1)];
         let sessions = busy(&[10, 30], "Baking");
-        let nodes = Trees::default().build(&procs, &sessions, &agents, Instant::now(), false, false);
+        let nodes = Trees::default().build(&procs, &sessions, &agents, Instant::now(), Animations::Off, false);
         let kids = |i: usize| nodes[i].children.iter().map(|&k| nodes[k].key.as_str()).collect::<Vec<_>>();
         assert_eq!(kids(0), ["20@101", "agent-a", "30@103"]);
         assert_eq!(kids(2), ["agent-n"]);
@@ -395,7 +372,7 @@ mod tests {
         let procs = [p(10, 1, 100, "claude.exe"), p(20, 10, 101, "a"), p(30, 20, 102, "b")];
         let agents = [agent(10, "agent-a", 102)];
         let sessions = busy(&[10], "Baking");
-        let nodes = Trees::default().build(&procs, &sessions, &agents, Instant::now(), false, false);
+        let nodes = Trees::default().build(&procs, &sessions, &agents, Instant::now(), Animations::Off, false);
         assert_eq!((nodes[0].total.procs, nodes[0].total.private), (3, 30));
         assert_eq!((nodes[1].total.procs, nodes[3].total), (2, Stats::default()));
     }
@@ -411,7 +388,7 @@ mod tests {
             .iter()
             .map(|&(pid, parent, start)| p(pid, parent, start, if parent == 1 { "claude.exe" } else { "x" }))
             .collect();
-        rows(&trees.build(&procs, &HashMap::new(), &[], t0 + Duration::from_secs(secs), false, b_compact))
+        rows(&trees.build(&procs, &HashMap::new(), &[], t0 + Duration::from_secs(secs), Animations::Off, b_compact))
     }
 
     fn rows(nodes: &[Node]) -> Vec<f32> {
@@ -479,16 +456,16 @@ mod tests {
             let mut procs = vec![p(10, 1, 100, "claude.exe"), p(90, 1, 200, "claude.exe")];
             procs.extend((0..n).map(|i| p(20 + i, 10, 101, "x")));
             // the next tree's row
-            let next = |verb: &str, b_animations: bool, b_compact: bool| {
+            let next = |verb: &str, animations: Animations, b_compact: bool| {
                 let sessions = busy(&[10], verb);
-                let nodes = Trees::default().build(&procs, &sessions, &[], Instant::now(), b_animations, b_compact);
-                assert_eq!(nodes[0].b_art, b_animations && verb == "Baking");
+                let nodes = Trees::default().build(&procs, &sessions, &[], Instant::now(), animations, b_compact);
+                assert_eq!(nodes[0].art.is_some(), animations == Animations::Verb && verb == "Baking");
                 nodes.last().unwrap().row
             };
             // a verb without its illustration takes no more room at a tree's root
-            assert_eq!(next("Baking", false, true), n.max(1) as f32 + 1.0);
-            assert_eq!(next("Running 2 tests", true, true), n.max(1) as f32 + 1.0);
-            (next("Baking", true, false), next("Baking", true, true))
+            assert_eq!(next("Baking", Animations::Off, true), n.max(1) as f32 + 1.0);
+            assert_eq!(next("Running 2 tests", Animations::Verb, true), n.max(1) as f32 + 1.0);
+            (next("Baking", Animations::Verb, false), next("Baking", Animations::Verb, true))
         };
         // one blank row after: spare rows only past the illustration's own
         assert_eq!(kids(0), (6.0, 6.0));
@@ -506,7 +483,7 @@ mod tests {
             p(40, 1, 200, "claude.exe"),
         ];
         let layout = |pids: &[u32]| {
-            rows(&Trees::default().build(&procs, &busy(pids, "Baking"), &[], Instant::now(), false, true))
+            rows(&Trees::default().build(&procs, &busy(pids, "Baking"), &[], Instant::now(), Animations::Off, true))
         };
         assert_eq!(layout(&[10]), [0.0, 0.0, 1.0, 3.0]);
         assert_eq!(layout(&[10, 20]), [0.0, 0.0, 2.0, 4.0]);

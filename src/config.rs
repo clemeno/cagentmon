@@ -6,6 +6,8 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
+use crate::art::Animations;
+
 /// How long, in seconds, a change holds before it is written: a window being
 /// resized changes at each frame.
 pub const SAVE_AFTER: f64 = 1.0;
@@ -39,7 +41,7 @@ pub struct Config {
     pub follow: Vec<(String, PathBuf)>,
     pub b_auto_fit: bool,
     pub b_auto_compact: bool,
-    pub b_animations: bool,
+    pub animations: Animations,
 }
 
 impl Default for Config {
@@ -53,7 +55,7 @@ impl Default for Config {
             follow: Vec::new(),
             b_auto_fit: false,
             b_auto_compact: false,
-            b_animations: false,
+            animations: Animations::Off,
         }
     }
 }
@@ -90,7 +92,14 @@ fn parse(v: &Value) -> Config {
         follow: v["follow"].as_array().map(|a| a.iter().filter_map(watch).collect()).unwrap_or_default(),
         b_auto_fit: v["auto_fit"].as_bool().unwrap_or(d.b_auto_fit),
         b_auto_compact: v["auto_compact"].as_bool().unwrap_or(d.b_auto_compact),
-        b_animations: v["animations"].as_bool().unwrap_or(d.b_animations),
+        animations: match &v["animations"] {
+            // as written before Activity came
+            Value::Bool(true) => Animations::Verb,
+            name => {
+                let is = |a: &Animations| name.as_str().is_some_and(|s| s.eq_ignore_ascii_case(a.name()));
+                Animations::ALL.into_iter().find(is).unwrap_or(d.animations)
+            }
+        },
     }
 }
 
@@ -106,7 +115,7 @@ fn text(c: &Config) -> String {
         "follow": follow,
         "auto_fit": c.b_auto_fit,
         "auto_compact": c.b_auto_compact,
-        "animations": c.b_animations,
+        "animations": c.animations.name().to_lowercase(),
     });
     if let Some([x, y]) = c.pos {
         v["x"] = x.into();
@@ -131,7 +140,7 @@ mod tests {
             follow: vec![("cagentmon".into(), PathBuf::from(r"C:\Users\x\.claude\projects\p\1.jsonl"))],
             b_auto_fit: true,
             b_auto_compact: true,
-            b_animations: true,
+            animations: Animations::Activity,
         };
         assert_eq!(parse(&serde_json::from_str(&text(&c)).unwrap()), c);
         let bad = json!({
@@ -148,5 +157,9 @@ mod tests {
         let kept = vec![("kept".into(), PathBuf::from("a.jsonl"))];
         assert_eq!(parse(&bad), Config { follow: kept, b_auto_fit: true, ..Config::default() });
         assert_eq!(parse(&Value::Null), Config::default());
+        let animations = |v: Value| parse(&json!({ "animations": v })).animations;
+        assert_eq!(animations(true.into()), Animations::Verb, "a file from before Activity");
+        assert_eq!(animations(false.into()), Animations::Off);
+        assert_eq!(animations("new".into()), Animations::Off);
     }
 }

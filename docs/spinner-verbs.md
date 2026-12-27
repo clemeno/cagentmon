@@ -46,6 +46,13 @@ While a verb shows, the end of the spinner's parentheses can say what Claude is 
 The first five follow one another in one stretch of thinking, at about 0, 10, 20, 30 and 45 seconds, then "thought for
 46s": all six were seen on a 2.1.355 spinner. The last three are only known from the binary's string table.
 
+Not on the spinner at all, but illustrated with it: what a session is at by its status and its transcript, shown in place
+of the verb by the graph's **Animations: Activity**.
+
+- **Activity**: reading, searching, editing, running, browsing, delegating, using, receiving, asking, idle
+
+"Using" is any tool without a scene of its own, "receiving" a tool's result, "asking" a wait on the user.
+
 ## How it was found
 
 Since 2.1.113 Claude Code ships as a Bun-compiled `claude.exe` without its

@@ -59,14 +59,16 @@ warns about it.
 
 It refreshes every 2 seconds, with user rights. It reads only local files: no
 credentials, no network. It costs about 0.5% of the machine's CPU (3% of one
-core) and 100 MB of private memory.
+core) and 100 MB of private memory. Each illustration
+moving on screen keeps its frames, up to 100 MB of them: two sessions with
+**Animations** on **Activity** brought it to 210 MB, with little more CPU.
 
 Beside its exe, `cagentmon.json` keeps the window's width and height (in
 points at 100% zoom) and its place on the desktop (in pixels), neither
 while it is minimized or maximized; the followed transcripts panel's layout,
 its height at the bottom and its width at the right (also at 100% zoom); the
-followed transcripts; and whether **Auto-fit**, **Auto-compact** and
-**Animations** are on.
+followed transcripts; whether **Auto-fit** and **Auto-compact** are on; and
+the **Animations** picked.
 cagentmon reads it at start, and writes it a second after one of them
 changes and when it closes, so a copied folder takes them along. At start,
 the window opens where Windows puts it for a moment, then moves to its
@@ -74,8 +76,8 @@ place, unless the monitor it was on is gone; the transcripts whose session
 or subagent still runs reopen, and the others leave the file. A field it
 lacks or cannot read takes its default: a 1500 × 900 window where Windows
 puts it, a transcripts panel at the bottom, 320 points high (480 wide at the
-right), no transcript followed, every toggle off. When the folder is
-read-only, the reason the file was not written goes to
+right), no transcript followed, every toggle and the animations off. When the
+folder is read-only, the reason the file was not written goes to
 `%TEMP%\cagentmon.log`.
 
 ## The graph
@@ -137,7 +139,7 @@ A busy session's box shows what its spinner says as one more line of text:
 its verb, then what Claude is at, "Caramelizing… still thinking"; or a todo in
 progress, or a status such as "Waiting for API response".
 
-With **Animations** on, the animated illustration of the verb takes that
+With **Animations** on **Verb**, the animated illustration of the verb takes that
 line's place, across the box's width inside the border; "Waiting for API
 response", "Compacting conversation" and `/compact` have theirs too. A badge
 over its top right corner says what Claude is at: thinking, still
@@ -145,6 +147,29 @@ thinking, thinking more, thinking some more, deep in thought, thought for,
 picking the thought back up, running tool for, ran tool for. It takes 5 rows
 then, which its children share, and one row again once no spinner shows. What
 has no illustration, as a todo or a verb of a newer Claude Code, stays text.
+
+With **Animations** on **Activity**, every session's box shows what it is at,
+from its status and the end of its transcript, so in VS Code too:
+
+| Scene | When |
+|---|---|
+| reading | `Read` |
+| searching | `Grep`, `Glob`, `ToolSearch`, `LSP` |
+| editing | `Edit`, `Write`, `NotebookEdit` |
+| running | `Bash`, `PowerShell` |
+| browsing | `WebFetch`, `WebSearch` |
+| delegating | `Agent` |
+| using | any other tool: an MCP server's, a skill, a to-do list |
+| receiving | a tool's result came |
+| asking | it waits on you: a permission, a question |
+| idle | no turn runs |
+
+A tool shows until its result comes, and for 3 seconds at least, as most reads
+end between two refreshes; the result then shows until 6 seconds after it came.
+Of several tools at once, the last one still running shows. In between, while
+only the model works, the box shows the verb's illustration with its badge, or
+that of "Thinking" when there is none; and while compacting, that of the
+compaction.
 
 The line above that, the last one of every other box, is when it started, on
 the PC's clock, then how long ago: `started 2026-12-02 09:14 (12 min)`.
@@ -161,8 +186,8 @@ past 100%),
 refresh, boxes glide to their new place in 0.3 s, new ones fade in, and ended
 ones fade out where they were.
 
-Three toggles beside **Fit**, off at the first start, then as last left (see
-Usage):
+Beside **Fit**, two toggles and a list, off at the first start, then as last
+left (see Usage):
 
 - **Auto-compact** packs the boxes tight at each refresh: no spare rows, no
   space kept for boxes that ended, one blank row between trees. The graph
@@ -170,8 +195,10 @@ Usage):
 - **Auto-fit** fits the whole graph in view after each refresh that makes its
   drawn area larger or smaller, and once when turned on. With both on, a
   refresh is compacted first, then fitted to the compacted area.
-- **Animations** shows the animated illustration of each busy session's
-  spinner verb in place of the verb, from the next refresh.
+- **Animations** picks what each session's box shows from the next refresh:
+  **Verb**, the animated illustration of a busy session's spinner verb in
+  place of the verb; **Activity**, that of what any session is at, idle
+  included; or **Off**, text alone.
 
 **Transcripts**, after them, places the followed transcripts panel:
 **Bottom**, under the graph and Trees, or **Right**, between Trees and the

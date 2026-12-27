@@ -27,6 +27,10 @@ What a session is doing: idle, busy, compacting, waiting on its question, waitin
 dialog, or unknown. One at a time, decided from its file, its transcript and its spinner.
 _Avoid_: state (what the spinner says Claude is at, "still thinking")
 
+**Activity**:
+What a session is at within its status, as its illustration shows it: reading, editing, running a
+command, receiving a result, asking the user, idle. Decided from its status and its last tool call.
+
 **Terminal**:
 The console a session runs in, seen from outside: read for its spinner, typed into for the user.
 A session in VS Code has none.

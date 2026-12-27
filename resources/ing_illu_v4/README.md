@@ -11,6 +11,8 @@ The SVGs are generated: edit the scenes, never the SVGs.
 - `kit.py`: the drawing kit (motion, characters, props, creatures, backgrounds, effects).
 - `scenes_*.py`: one function per verb, by first letter; `scenes_states.py` holds the `state-*.svg`, a badge for each
   thing the spinner says Claude is at ("still thinking"), which the app shows over the corner of any verb's scene.
+- `scenes_activity.py` holds the `activity-*.svg`, what a session is at whatever its verb (reading, running a command,
+  idle…): one operator plays them all.
 - `python -I draw.py [verb…]` redraws all the scenes or those named, checks each file and rebuilds `gallery.html`.
 
 What cagentmon's renderer (`src/art.rs`) needs, checked by `draw.py`:

@@ -6,11 +6,11 @@ folder = pathlib.Path(__file__).parent
 sys.path.insert(0, str(folder))
 sys.dont_write_bytecode = True
 import kit
-import scenes_a_c, scenes_d_h, scenes_i_p, scenes_q_z, scenes_states
+import scenes_a_c, scenes_d_h, scenes_i_p, scenes_q_z, scenes_states, scenes_activity
 
 doc = (folder / '../../docs/spinner-verbs.md').read_text(encoding='utf-8')
-# a state's file starts with `state-`: "thinking" is one, and Thinking a verb
-verbs = [('state-' if l.startswith('- **State**') else '') + v.strip() for l in doc.splitlines() if l.startswith('- **') and '**:' in l for v in l.split('**:', 1)[1].split(',')]
+# a state's file starts with `state-`: "thinking" is one, and Thinking a verb; an activity's with `activity-`
+verbs = [{'State': 'state-', 'Activity': 'activity-'}.get(l[4:].split('**')[0], '') + v.strip() for l in doc.splitlines() if l.startswith('- **') and '**:' in l for v in l.split('**:', 1)[1].split(',')]
 names = [re.sub(r'[^a-z0-9-]+', '', v.lower()) for v in verbs]
 scenes = kit.SCENES
 # what cagentmon's renderer (src/art.rs) cannot play or draw, or draws slowly

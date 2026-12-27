@@ -1,16 +1,22 @@
-//! The illustration of each Claude Code spinner verb, from resources/ing_illu_v4, as
-//! the textures a busy session's box shows: a part wrapped in
+//! The illustration of each Claude Code spinner verb and of each activity of a session,
+//! from resources/ing_illu_v4, as the textures a session's box shows: a part wrapped in
 //! `<g><animateTransform …/>…</g>` moves as that SMIL says, in the one form
 //! its draw.py lets through.
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use eframe::egui::{self, ColorImage, Id, TextureHandle, TextureId, TextureOptions};
 use resvg::{tiny_skia, usvg};
 
-/// Each spinner verb's illustration under its file stem (build.rs).
-static ILLUSTRATIONS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/illustrations.rs"));
+use crate::claude::{Compaction, Session, Status};
+use crate::lines::Call;
+
+/// A file stem and its SVG text.
+pub type Illustration = (&'static str, &'static str);
+
+/// Each illustration under its file stem (build.rs).
+static ILLUSTRATIONS: &[Illustration] = include!(concat!(env!("OUT_DIR"), "/illustrations.rs"));
 /// Frames drawn per second of an animation.
 pub const FPS: f32 = 30.0;
 /// How an animated part starts: its `<g>`, then the animation saying how it moves.
@@ -20,10 +26,78 @@ const KEEP: f64 = 2.0;
 /// The largest side drawn, in pixels.
 // shortcut: stretched past it when zoomed in, raise it if that looks blurry; memory grows with its square
 const MAX_PX: u32 = 450;
+/// How long a tool call shows at least, its result come or not: past the 2 s between two samples, as a
+/// file is read in a few ms.
+const CALL_SHOWN: Duration = Duration::from_secs(3);
+/// How long a result shows after it came, a quick call's own time included.
+const RESULT_SHOWN: Duration = Duration::from_secs(6);
+
+/// Which illustrations the sessions' boxes show.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Animations {
+    Off,
+    /// A busy session's spinner verb.
+    Verb,
+    /// What any session is at: the tool it uses, a result, a wait on the user, idle.
+    Activity,
+}
+
+impl Animations {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Verb, Self::Activity];
+
+    /// Its name in the graph's list and, in lower case, in `cagentmon.json`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Verb => "Verb",
+            Self::Activity => "Activity",
+        }
+    }
+}
+
+/// The illustration of session `s` that `animations` asks for.
+pub fn of(s: &Session, animations: Animations) -> Option<Illustration> {
+    let verb = || s.art().and_then(illustration);
+    match (animations, &s.status) {
+        (Animations::Off, _) => None,
+        (Animations::Verb, _) => verb(),
+        (Animations::Activity, status) => match status {
+            Status::Idle => illustration("activity-idle"),
+            Status::Question | Status::Waiting(_) => illustration("activity-asking"),
+            // by its status: a session in VS Code has no spinner to say it
+            Status::Compacting(Compaction::Manual) => illustration("/compact"),
+            Status::Compacting(Compaction::Auto) => illustration("Compacting conversation"),
+            // between two tools, its verb, or Thinking for a todo or no terminal to read
+            Status::Busy => {
+                let call = s.call.as_ref().and_then(|c| activity(c, SystemTime::now()));
+                call.and_then(illustration).or_else(verb).or_else(|| illustration("Thinking"))
+            }
+            Status::Unknown(_) => None,
+        },
+    }
+}
+
+/// What a busy session is at by its last tool `call`; none once its result has shown.
+fn activity(call: &Call, now: SystemTime) -> Option<&'static str> {
+    let b_within = |t, shown| now.duration_since(t).unwrap_or_default() < shown;
+    if call.done_at.is_some() && !b_within(call.at, CALL_SHOWN) {
+        return call.done_at.filter(|&t| b_within(t, RESULT_SHOWN)).map(|_| "activity-receiving");
+    }
+    Some(match call.tool.as_str() {
+        "Read" => "activity-reading",
+        "Grep" | "Glob" | "ToolSearch" | "LSP" => "activity-searching",
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => "activity-editing",
+        "Bash" | "PowerShell" => "activity-running",
+        "WebFetch" | "WebSearch" => "activity-browsing",
+        // named Task in older versions
+        "Agent" | "Task" => "activity-delegating",
+        _ => "activity-using",
+    })
+}
 
 /// The illustration of a spinner `verb` and its file stem: the verb in lower
 /// case with only its a-z, 0-9 and hyphens (Flambéing, `flambing`).
-pub fn illustration(verb: &str) -> Option<(&'static str, &'static str)> {
+pub fn illustration(verb: &str) -> Option<Illustration> {
     let stem: String =
         verb.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-').collect();
     ILLUSTRATIONS.iter().find(|(s, _)| *s == stem).copied()
@@ -147,8 +221,8 @@ mod tests {
 
     #[test]
     fn a_spinner_verb_finds_its_illustration_by_file_stem() {
-        // the 187 verbs, the 3 statuses and the 9 states of docs/spinner-verbs.md, each checked by resources/ing_illu_v4/draw.py
-        assert_eq!(ILLUSTRATIONS.len(), 199);
+        // the 187 verbs, 3 statuses, 9 states and 10 activities of docs/spinner-verbs.md, each checked by resources/ing_illu_v4/draw.py
+        assert_eq!(ILLUSTRATIONS.len(), 209);
         assert_eq!(illustration("Flambéing").map(|i| i.0), Some("flambing"));
         assert_eq!(illustration("Beboppin'").map(|i| i.0), Some("beboppin"));
         assert_eq!(illustration("Dilly-dallying").map(|i| i.0), Some("dilly-dallying"));
@@ -161,6 +235,53 @@ mod tests {
         }
         // a verb added by the spinnerVerbs setting
         assert_eq!(illustration("Refactoring"), None);
+    }
+
+    #[test]
+    fn an_activity_shows_the_tool_then_its_result_then_the_verb() {
+        let now = SystemTime::now();
+        let ago = |secs| now - Duration::from_secs(secs);
+        let shown = |tool: &str, at, done: Option<u64>| {
+            activity(&Call { tool: tool.into(), at: ago(at), done_at: done.map(ago) }, now)
+        };
+        // a long command, then its result for a while
+        assert_eq!(shown("Bash", 600, None), Some("activity-running"));
+        assert_eq!(shown("Bash", 600, Some(5)), Some("activity-receiving"));
+        assert_eq!(shown("Bash", 600, Some(6)), None);
+        // a quick read still shows before its result
+        assert_eq!(shown("Read", 2, Some(2)), Some("activity-reading"));
+        assert_eq!(shown("Read", 3, Some(3)), Some("activity-receiving"));
+        for tool in ["Read", "Grep", "Edit", "Bash", "WebFetch", "Agent", "mcp__x__y"] {
+            assert!(shown(tool, 0, None).and_then(illustration).is_some(), "{tool}");
+        }
+    }
+
+    #[test]
+    fn a_session_s_illustration_follows_its_status() {
+        let stem = |status: Status, verb: Option<&str>, animations| {
+            let s = Session { verb: verb.map(String::from), ..Session::sample(status) };
+            of(&s, animations).map(|i| i.0)
+        };
+        use Animations::{Activity, Off, Verb};
+        for (status, verb, by_verb, by_activity) in [
+            (Status::Idle, None, None, Some("activity-idle")),
+            (Status::Question, None, None, Some("activity-asking")),
+            (Status::Waiting("permission prompt".into()), None, None, Some("activity-asking")),
+            (Status::Busy, Some("Baking"), Some("baking"), Some("baking")),
+            (Status::Busy, Some("Running 2 tests"), None, Some("thinking")),
+            (Status::Busy, None, None, Some("thinking")),
+            (Status::Compacting(Compaction::Manual), None, None, Some("compact")),
+            (Status::Compacting(Compaction::Auto), None, None, Some("compactingconversation")),
+            (Status::Unknown("new".into()), None, None, None),
+        ] {
+            assert_eq!(stem(status.clone(), verb, Off), None);
+            assert_eq!(stem(status.clone(), verb, Verb), by_verb, "{status:?}");
+            assert_eq!(stem(status.clone(), verb, Activity), by_activity, "{status:?}");
+        }
+        let call = Call { tool: "Read".into(), at: SystemTime::now(), done_at: None };
+        let reading = Session { call: Some(call), verb: Some("Baking".into()), ..Session::sample(Status::Busy) };
+        assert_eq!(of(&reading, Activity).map(|i| i.0), Some("activity-reading"));
+        assert_eq!(of(&reading, Verb).map(|i| i.0), Some("baking"));
     }
 
     #[test]
