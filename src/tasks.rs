@@ -36,6 +36,42 @@ pub struct Task {
     file: Option<PathBuf>,
     /// None until read, and again once it ended, for its last lines.
     pub output: Option<Output>,
+    count: Option<Count>,
+}
+
+/// How a task's steps went: a task made of several parts can count each of them from 1.
+#[derive(Clone, Debug, PartialEq)]
+struct Count {
+    /// The steps done and their total, and when the last one was.
+    steps: (u32, u32),
+    at: SystemTime,
+    /// When this count started, and how many steps were done then.
+    from: (SystemTime, u32),
+}
+
+impl Count {
+    /// `before`, now that the task shows `steps` as of `at`.
+    /// shortcut: a count that ended before cagentmon started is taken for the start of this one; read the whole
+    /// output once if that matters.
+    fn next(before: Option<Count>, steps: (u32, u32), at: SystemTime, started: SystemTime) -> Count {
+        match before {
+            Some(c) if c.steps == steps => c,
+            // docker's parallel stages can go back a little within one count
+            Some(c) if steps.0 < c.steps.0 && (steps.1 != c.steps.1 || steps.0 * 2 < c.steps.0) => {
+                Count { steps, at, from: (at, steps.0) }
+            }
+            before => Count { steps, at, from: before.map_or((started, 0), |c| c.from) },
+        }
+    }
+
+    /// How long the steps left take, if each takes as long as those done did on average; none before the
+    /// first one is done.
+    fn left(&self, now: SystemTime) -> Option<Duration> {
+        let done = self.steps.0.checked_sub(self.from.1).filter(|&n| n > 0)?;
+        let took = self.at.duration_since(self.from.0).ok()?;
+        let rest = took.mul_f64(f64::from(self.steps.1 - self.steps.0) / f64::from(done));
+        Some(rest.saturating_sub(now.duration_since(self.at).unwrap_or_default()))
+    }
 }
 
 /// The end of what a task wrote.
@@ -88,6 +124,9 @@ impl Reader {
                 t.ended = Some((since, End::Stopped));
             } else {
                 t.output = t.file.as_deref().map(output);
+                if let Some(Output { at: Some(at), steps: Some(steps), .. }) = t.output {
+                    t.count = Some(Count::next(t.count.take(), steps, at, t.started));
+                }
             }
         }
         let calls = log.calls.iter().filter(|(_, _, at)| *at >= since).map(|(_, doing, _)| doing.to_string());
@@ -136,7 +175,7 @@ impl Log {
         if let Some((id, file)) = l.started.filter(|(id, _)| !self.tasks.iter().any(|t| &t.id == id)) {
             let call = self.calls.iter().find(|(call, ..)| l.results.contains(call));
             let (title, started) = call.map_or((id.clone(), l.at), |(_, doing, at)| (doing.what.clone(), *at));
-            self.tasks.push(Task { id, title, started, ended: None, file, output: None });
+            self.tasks.push(Task { id, title, started, ended: None, file, output: None, count: None });
         }
         self.calls.retain(|(id, ..)| !l.results.contains(id));
         for (id, end) in l.ended {
@@ -177,14 +216,19 @@ fn steps(text: &str) -> Option<(u32, u32)> {
     })
 }
 
-/// How long the steps left take, if each takes as long as those done did on average; none before
-/// the first one is done.
-fn left(t: &Task, now: SystemTime) -> Option<Duration> {
+/// The steps of a running task, as its bar tells them; none once it went on with something it does not
+/// count: the time of its steps is over, and its last line has none.
+fn bar(t: &Task, now: SystemTime) -> Option<(f32, String)> {
     let o = t.output.as_ref()?;
-    let ((done, total), wrote) = (o.steps?, o.at?);
-    let took = wrote.duration_since(t.started).ok()?;
-    let rest = (done > 0).then(|| took.mul_f64(f64::from(total - done) / f64::from(done)))?;
-    Some(rest.saturating_sub(now.duration_since(wrote).unwrap_or_default()))
+    let (done, total) = o.steps?;
+    let left = t.count.as_ref().and_then(|c| c.left(now));
+    let text = match left {
+        Some(Duration::ZERO) if o.tail.lines().last().and_then(steps).is_none() => return None,
+        Some(Duration::ZERO) => format!("{done} of {total}, later than expected"),
+        Some(d) => format!("{done} of {total}, about {} left", age(d)),
+        None => format!("{done} of {total}"),
+    };
+    Some((done as f32 / total as f32, text))
 }
 
 /// The panel: each session that had a background task, in the graph's order.
@@ -235,13 +279,8 @@ fn running(ui: &mut Ui, t: &Task) {
     let block = ui.scope(|ui| {
         ui.add_space(4.0);
         ui.add(Label::new(RichText::new(&t.title).color(BUSY)).wrap());
-        if let Some((done, total)) = o.steps {
-            let text = match left(t, SystemTime::now()) {
-                Some(Duration::ZERO) => format!("{done} of {total}, later than expected"),
-                Some(d) => format!("{done} of {total}, about {} left", age(d)),
-                None => format!("{done} of {total}"),
-            };
-            ui.add(ProgressBar::new(done as f32 / total as f32).text(text));
+        if let Some((share, text)) = bar(t, SystemTime::now()) {
+            ui.add(ProgressBar::new(share).text(text));
         }
         let wrote = o.at.map_or(String::new(), |at| format!(", last output {} ago", age(since(at))));
         ui.label(format!("for {}{wrote}", age(since(t.started))));
@@ -380,18 +419,48 @@ mod tests {
     fn the_time_left_comes_from_the_steps_done() {
         assert_eq!(steps("12/28/2026 [a/b] [9/8] [0/0]"), None);
         assert_eq!(steps("[1/3] x [log] [2/3"), Some((1, 3)));
-        let task = |steps| Task {
+        let count = |steps| Count::next(None, steps, sec(60), sec(0));
+        assert_eq!(count((2, 8)).left(sec(70)), Some(Duration::from_secs(170)));
+        assert_eq!(count((2, 8)).left(sec(900)), Some(Duration::ZERO));
+        assert_eq!(count((0, 8)).left(sec(70)), None);
+        // the same step written again is no progress, and a parallel one can come late
+        let again = Count::next(Some(count((4, 8))), (4, 8), sec(90), sec(0));
+        assert_eq!(again, count((4, 8)));
+        assert_eq!(Count::next(Some(again), (3, 8), sec(90), sec(0)).from, (sec(0), 0));
+    }
+
+    /// 171 of 172 regions are built, then checked without a count, then others are built.
+    #[test]
+    fn a_count_that_is_over_leaves_the_bar_and_the_next_one_has_its_own_time() {
+        let mut t = Task {
             id: String::new(),
             title: String::new(),
             started: sec(0),
             ended: None,
             file: None,
-            output: Some(Output { tail: String::new(), at: Some(sec(60)), steps }),
+            output: None,
+            count: None,
         };
-        assert_eq!(left(&task(Some((2, 8))), sec(70)), Some(Duration::from_secs(170)));
-        assert_eq!(left(&task(Some((2, 8))), sec(900)), Some(Duration::ZERO));
-        assert_eq!(left(&task(Some((0, 8))), sec(70)), None);
-        assert_eq!(left(&task(None), sec(70)), None);
+        let mut shown = |line: &str, counted: (u32, u32), s: u64| {
+            t.count = Some(Count::next(t.count.take(), counted, sec(s), sec(0)));
+            t.output = Some(Output { tail: line.into(), at: Some(sec(s)), steps: Some(counted) });
+            bar(&t, sec(s + 1)).map(|b| b.1)
+        };
+        assert_eq!(
+            shown("[86/172] region", (86, 172), 860),
+            Some(format!("86 of 172, about {} left", age(Duration::from_secs(859))))
+        );
+        assert_eq!(
+            shown("[171/172] region", (171, 172), 1710),
+            Some(format!("171 of 172, about {} left", age(Duration::from_secs(9))))
+        );
+        assert_eq!(shown("[171/172] region", (171, 172), 1740).unwrap(), "171 of 172, later than expected");
+        assert_eq!(shown("6-6  40 pass", (171, 172), 1755), None);
+        assert_eq!(shown("[1/256] region", (1, 256), 2000).unwrap(), "1 of 256");
+        assert_eq!(
+            shown("[3/256] region", (3, 256), 2020),
+            Some(format!("3 of 256, about {} left", age(Duration::from_secs(2529))))
+        );
     }
 
     #[test]
