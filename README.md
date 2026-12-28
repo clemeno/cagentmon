@@ -657,7 +657,7 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
 | `cagentmon.old.<time>.exe` | an exe that `build-prod.ps1` replaced while it ran; not in git |
 | `install.ps1` | installs cagentmon and its Claude Code integration, safe to rerun (see Install) |
 | `build-debug.ps1`, `build-prod.ps1` | build the debug exe, or build the release exe and deploy it (see Build and test) |
-| `cagentmon.json` | the window's size and place, the transcripts panel's layout and size, the followed transcripts and the toggles, written by the tool (see Usage); not in git |
+| `cagentmon.json` | the window's size and place, the transcripts panel's layout and size, the tasks panel's height, the followed transcripts and the toggles, written by the tool (see Usage); not in git |
 | `src/` | Rust source |
 | `src/dialog/` | the question dialogs that Submit answers knows, one per Claude Code version they were read from (see The graph, A new Claude Code version) |
 | `CHANGELOG.md` | what changed in each release |
