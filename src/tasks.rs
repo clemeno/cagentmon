@@ -217,10 +217,10 @@ fn steps(text: &str) -> Option<(u32, u32)> {
 }
 
 /// The steps of a running task, as its bar tells them; none once it went on with something it does not
-/// count: the time of its steps is over, and its last line has none.
+/// count: they are all done, or their time is over and its last line has none.
 fn bar(t: &Task, now: SystemTime) -> Option<(f32, String)> {
     let o = t.output.as_ref()?;
-    let (done, total) = o.steps?;
+    let (done, total) = o.steps.filter(|(done, total)| done < total)?;
     let left = t.count.as_ref().and_then(|c| c.left(now));
     let text = match left {
         Some(Duration::ZERO) if o.tail.lines().last().and_then(steps).is_none() => return None,
@@ -461,6 +461,10 @@ mod tests {
             shown("[3/256] region", (3, 256), 2020),
             Some(format!("3 of 256, about {} left", age(Duration::from_secs(2529))))
         );
+        // all done, and still running
+        assert_eq!(shown("[256/256] region", (256, 256), 9000), None);
+        assert_eq!(shown("[260/260] region", (260, 260), 9100), None);
+        assert!(shown("[261/270] region", (261, 270), 9130).unwrap().starts_with("261 of 270, about"));
     }
 
     #[test]

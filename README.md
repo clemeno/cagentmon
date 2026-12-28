@@ -245,8 +245,8 @@ follow its transcript instead.
 A task shows a bar with the time left when its output has a `[12/173]`, the way many scripts, ninja
 and docker count their steps: the last one counts. The time left supposes that each step takes as
 long as those done did on average, in this count only: a task can count each of its parts from 1.
-The bar goes away when its time is over and the task writes lines without a count. The count must
-reach the task's own output, not only a log file.
+The bar goes away once all are done, or when its time is over and the task writes lines without a
+count; the task's last line stays. The count must reach the task's own output, not only a log file.
 
 **Click a session's or a subagent's box** to give its cell's prompt in the
 transcripts panel the keyboard focus, the cell opened first when its
