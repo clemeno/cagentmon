@@ -187,8 +187,8 @@ fn left(t: &Task, now: SystemTime) -> Option<Duration> {
 /// The panel: each session that had a background task, in the graph's order.
 pub fn show(ui: &mut Ui, snap: Option<&Snapshot>) {
     ui.heading("Tasks");
-    // the panel keeps the width its content took on the first frame, before any sample
-    ui.set_min_width(ui.available_width());
+    // the panel keeps the size its content took on the first frame, before any sample
+    ui.set_min_size(ui.available_size());
     let Some(s) = snap else { return };
     let sessions = s.nodes.iter().filter_map(|n| match n.item {
         Item::Proc(p) => s.sessions.get(&s.procs[p].pid),
@@ -376,5 +376,17 @@ mod tests {
         assert_eq!(left(&task(Some((2, 8))), sec(900)), Some(Duration::ZERO));
         assert_eq!(left(&task(Some((0, 8))), sec(70)), None);
         assert_eq!(left(&task(None), sec(70)), None);
+    }
+
+    #[test]
+    fn the_panel_keeps_its_height_before_the_first_sample() {
+        let ctx = eframe::egui::Context::default();
+        let mut height = 0.0;
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let panel = eframe::egui::Panel::bottom("tasks").resizable(true).default_size(300.0).min_size(80.0);
+            height = panel.frame(eframe::egui::Frame::NONE).show(ui, |ui| show(ui, None)).response.rect.height();
+        });
+        out.textures_delta.clear();
+        assert_eq!(height, 300.0);
     }
 }
