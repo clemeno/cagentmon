@@ -66,9 +66,9 @@ moving on screen keeps its frames, up to 100 MB of them: two sessions with
 Beside its exe, `cagentmon.json` keeps the window's width and height (in
 points at 100% zoom) and its place on the desktop (in pixels), neither
 while it is minimized or maximized; the followed transcripts panel's layout,
-its height at the bottom and its width at the right (also at 100% zoom); the
-followed transcripts; whether **Auto-fit** and **Auto-compact** are on; and
-the **Animations** picked.
+its height at the bottom and its width at the right, and the **Tasks**
+panel's height (also at 100% zoom); the followed transcripts; whether
+**Auto-fit** and **Auto-compact** are on; and the **Animations** picked.
 cagentmon reads it at start, and writes it a second after one of them
 changes and when it closes, so a copied folder takes them along. At start,
 the window opens where Windows puts it for a moment, then moves to its
@@ -76,9 +76,9 @@ place, unless the monitor it was on is gone; the transcripts whose session
 or subagent still runs reopen, and the others leave the file. A field it
 lacks or cannot read takes its default: a 1500 × 900 window where Windows
 puts it, a transcripts panel at the bottom, 320 points high (480 wide at the
-right), no transcript followed, every toggle and the animations off. When the
-folder is read-only, the reason the file was not written goes to
-`%TEMP%\cagentmon.log`.
+right), a **Tasks** panel 420 points high, no transcript followed, every
+toggle and the animations off. When the folder is read-only, the reason the
+file was not written goes to `%TEMP%\cagentmon.log`.
 
 ## The graph
 
@@ -230,8 +230,8 @@ last, and while a menu is open no root leaves the list: an ended one keeps
 its place, its border turned black.
 
 **Tasks**, a panel under Trees, tells what each session does in the background, so nobody has to
-ask it for its status. Drag its top edge to resize it. For each session that ran a command or a
-subagent there, in the graph's order:
+ask it for its status. Drag its top edge to resize it; the next start keeps its height. For each
+session that ran a command or a subagent there, in the graph's order:
 
 - the tool calls it waits for now, by their description;
 - its running tasks: their title, how long they have run, how long ago they last wrote something

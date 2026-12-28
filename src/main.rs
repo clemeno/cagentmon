@@ -35,9 +35,6 @@ use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificL
 
 use eframe::egui;
 
-/// The height the tasks panel opens with, in points.
-const TASKS: f32 = 420.0;
-
 struct App {
     shared: sample::Shared,
     sampler: JoinHandle<()>,
@@ -183,13 +180,18 @@ impl eframe::App for App {
         // between the graph and the side panel or the transcripts at the right, above those at the bottom;
         // as wide as the side panel at start
         egui::Panel::right("roots").resizable(true).default_size(side).min_size(120.0).show(ui, |ui| {
-            egui::Panel::bottom("tasks")
+            // saved at zoom 1 and never below the floor, as the transcripts panel's size
+            let zoom = ui.ctx().zoom_factor();
+            let rect = egui::Panel::bottom("tasks")
                 .resizable(true)
-                .default_size(TASKS)
-                .min_size(80.0)
+                .default_size(self.config.tasks / zoom)
+                .min_size(config::TASKS_MIN)
                 // level with Trees above, inside the same margins
                 .frame(egui::Frame::NONE)
-                .show(ui, |ui| tasks::show(ui, snap.as_deref()));
+                .show(ui, |ui| tasks::show(ui, snap.as_deref()))
+                .response
+                .rect;
+            self.config.tasks = (rect.height() * zoom).round().max(config::TASKS_MIN);
             graph::roots(ui, snap.as_ref(), &mut self.view);
         });
         egui::CentralPanel::default_margins()

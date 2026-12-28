@@ -1,6 +1,7 @@
 //! What cagentmon keeps between runs, in `cagentmon.json` beside its exe, so the
 //! folder carries it when copied: the window's size and place, the transcripts
-//! panel's layout and its size in each, the followed transcripts and the graph's toggles.
+//! panel's layout and its size in each, the tasks panel's height, the followed
+//! transcripts and the graph's toggles.
 
 use std::path::PathBuf;
 
@@ -21,10 +22,14 @@ const TRANSCRIPTS: f32 = 320.0;
 const TRANSCRIPTS_WIDTH: f32 = 480.0;
 /// The transcripts panel's smallest height, or width at the right, in points.
 pub const TRANSCRIPTS_MIN: f32 = 120.0;
+/// The tasks panel's height at the first run, in points.
+const TASKS: f32 = 420.0;
+/// The tasks panel's smallest height, in points.
+pub const TASKS_MIN: f32 = 80.0;
 
-/// The window's size and the transcripts panel's height and width in points
-/// at zoom 1, the window's place, the transcripts panel's layout, the
-/// followed transcripts, Auto-fit, Auto-compact and Animations.
+/// The window's size, the transcripts panel's height and width and the tasks
+/// panel's height in points at zoom 1, the window's place, the transcripts
+/// panel's layout, the followed transcripts, Auto-fit, Auto-compact and Animations.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
     pub size: [f32; 2],
@@ -37,6 +42,8 @@ pub struct Config {
     pub transcripts_width: f32,
     /// The transcripts panel at the right, between Trees and the side panel, not at the bottom.
     pub b_transcripts_right: bool,
+    /// The tasks panel's height.
+    pub tasks: f32,
     /// The followed transcripts' titles and paths, in the panel's order.
     pub follow: Vec<(String, PathBuf)>,
     pub b_auto_fit: bool,
@@ -52,6 +59,7 @@ impl Default for Config {
             transcripts: TRANSCRIPTS,
             transcripts_width: TRANSCRIPTS_WIDTH,
             b_transcripts_right: false,
+            tasks: TASKS,
             follow: Vec::new(),
             b_auto_fit: false,
             b_auto_compact: false,
@@ -89,6 +97,7 @@ fn parse(v: &Value) -> Config {
         transcripts: side("transcripts_height", TRANSCRIPTS_MIN, d.transcripts),
         transcripts_width: side("transcripts_width", TRANSCRIPTS_MIN, d.transcripts_width),
         b_transcripts_right: v["transcripts_layout"].as_str() == Some("right"),
+        tasks: side("tasks_height", TASKS_MIN, d.tasks),
         follow: v["follow"].as_array().map(|a| a.iter().filter_map(watch).collect()).unwrap_or_default(),
         b_auto_fit: v["auto_fit"].as_bool().unwrap_or(d.b_auto_fit),
         b_auto_compact: v["auto_compact"].as_bool().unwrap_or(d.b_auto_compact),
@@ -112,6 +121,7 @@ fn text(c: &Config) -> String {
         "transcripts_height": c.transcripts,
         "transcripts_width": c.transcripts_width,
         "transcripts_layout": if c.b_transcripts_right { "right" } else { "bottom" },
+        "tasks_height": c.tasks,
         "follow": follow,
         "auto_fit": c.b_auto_fit,
         "auto_compact": c.b_auto_compact,
@@ -137,6 +147,7 @@ mod tests {
             transcripts: 150.0,
             transcripts_width: 500.0,
             b_transcripts_right: true,
+            tasks: 250.0,
             follow: vec![("cagentmon".into(), PathBuf::from(r"C:\Users\x\.claude\projects\p\1.jsonl"))],
             b_auto_fit: true,
             b_auto_compact: true,
@@ -150,6 +161,7 @@ mod tests {
             "transcripts_height": 50,
             "transcripts_width": "wide",
             "transcripts_layout": "left",
+            "tasks_height": 50,
             "follow": [{ "title": "no path" }, { "title": "kept", "path": "a.jsonl" }],
             "auto_fit": true,
             "auto_compact": 1,
