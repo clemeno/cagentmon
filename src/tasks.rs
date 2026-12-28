@@ -55,8 +55,10 @@ pub struct Tasks {
     pub calls: Vec<String>,
     /// Oldest first.
     pub running: Vec<Task>,
-    /// Last ended first.
+    /// Last ended first, the last `FINISHED` only.
     pub finished: Vec<Task>,
+    /// How many ended in all.
+    pub ended: usize,
 }
 
 /// What was read of one transcript, from its start.
@@ -91,12 +93,13 @@ impl Reader {
         let calls = log.calls.iter().filter(|(_, _, at)| *at >= since).map(|(_, doing, _)| doing.to_string());
         let (mut finished, running): (Vec<&mut Task>, Vec<_>) = log.tasks.iter_mut().partition(|t| t.ended.is_some());
         finished.sort_by_key(|t| std::cmp::Reverse(t.ended.map(|e| e.0)));
+        let ended = finished.len();
         finished.truncate(FINISHED);
         for t in finished.iter_mut().filter(|t| t.output.is_none()) {
             t.output = Some(t.file.as_deref().map(output).unwrap_or_default());
         }
         let own = |tasks: Vec<&mut Task>| tasks.into_iter().map(|t| t.clone()).collect();
-        Tasks { calls: calls.collect(), running: own(running), finished: own(finished) }
+        Tasks { calls: calls.collect(), running: own(running), finished: own(finished), ended }
     }
 }
 
@@ -215,8 +218,10 @@ fn of_session(ui: &mut Ui, ss: &Session) {
     for t in &ss.tasks.running {
         running(ui, t);
     }
-    if !ss.tasks.finished.is_empty() {
-        CollapsingHeader::new(format!("{} finished", ss.tasks.finished.len())).id_salt("finished").show(ui, |ui| {
+    if let Some((last, _)) = ss.tasks.finished.first().and_then(|t| t.ended) {
+        // while nothing runs, only this time shows that the panel still updates
+        let title = format!("{} finished, the last {} ago", ss.tasks.ended, age(since(last)));
+        CollapsingHeader::new(title).id_salt("finished").show(ui, |ui| {
             for t in &ss.tasks.finished {
                 finished(ui, t);
             }
@@ -358,6 +363,17 @@ mod tests {
         assert_eq!(t.finished[1].ended, Some((sec(61), End::Failed)));
         assert_eq!(t.finished[1].output.as_ref().unwrap().tail, "the end");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_count_goes_on_past_the_tasks_shown() {
+        let path = std::env::temp_dir().join(format!("cagentmon-count-{}.jsonl", std::process::id()));
+        let count = FINISHED + 1;
+        let started = (0..count).map(|i| result(i as u64, "c", &format!(r#"{{"backgroundTaskId":"b{i}"}}"#)));
+        std::fs::write(&path, started.collect::<String>()).unwrap();
+        let t = Reader::default().tasks(&path, sec(60));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!((t.ended, t.finished.len()), (count, FINISHED));
     }
 
     #[test]

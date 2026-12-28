@@ -236,7 +236,8 @@ session that ran a command or a subagent there, in the graph's order:
 - the tool calls it waits for now, by their description;
 - its running tasks: their title, how long they have run, how long ago they last wrote something
   and their last line;
-- "N finished", closed at first: the last 20 that ended, done, failed or stopped.
+- "N finished, the last 3 min ago", closed at first: how many ended, and the last 20 of them, done,
+  failed or stopped.
 
 Hover a task for its whole title, its times and its last 8 lines. A subagent writes no output there:
 follow its transcript instead.
