@@ -2,6 +2,8 @@
 //! writes its conversation to, read into what they say. Only this module
 //! knows their format, as Claude Code 2.1.334 writes it.
 
+use std::fmt;
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
@@ -172,6 +174,84 @@ fn last_call(end: &str) -> Option<Call> {
         }
     }
     last.map(|(_, call)| call)
+}
+
+/// What a line of a session's transcript says of its calls and its background tasks.
+pub struct Background {
+    /// When it was written.
+    pub at: SystemTime,
+    /// The calls it makes: their ids, and what each does.
+    pub calls: Vec<(String, Doing)>,
+    /// The ids of the calls it holds the results of.
+    pub results: Vec<String>,
+    /// The task that its result left in the background: its id, and a command's output file.
+    pub started: Option<(String, Option<PathBuf>)>,
+    /// The tasks it says ended, by id.
+    pub ended: Vec<(String, End)>,
+}
+
+/// A call's tool, and what it does in the words of its description, or else its command, file...
+pub struct Doing {
+    pub tool: String,
+    pub what: String,
+}
+
+impl fmt::Display for Doing {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "[{}] {}", self.tool, self.what)
+    }
+}
+
+/// How a background task ended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum End {
+    Completed,
+    Failed,
+    /// By Claude, by the user, or with its session.
+    Stopped,
+}
+
+/// Reads what a line says of the background; none for a line that says nothing of it.
+pub fn background(line: &str) -> Option<Background> {
+    // most of a transcript's weight is in other lines
+    if !["\"tool_use\"", "\"tool_result\"", "<task-notification>"].iter().any(|mark| line.contains(mark)) {
+        return None;
+    }
+    let v: Value = serde_json::from_str(line).ok()?;
+    let at = v["timestamp"].as_str().and_then(parse_utc).filter(|_| v["isSidechain"] != Value::Bool(true))?;
+    let mut said = Background { at, calls: Vec::new(), results: Vec::new(), started: None, ended: Vec::new() };
+    let blocks = v["message"]["content"].as_array().into_iter().flatten();
+    let string = |v: &Value| v.as_str().map(String::from);
+    match v["type"].as_str()? {
+        "assistant" => said.calls.extend(blocks.filter(|b| b["type"] == "tool_use").filter_map(|b| {
+            Some((string(&b["id"])?, Doing { tool: string(&b["name"])?, what: first_line(summary(&b["input"])) }))
+        })),
+        "user" => {
+            said.results.extend(blocks.filter_map(|b| string(&b["tool_use_id"])));
+            let r = &v["toolUseResult"];
+            // an agent's call, or a skill's, that did not wait for its end
+            let b_left = r["isAsync"] == Value::Bool(true) || r["background"] == Value::Bool(true);
+            let id = string(&r["backgroundTaskId"]).or_else(|| string(&r["agentId"]).filter(|_| b_left));
+            said.started = id.map(|id| (id, r["backgroundOutputPath"].as_str().map(PathBuf::from)));
+            // TaskStop's, not always followed by a notification
+            said.ended.extend(string(&r["task_id"]).map(|id| (id, End::Stopped)));
+        }
+        "queue-operation" if v["operation"] == "enqueue" => {
+            let text = v["content"].as_str().filter(|s| s.starts_with("<task-notification>"))?;
+            let tags = |name: &str| {
+                let (open, close) = (format!("<{name}>"), format!("</{name}>"));
+                text.split(&open).skip(1).filter_map(|s| Some(s.split_once(&close)?.0.to_string())).collect::<Vec<_>>()
+            };
+            let end = match tags("status").first().map(String::as_str) {
+                Some("completed") => End::Completed,
+                Some("failed") => End::Failed,
+                _ => End::Stopped,
+            };
+            said.ended.extend(tags("task-id").into_iter().map(|id| (id, end)));
+        }
+        _ => return None,
+    }
+    Some(said)
 }
 
 /// Whether a transcript line is Claude Code's mark of a turn cut short.
@@ -441,7 +521,7 @@ fn tagged(text: &str) -> Option<Vec<(Part, String)>> {
 /// `s` without the terminal codes a command's output keeps in the transcript:
 /// its colors (`\x1b[2m`) and its character sets (`\x1b(B`, from `tput sgr0`);
 /// another escape loses its ESC and the character after it.
-fn plain(s: &str) -> String {
+pub fn plain(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars();
     while let Some(c) = chars.next() {

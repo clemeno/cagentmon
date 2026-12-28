@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::art;
 use crate::lines::{self, Call, Tail};
+use crate::tasks::{Reader, Tasks};
 
 /// A subagent whose transcript has not grown for this long counts as gone.
 /// shortcut: older Claude versions never mark a subagent finished, so this
@@ -153,6 +154,8 @@ pub struct Session {
     pub state: Option<&'static str>,
     /// Its last tool call, since its last prompt.
     pub call: Option<Call>,
+    /// What it runs and ran in the background.
+    pub tasks: Tasks,
 }
 
 impl Session {
@@ -326,6 +329,7 @@ pub struct Claude {
     tails: HashMap<PathBuf, (u64, Tail)>,
     /// The last verb each session's spinner showed, by its id.
     verbs: HashMap<String, String>,
+    tasks: Reader,
 }
 
 impl Claude {
@@ -395,6 +399,8 @@ impl Claude {
                 let ctx = tail.as_ref().and_then(|t| self.context(t, Some(&id)));
                 let ms = ["statusUpdatedAt", "updatedAt", "startedAt"].iter().find_map(|k| v[k].as_u64());
                 let since = ms.and_then(|ms| epoch(Duration::from_millis(ms))).unwrap_or(UNIX_EPOCH);
+                let run = v["startedAt"].as_u64().and_then(|ms| epoch(Duration::from_millis(ms))).unwrap_or(UNIX_EPOCH);
+                let tasks = transcript.as_deref().map(|t| self.tasks.tasks(t, run)).unwrap_or_default();
                 let status = Status::read(&v);
                 let b_busy = status == Status::Busy;
                 // busy since after that line: a background agent keeps a closed turn busy since its start
@@ -416,6 +422,7 @@ impl Claude {
                     last_verb: None,
                     state: None,
                     call: tail.and_then(|t| t.call),
+                    tasks,
                 };
                 if (b_busy || session.status == Status::Shell)
                     && session.has_prompt().is_ok()
@@ -632,6 +639,7 @@ impl Session {
             last_verb: None,
             state: None,
             call: None,
+            tasks: Tasks::default(),
         }
     }
 }

@@ -19,6 +19,7 @@ mod panel;
 mod paste;
 mod redact;
 mod sample;
+mod tasks;
 mod terminal;
 mod transcript;
 mod tree;
@@ -33,6 +34,9 @@ use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 
 use eframe::egui;
+
+/// The height the tasks panel opens with, in points.
+const TASKS: f32 = 420.0;
 
 struct App {
     shared: sample::Shared,
@@ -178,11 +182,16 @@ impl eframe::App for App {
         }
         // between the graph and the side panel or the transcripts at the right, above those at the bottom;
         // as wide as the side panel at start
-        egui::Panel::right("roots")
-            .resizable(true)
-            .default_size(side)
-            .min_size(120.0)
-            .show(ui, |ui| graph::roots(ui, snap.as_ref(), &mut self.view));
+        egui::Panel::right("roots").resizable(true).default_size(side).min_size(120.0).show(ui, |ui| {
+            egui::Panel::bottom("tasks")
+                .resizable(true)
+                .default_size(TASKS)
+                .min_size(80.0)
+                // level with Trees above, inside the same margins
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| tasks::show(ui, snap.as_deref()));
+            graph::roots(ui, snap.as_ref(), &mut self.view);
+        });
         egui::CentralPanel::default_margins()
             .show(ui, |ui| graph::show(ui, snap.as_ref(), self.prev.as_deref(), t, &mut self.view));
         // repaints on its own too, so a stopped sampler shows up

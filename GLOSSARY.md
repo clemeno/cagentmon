@@ -14,6 +14,11 @@ _Avoid_: agent, instance
 An agent a session started, which runs inside that session's process.
 _Avoid_: child session, task
 
+**Background task**:
+A command or a subagent that a session started without waiting for its end, known until then by its
+id: it runs, then it is done, failed or stopped.
+_Avoid_: job, shell (only the process of a command)
+
 **Transcript**:
 The file a session or a subagent writes its conversation to, one line at a time.
 _Avoid_: log

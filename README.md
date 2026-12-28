@@ -229,6 +229,22 @@ repacks the view. Right-click one for the menu of its box. New roots come
 last, and while a menu is open no root leaves the list: an ended one keeps
 its place, its border turned black.
 
+**Tasks**, a panel under Trees, tells what each session does in the background, so nobody has to
+ask it for its status. Drag its top edge to resize it. For each session that ran a command or a
+subagent there, in the graph's order:
+
+- the tool calls it waits for now, by their description;
+- its running tasks: their title, how long they have run, how long ago they last wrote something
+  and their last line;
+- "N finished", closed at first: the last 20 that ended, done, failed or stopped.
+
+Hover a task for its whole title, its times and its last 8 lines. A subagent writes no output there:
+follow its transcript instead.
+
+A task shows a bar with the time left when its output has a `[12/173]`, the way many scripts, ninja
+and docker count their steps: the last one counts. The time left supposes that each step takes as
+long as those done did on average. The count must reach the task's own output, not only a log file.
+
 **Click a session's or a subagent's box** to give its cell's prompt in the
 transcripts panel the keyboard focus, the cell opened first when its
 transcript is not followed yet (only a session started in a terminal takes
@@ -549,6 +565,10 @@ is late or has stopped.
 - `src/lines.rs` reads the lines of a transcript into what they say, for the
   sessions' context and for the followed transcripts: no other file knows
   their format.
+- `src/tasks.rs` reads each session's transcript from its start, then what is added to it, for the
+  tasks it started and those that ended (by a notification, or stopped by Claude), and the last 4 KB
+  of each task's output file, in `%TEMP%\claude`. A task without an end that started before its
+  session's process was stopped with the previous one.
 - `src/tree.rs` builds the trees (a child older than its parent holds a reused
   PID and is left out), sums each subtree, and gives each box its row. Each
   subtree's height is remembered from one sample to the next, by PID and
@@ -662,6 +682,8 @@ As cmote's: a bare `MAJOR.MINOR.PATCH` tag builds and drafts the release.
   line's input. The Fable weekly quota is only in Claude Code's `/usage` data,
   which needs the OAuth token and a call to Anthropic's API; cagentmon does
   neither (decision of 2026-12-01).
+- A subagent that is sent another message after it finished stays "done" in Tasks, and tasks of the
+  `Monitor` tool do not show there: no transcript had one to learn from.
 - GPU use sums all engines of an adapter (and of a process), as sysinfo reads
   it: it reads higher than Task Manager, which shows the busiest engine, and
   can pass 100%.
